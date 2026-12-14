@@ -1,6 +1,6 @@
 id = "xnet"
 name = "XNet"
-version = "0.2.6"
+version = "0.2.7"
 description = """A port of XNet for Horizon: a controller owns eight channels, a channel holds
 connector/side entries whose settings say insert or extract, and the item channel hands items from
 the inventory behind an extractor to the inventories behind its inserters — one item, a whole stack

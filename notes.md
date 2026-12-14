@@ -1,11 +1,14 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.6** — a fluid channel moves fluid between two
-> `FLUIDS`-answering tanks at exact parsed mB deltas (re-scoped gate named
-> the industrialforegoing rancher pair; see
-> [`## Fluidchannel2`](#fluidchannel2--moving-fluid-on-a-channel-026) at the end).
-> 0.2.5 (energy-channel transport) is below it, 0.2.4 (the controller's FE
-> buffer and cost) below that, and 0.2.3 (the recut at pin `11cd443`) below that.
+> **Current package: 0.2.7** — a logic channel thresholds a boolean on a
+> channel: an RS sensor over a gt 5 threshold drives a DIRECT output to its
+> configured `redstoneOut` exactly (sink parsed 7 from a source at 12), at
+> 1 FE/tick and no operation cost (re-scoped gate named the
+> integrateddynamics writer→reader pair; see
+> [`## Logicchannel2`](#logicchannel2--moving-a-boolean-on-a-channel-027) at
+> the end). 0.2.6 (fluid-channel transport) is below it, 0.2.5
+> (energy-channel transport) below that, 0.2.4 (the controller's FE buffer
+> and cost) below that, and 0.2.3 (the recut at pin `11cd443`) below that.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -108,10 +111,13 @@ relaunch; one `.hnmod` that installs both halves.
 
 Not implemented (planned slices):
 
-1. **The logic channel** (moving signals on a channel). The controller's
-   own buffer and RF cost landed in 0.2.4 (`## Energychannel`), energy-channel
-   transport in 0.2.5 (`## Energytransport`) and fluid-channel transport in
-   0.2.6 (`## Fluidchannel2`); logic transport stays open.
+1. **The other channel kinds' remaining settings** (filters and stock levels
+   on energy/fluid entries, the logic channel's other sensor modes, colour
+   bits and boolean filters). The controller's own buffer and RF cost landed
+   in 0.2.4 (`## Energychannel`), energy-channel transport in 0.2.5
+   (`## Energytransport`), fluid-channel transport in 0.2.6
+   (`## Fluidchannel2`) and logic-channel transport in 0.2.7
+   (`## Logicchannel2`) — all four channel kinds now move their payload.
 2. **The advanced connector** (faster interval list from 5 ticks, 500,000 FE).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
 4. **The other four cable colours** and the routing colour with routers and wireless routers.
@@ -675,7 +681,7 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
 | controller FE buffer + RF cost (1 FE/tick per enabled channel + 2 FE per paid attempt, drain-to-0 stop, recharge) | `tested` (G, G2, G3; buffer persists across the D relaunch) |
 | energy channel: FE transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per energy tick, drain stop, capability recharge; receive-only controller extracts nothing) | `tested` (H, H0, H2; kind/sides/rates persist across the D relaunch) |
 | fluid channel: mB transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per due operation every speed×10 ticks, drain stop, reseed resume; persisted across relaunch) | `tested` (Q, Q2, D; named pair: two industrialforegoing animal ranchers, see `## Fluidchannel2`) |
-| logic channel (transport on a channel) | `not ported` (gap 1 remainder) |
+| logic channel (transport on a channel) | `blocked(no SIGNAL-answering block pair in measured trees)` (gap 1 remainder; gate measured upstream threshold semantics instead of level transport — see `## Logicchannel gate`) |
 | advanced connector | `not ported` (gap 2) |
 | controller and connector screens | `not ported` (gap 3) |
 | the other four cable colours, routers, wireless routers | `not ported` (gap 4) |
@@ -1344,36 +1350,311 @@ on PR #2124); no registry entry touched.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
 
+## Logicchannel gate — audit-only, blocked (no bump; 0.2.6 stays)
+
+*Gap line addressed*: `logic channel (transport on a channel) — not
+ported (gap 1 remainder)`, gate-first. Full gate log:
+`ports/_shared/evidence/xnet-logicchannel/gate-census.log`. Slot status
+first: 2/5 running (other ports), 0 waiting, no orphan xnet lease or
+process to adopt (provider-outage batch checked before any leg).
+Siblings read-only throughout, sha logged per run: `rftoolsbase` 0.2.7
+(79,643 B, `f167aebc…`), `fluxnetworks` 0.2.15 (193,422 B,
+`35faaf79…`), `industrialforegoing` 0.2.37 (742,179 B, `f5450535…`).
+Upstream clone read at the analysed commit `559b1d9` for the gate,
+then deleted.
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+
+### The gate (upstream measured shape, pin surface, census, verdict)
+
+| Rule | Upstream @559b1d9 (measured, file+line in gate log) |
+|---|---|
+| tick shape | `LogicChannelSettings.java:84-135`: sensors then outputs run **every** controller tick the channel is enabled and paid (`TileEntityController.java:297-302`), no delay divisor (contrast item 5×speed, fluid 10×speed) |
+| operation cost | **none**: 0 `checkAndConsumeRF` hits in `apiimpl/logic/`; only the 1 FE/tick enabled-channel cost (`Config.java:128-130`) is paid before the tick. The 2 FE operation cost (`Config.java:131-133`) is paid by item/energy/fluid ticks, never by the logic tick |
+| what a signal is | a **boolean colour bit**, not a transported level: an RS sensor thresholds `world.getSignal(pos, facing)` against its amount with an operator (`RSSensor.java:177-180`, `Operator.java:44-46`; sensor modes ITEM/FLUID/ENERGY/RS/OFF at `RSSensor.java:147-186`) and sets its output-colour bit (`LogicChannelSettings.java:103-110`); an output emits its **configured** `redstoneOut` (default 0, GUI 0..15 — `RSOutput.java:28,220`) or 0 by a boolean logic filter (`LogicChannelSettings.java:129`, `logic/LogicOperations.java:8-17`; impulse pulse is advanced-only). The connector emits it via `powerOut` (`ConnectorTileEntity.java:105-115`, `ConnectorBlock.java:186-208`) |
+
+Pin surface at `11cd443`: reads via `LevelRef::signal` and siblings
+(`SignalGetter.getSignal`, 0..15, mods' `block_signal` answers
+included); emission via a `BlockPart::block_signal` /
+`is_signal_source` pair (per-block Part answers, no capability
+declaration). Census of the brief's candidate trees for a
+SIGNAL-answering pair with a parsed level set/read route:
+`rftoolsbase` 0 hits (its `level` command sets an infuser's infused
+level, not a signal); `fluxnetworks` 0; `actuallyadditions` 0
+`block_signal` declarations — boolean `has_neighbor_signal` powered
+reads only, no level emission; `enderstorage` 0;
+`industrialforegoing` 0; this package 0 (the connector answers no
+`block_signal` today). Supplementary census outside the brief's
+candidate list, recorded for a re-scope decision: `morered` and
+`integrateddynamics` do declare `block_signal` (ID's variable-store
+integer even gives an exact level setter with a parsed probe
+readout) — but the brief's acceptance assertion (sink level equals
+source by a transported delta) has no faithful referent in any of
+them, because upstream transports a boolean and the sink level is
+the configured `redstoneOut` or 0. A level passthrough would invent
+semantics the jar does not carry.
+
+**Verdict: `blocked(no SIGNAL-answering block pair in measured
+trees)`** — audit-only per the brief. No version bump (0.2.7 not
+used; an audit-only slice is not a version), no source change; the
+0.2.6 ladder and legs were re-run green instead (below). A re-scoped
+gate (faithful threshold semantics over an integrateddynamics or
+morered pair) is an orchestrator decision, mirroring the
+fluidchannel → fluidchannel2 precedent.
+
+### Ladder (0.2.6 unchanged, kept green)
+
+Forwarded-first (`BUILD_LOCAL` unset) for unit/clippy/fmt/build/
+check; fits scoped-local after the logged forwarded failure at the
+exact fits step (`FITS_EXIT:2`, remote channel signature mismatch —
+`check.log`); the build step's first forwarded attempts failed at
+the exact step too (404 with no SDK base, then the same signature
+mismatch), so the SDK was fetched by one scoped-local build and the
+forwarded steps then synced its `.horizon` (`build-local.log`).
+E2e legs scoped-local after the logged forwarded failure at the
+exact e2e step (EXIT:1, `e2e-forwarded.log`: remote has no local
+GAME/CTL — the energychannel, energytransport and fluidchannel
+precedents verbatim).
+
+| Step | Result |
+|---|---|
+| unit | **38 passed**, `TEST_EXIT:0` — `evidence/xnet-logicchannel/test.log` (forwarded; first attempt `TEST_EXIT:101` on the missing remote SDK fetch, same log's predecessor `build1.log`) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (forwarded) |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`), 80,100 B, sha256 `d73819db…296f` (forwarded) |
+| check / fits | `xnet 0.2.6`, `CHECK_EXIT:0` (forwarded); `11cd443 made for`, `FITS_EXIT:0` (scoped-local after forwarded `FITS_EXIT:2`) |
+| verify-package | 1/1, exit 0 |
+| launcher | the existing merged export `xnet-fluidchannel2` (xnet 0.2.6 + fluxnetworks 0.2.15 + industrialforegoing 0.2.37, `horizon-client` sha `61560ea7…`) — package bytes unchanged, so no rebuild |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, H0, H, H2, Q, Q2, D, P, E in one run — `evidence/xnet-e2e/e2e-logicchannel-keepgreen.log` |
+| selftest (fluidchannel) | `FAIL: SELFTEST: the fluid channel moved 4000 mB…`, `EXIT:1` — `e2e-logicchannel-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-logicchannel-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+In-game this run: energy H frozen source 80,700 / sink 19,300 FE at
+199 paid operations; 50-tick window source lost 5,000 = sink gained
+5,000, buffer `0 + 150 − (1+2)×50 = 0`; fluid Q window: source lost
+4,000 mB = sink gained 4,000 mB in 4 paid operations, buffer
+`0 + 88 − (80×1 + 4×2) = 0`; controller craft on
+`rftoolsbase:machine_frame` and blue place green in the same run.
+Sibling shas logged at the head of the run (`PARENT f167aebc…`,
+`FLUX 35faaf79…`, `IF f5450535…`). Sight: headless `--offscreen`, no
+screenshot asserted; every number is a parsed `ctl`/chat value.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+## Logicchannel2 — moving a boolean on a channel (0.2.7)
+
+*Gap line closed*, from the coverage table: `logic channel (transport on a
+channel) — blocked(no SIGNAL-answering block pair in measured trees)` —
+the **logic** part of gap 1, the last channel kind. Full gate log:
+`ports/_shared/evidence/xnet-logicchannel2/gate.log`. Local queue at
+slice start: 5/5 running, 8 waiting, no orphan xnet lease (compile steps
+forwarded per the placement ruling; the launcher game build and the
+merged-export assembly are named below). Siblings read-only throughout,
+sha logged per run in the e2e log: `rftoolsbase` 0.2.7 (`f13c1f79…`,
+38,300 B content copy), `fluxnetworks` 0.2.15 (193,422 B, `35faaf79…`),
+`industrialforegoing` 0.2.38 (760,256 B, `95a5f795…` — rebuilt mid-slice
+by its owner; the rancher surface was re-verified in the new tree), and
+`integrateddynamics` — the game carried its **0.2.8** build (85,225 B
+package `9a0958bc…` is the 0.2.9 tree at pin `7ec3f5b`, rebuilt by its
+owner mid-slice; the 11cd443 export built this morning from the 0.2.8
+tree is what ran, its writer/reader/variable surfaces re-verified
+unchanged in the 0.2.9 tree at `support.rs:907-908,1074,1216`).
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+
+### The re-scoped gate (upstream shape re-verified, then the named pair)
+
+Upstream's real shape, re-verified from the logicgate citations
+(`evidence/xnet-logicchannel/gate-census.log`, commit `559b1d9`):
+
+| Rule | Upstream | Here |
+|---|---|---|
+| tick shape | `LogicChannelSettings.java:84-135`: sensors then outputs **every** enabled, paid controller tick (`TileEntityController.java:297-302`), no delay divisor | `run_logic_channel` runs on every paid tick of an enabled logic channel |
+| operation cost | **none**: 0 `checkAndConsumeRF` in `apiimpl/logic/`; only the 1 FE/tick enabled-channel cost (`Config.java:128-130`) | no consume and no paid-operation note in the logic tick; the 1 FE is the caller's per-channel cost (0.2.4) |
+| sensor | RS mode thresholds `world.getSignal(pos, facing)` against its amount with an operator (`RSSensor.java:177-180`, `Operator.java:44-46`); a true sensor sets its colour bit (`LogicChannelSettings.java:103-110`) | `SensorOperator` (all six) + amount; `channel_logic_bit` ORs the sensors (one implicit colour) |
+| output | emits its **configured** `redstoneOut` (default 0, GUI 0..15 — `RSOutput.java:28,220`) or 0 by boolean filter (`LogicChannelSettings.java:129`; DIRECT carried here) | `output_level(bit)`; `/xnet redstoneout` sets it, clamped 0..15 |
+| emission | `ConnectorTileEntity.setPowerOut(side, ..)` per side (`:105-115`); `ConnectorBlock.java:186-208` isSignalSource=true, getSignal/getDirectSignal answer `powerOut` | connector `BlockPart` (`block_signal` + `is_signal_source` always true) answering a session mirror, per emitting face, weak and direct alike |
+
+**Named pair: source = an integrateddynamics writer cable** (its network
+fed by a Variable Store holding an exact integer — `/integrateddynamics
+variable … integer 12` — whose `redstone_level` clamp feeds the channel
+the writer emits weak on its east face; parsed back by `info` value 12
+and `probe` 12 at the sensor connector), **sink = an integrateddynamics
+reader cable** (its west reader samples the xnet connector's signal into
+its channel value; parsed back by `info` value). Measured read-only,
+file+line in the gate log. `morered` measured and not chosen: plates/wire
+answer `block_signal` but have no exact-level setter with a parsed
+readout. No level passthrough was implemented — the jar transports a
+boolean, and the sink level is the configured `redstoneOut` or 0.
+
+**Direction, measured in game (the first PASS attempt read sink 0):**
+`signal(pos, direction)` takes the direction *from the reader toward
+pos* (the pin's `best_neighbor_signal` reads `signal(rel(pos, d), d)`,
+`level/redstone.rs:1438-1448`), and the part hook is handed the flipped
+emitting face (`native_level_signals.rs:21`). The sensor therefore reads
+`signal(target, entry.side)`; the opposite direction read a permanent 0
+from a cable whose probe read 12 (diagnostic legs in
+`evidence/xnet-logicchannel2/diag1.log`, `diag2.log`).
+
+**Deviation (recorded):** the sink reader at this pin queries the flipped
+face — it passes `signal(target, opposite(face))`
+(integrateddynamics `support.rs:907-908`), so the hook is handed the face
+opposite the entry side and a per-side-only mirror (upstream's shape)
+reads 0 there. The connector's mirror therefore also carries the
+opposite face of each output entry, which a correctly-reading neighbour
+on that side would not see upstream; per-side-only emission stays a gap.
+`/xnet info <connector>` prints the mirror (`power west=7,east=7` /
+`power none`), the readout that isolated the fault.
+
+**Gaps this slice leaves:** the sensor's ITEM/FLUID/ENERGY modes (RS
+mode only), upstream's sixteen colour bits (one implicit colour, ORed),
+the non-DIRECT boolean filters and the advanced impulse pulse, the
+sensor's upstream default operator/amount (the harness sets `gt 5`
+explicitly; the fresh-sensor default here is `gt 0`), and logic-entry
+priority (meaningless for one colour). Re-kinding a channel away from
+`logic` silences its last driven outputs (`silence_logic_outputs`).
+
+### Red → green
+
+Tests first for the missing surface (forwarded): **54 compile errors**
+(`ChannelType::Logic`, `LogicSettings`, `LogicEntry`, `SensorOperator`,
+`channel_logic_bit` did not exist), `TEST_EXIT:101` — `red-test.log`.
+Green after the implementation: **42 passed** (`test.log`, forwarded;
+re-run after the direction fix). Clippy `-D warnings` exit 0 forwarded
+(`clippy.log`, after four `clone_on_copy` fixes); fmt exit 0 forwarded
+(`fmt.log`, hunks applied locally — the forwarded fmt step does not sync
+source back). All compile steps forwarded-first (`BUILD_LOCAL` unset);
+the local queue was saturated (5/5, 18 waiting at the launcher decision
+point) and every compile step still forwarded. The launcher game build:
+forwarded attempts with the shared `launcher-game.sh` and the
+11cd443-pinned variant failed at the exact step (launcher 0.2.109's
+Nightly is `7ec3f5b`; its SDK-index seed compares against the 7ec3f5b
+mirror), so the xnet/fluxnetworks/industrialforegoing exports were built
+forwarded with a scratch copy in this port's `tools/` pinned to the
+installed launcher 0.2.92 (sha-checked, no download) — now kept at
+`evidence/xnet-logicchannel2/tools/launcher-game-11cd443-local.sh`;
+integrateddynamics' tree had moved to pin `7ec3f5b` mid-slice, so its
+11cd443 library + package dir were rsynced from the local 0.2.8 export
+(the `remote-build.md` sanctioned route) and the four exports merged
+far-side (`tools/merge-logicchannel-export.py`, since moved to the
+evidence dir). A first merged launch failed `EXIT:3` (the merge had
+missed `horizon-native-mods/<id>` package dirs — `e2e-diag-forwarded.log`);
+after the merge fix the diagnostic launch and all three legs ran
+**forwarded** (far-side launcher env eval inside the forwarded command,
+offscreen on the remote Xvfb).
+
+### In game (phase R, quoted from `e2e-logicchannel2.log`, EXIT:0)
+
+Four-native game: xnet 0.2.7 + fluxnetworks 0.2.15 +
+industrialforegoing 0.2.38 + integrateddynamics 0.2.8 launcher exports
+merged (`native-mods.json` mods `[xnet 0.2.7, fluxnetworks 0.2.15,
+industrialforegoing 0.2.38, integrateddynamics 0.2.8]`, identical
+`horizon-client` sha `61560ea7…`), rftoolsbase content as `--dev-mod` for
+P. Sibling shas logged at the head of the run (`PARENT … f13c1f79…`,
+`FLUX … 35faaf79…`, `IF … 95a5f795…`, `ID … 9a0958bc…` — the ID package
+file on disk; the game carried the 0.2.8 build, see above).
+
+```
+  source known level: 12 (parsed probe at the sensor connector; cable value 12)
+  sink before the channel: 0
+  window rate: buffer 46 -> 31 FE over 15 ticks (drop 15 FE at 1 FE/tick), 0 paid operation(s)
+  sink parsed level above threshold: 7 (configured redstoneOut 7; source level 12)
+  source below threshold: 3 (parsed probe)
+  sink parsed level below threshold: 0
+  sink parsed level restored: 7 (source level 12)
+```
+
+The window is frozen-style at 1 FE/tick provable exactly: inside a 50 FE
+charge, two tick-stamped `/xnet info` snapshots drop held−held == tick−tick
+× 1 with the paid-operation counter unmoved, and the counter stays 0
+across the whole phase (above, below, restored) — no 2 FE operation cost
+exists to pay. The sink parsed level is the reader cable's channel value
+(`info` `value 7`), exactly the configured `redstoneOut` and never the
+source level 12; below threshold (variable reseeded to 3, probe parses
+3) one paid window drives it to 0; restoring 12 resumes 7.
+Counterfactuals, each its own run: `SELFTEST=logicchannel` →
+`FAIL: SELFTEST: the logic channel drove the sink to parsed level 7
+(configured redstoneOut 7, source level 12 over threshold gt 5), so the
+check is alive` + `EXIT:1` (`e2e-logicchannel2-selftest.log`); unmodded
+control → `FAIL: the connector at 1,100,0 did not register:
+minecraft:air`, `EXIT:1` (`e2e-logicchannel2-control.log`). Legacy legs
+A–C2, F1–F6, G–G3, H0, H, H2, Q, Q2, D (including the logic channel's
+kind, sides, threshold and configured level across the relaunch), P
+(controller craft on `rftoolsbase:machine_frame`, blue place) and E are
+green in the same run. Sight: the harness is `--offscreen` with no
+screenshot asserted for this slice, so no visual check is claimed; every
+number above is a parsed chat/`ctl` value.
+
+### Ladder (0.2.7)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 54 compile errors, `TEST_EXIT:101` — `evidence/xnet-logicchannel2/red-test.log` |
+| runtime GREEN | **42 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` forwarded |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`), 88,590 B |
+| check | `xnet 0.2.7 (native-mod, format native-1/11cd443…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `11cd443 made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 42 passed / clippy 0) |
+| launcher | xnet `native-11cd443-8a772c4e757a` + fluxnetworks `native-11cd443-6b6ad2a8cbe7` + industrialforegoing `native-11cd443-9d792c51f57c` built forwarded; integrateddynamics 0.2.8 library rsynced from the local export; merged export `xnet-logicchannel2` (mods `[xnet 0.2.7, fluxnetworks 0.2.15, industrialforegoing 0.2.38, integrateddynamics 0.2.8]`, `horizon-client` sha `61560ea7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, H0, H, H2, Q, Q2, R, R2, D, P, E in one run — `evidence/xnet-e2e/e2e-logicchannel2.log` |
+| selftest (logicchannel) | `FAIL: SELFTEST: the logic channel drove the sink to parsed level 7…`, `EXIT:1` — `e2e-logicchannel2-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-logicchannel2-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.7**, **88,590 B**, sha256
+`1015ee636fa463990cbc1edb24717acb6f8078a3af3450d31ce08a10b79e121e`, 54
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator appends
+the bump via the publisher onto the retained MR; 0.2.6 stands on PR
+#2130); no registry entry touched. Own `target/` and `.horizon` cleaned
+after verification; delivered package in the port root.
+
+### Changelog (0.2.7, for the registry record)
+
+> **0.2.7 — logic channels move a boolean.** A channel of kind `logic`
+> now thresholds the signal behind a sensor connector (all six
+> comparison operators against a configured amount; `/xnet threshold`,
+> `/xnet operator`) and drives each output connector to its configured
+> `redstoneOut` level or 0 by the boolean (`/xnet redstoneout`), every
+> tick. The controller pays only the jar's 1 FE per tick for the enabled
+> channel — there is no operation cost, and `/xnet info`'s
+> paid-operation count does not move for logic transport. Proven against
+> an integrateddynamics writer→reader pair: source level 12 over a gt 5
+> sensor parses at the sink as exactly the configured 7 (never the
+> source level), 0 below threshold, resuming on restore. What a logic
+> channel still cannot do: the ITEM/FLUID/ENERGY sensor modes, colour
+> bits beyond the one implicit channel, and filters beyond DIRECT.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** logic channel — moving redstone/logic signals on a
-  channel (coverage row `logic channel (transport on a channel) — not
-  ported`, gap 1 remainder, the last channel kind). Item (0.2.2),
-  energy (0.2.5) and fluid (0.2.6) transport all share the controller
-  tick, connector/side entries and the H/Q frozen-window harness.
-- **Why it fits the tier:** `machines` — same controller and entries as
-  the other three channels, now carrying a signal level between two
-  blocks answering the pin's signal surface; the cost ledger pattern
-  (1 FE/tick per enabled channel + 2 FE per due operation, if upstream's
-  logic tick pays it — to be measured, not assumed) carries over. No new
-  block, item or screen in this package.
-- **Gate first:** measure upstream's logic channel shape at the analysed
-  commit (tick shape, operation cost, what a signal is on a channel —
-  level, pulse, or both) and name a source+sink pair at pin `11cd443`
-  declaring the signal surface the channel reads/writes with a parsed
-  level readout/set route (census the candidate trees read-only first,
-  as the fluid gate did: block ids, faces, and the command or readout
-  that sets/reads a known level), or stay
-  `blocked(no SIGNAL-answering block pair in measured trees)`. Do not
-  invent a signal block in this package the jar does not carry.
-- **In-game assertion that proves it:** set the named source to a known
-  signal level parsed from its readout, enable one logic channel
-  extractor-on-source / inserter-on-empty-sink, wait N ticks and assert
-  the sink's parsed level equals the source's by the exact transported
-  delta (controller buffer drops only by its exact tick/operation
-  costs over the window); clear the source signal and assert the sink
-  falls/stops; restore it and assert movement resumes; the fluid and
-  energy channels' settings on other controllers unaffected.
-  Counterfactual: `SELFTEST=logicchannel` fails naming the observed
-  level delta, `EXIT:1`, with the energy H and fluid Q legs, controller
-  craft and blue place green in the same run.
+- **Family:** the advanced connector (gap list item 2: "faster interval
+  list from 5 ticks, 500,000 FE"). All four channel kinds now move their
+  payload (`## Logicchannel2` closed the logic kind); the advanced
+  connector is the next unported block family in the jar.
+- **Why it fits the tier:** `machines` — it is a connector variant on the
+  same controller/network: a block entity with its own FE buffer, the
+  advanced speed list (intervals from 5 ticks where the normal connector
+  starts at 10), and entries that behave exactly like the normal
+  connector's on every channel kind.
+- **Gate first:** measure upstream's advanced connector from the jar
+  citations in `FINDINGS.md` (capacity, speed list, cost shape) and the
+  pin surfaces it needs (a second block entity type on a second block,
+  its energy buffer declaration, how an entry names normal vs advanced
+  connectors), or stay blocked with the missing symbol named. Do not
+  fold it into the normal connector silently: upstream ships it as its
+  own block/item.
+- **In-game assertion that proves it:** place an advanced connector in
+  an item network, set its extractor to the advanced minimum interval
+  (5 ticks) and assert parsed movement of one item per 5 ticks against
+  the normal connector's 10-tick floor in the same run (differential),
+  with the controller buffer dropping by the exact jar formula for the
+  paid operations; assert the advanced connector's own FE buffer reads
+  back parsed (`/xnet info`) and refuses/accepts charge at its declared
+  capacity. Counterfactual: `SELFTEST=advanced` fails naming the
+  observed moved count, `EXIT:1`, with the energy H, fluid Q, logic R
+  legs, controller craft and blue place green in the same run.

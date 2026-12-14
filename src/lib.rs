@@ -23,7 +23,7 @@ use mod_api::{
     Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
 };
 
-use crate::network::{ControllerEntity, Controllers};
+use crate::network::{ConnectorSignal, ControllerEntity, Controllers};
 use crate::runtime::{CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE};
 
 /// The mod's session state: the controllers its block entities ticked.
@@ -65,6 +65,15 @@ impl Hooks for Mod {
         debug_assert!(
             attached.is_ok(),
             "the controller part attaches once: {attached:?}"
+        );
+        // The connector's signal part: a logic channel's output answers
+        // `block_signal` with the power the level-tick pass mirrors in the
+        // controllers state (upstream's `ConnectorBlock`).
+        let connector = registrar.block_key("xnet:connector");
+        registrar.attach_block_part(
+            connector,
+            "connector_signal",
+            Arc::new(ConnectorSignal::new(Arc::clone(&self.controllers))),
         );
     }
 

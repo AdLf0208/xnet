@@ -93,8 +93,8 @@ pub fn face_named(name: &str) -> Option<Face> {
 }
 
 /// What a channel carries. Upstream's `IChannelType` registry, reduced to
-/// the kinds this slice knows: `none` (an unused channel), `item`, `energy`
-/// and `fluid`. The logic channel stays a gap (slice-boundary gap 1).
+/// the kinds this slice knows: `none` (an unused channel), `item`, `energy`,
+/// `fluid` and `logic`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ChannelType {
     /// `noneChannelType`: the channel is unused.
@@ -106,6 +106,8 @@ pub enum ChannelType {
     Energy,
     /// `xnet.fluid`: fluid moves through it.
     Fluid,
+    /// `xnet.logic`: booleans move through it (sensors to outputs).
+    Logic,
 }
 
 impl ChannelType {
@@ -116,6 +118,7 @@ impl ChannelType {
             "item" => Some(Self::Item),
             "energy" => Some(Self::Energy),
             "fluid" => Some(Self::Fluid),
+            "logic" => Some(Self::Logic),
             _ => None,
         }
     }
@@ -127,6 +130,7 @@ impl ChannelType {
             Self::Item => "item",
             Self::Energy => "energy",
             Self::Fluid => "fluid",
+            Self::Logic => "logic",
         }
     }
 }
@@ -718,6 +722,265 @@ impl FluidEntry {
     }
 }
 
+/// How an RS sensor compares the signal behind its connector with its
+/// amount: upstream's `Operator` (`Operator.java:44-46`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SensorOperator {
+    /// `=`: the signal equals the amount.
+    Equal,
+    /// `!=`: the signal differs from the amount.
+    NotEqual,
+    /// `<`: the signal is under the amount.
+    Less,
+    /// `>`: the signal is over the amount.
+    #[default]
+    Greater,
+    /// `<=`: the signal is at most the amount.
+    LessOrEqual,
+    /// `>=`: the signal is at least the amount.
+    GreaterOrEqual,
+}
+
+impl SensorOperator {
+    /// The operator a command or a saved setting names, if it names one.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "eq" => Some(Self::Equal),
+            "ne" => Some(Self::NotEqual),
+            "lt" => Some(Self::Less),
+            "gt" => Some(Self::Greater),
+            "le" => Some(Self::LessOrEqual),
+            "ge" => Some(Self::GreaterOrEqual),
+            _ => None,
+        }
+    }
+
+    /// The operator's command/readout name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Equal => "eq",
+            Self::NotEqual => "ne",
+            Self::Less => "lt",
+            Self::Greater => "gt",
+            Self::LessOrEqual => "le",
+            Self::GreaterOrEqual => "ge",
+        }
+    }
+
+    /// Whether `signal` matches `amount` under this operator
+    /// (`Operator.match`, `Operator.java:44-46`).
+    pub const fn matches(self, signal: i32, amount: i32) -> bool {
+        match self {
+            Self::Equal => signal == amount,
+            Self::NotEqual => signal != amount,
+            Self::Less => signal < amount,
+            Self::Greater => signal > amount,
+            Self::LessOrEqual => signal <= amount,
+            Self::GreaterOrEqual => signal >= amount,
+        }
+    }
+}
+
+/// What one logic connector side does: upstream's `RSSensor` reads, its
+/// `RSOutput` emits. One settings object carries both roles' fields (the
+/// unused half keeps its default), as the saved entry has one field list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LogicRole {
+    /// An RS sensor: thresholds the signal behind the connector.
+    Sensor,
+    /// An RS output: emits its configured level, or 0, by the channel bit.
+    Output,
+}
+
+impl LogicRole {
+    /// The role a command or a saved setting names, if it names one.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "sensor" => Some(Self::Sensor),
+            "output" => Some(Self::Output),
+            _ => None,
+        }
+    }
+
+    /// The role's command/readout name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sensor => "sensor",
+            Self::Output => "output",
+        }
+    }
+}
+
+/// One connector side's logic settings: upstream's `LogicConnectorSettings`
+/// reduced to the RS sensor (`RSSensor.java:147-186`) and the DIRECT output
+/// (`RSOutput.java:28,220`, `LogicChannelSettings.java:129`). The sensor's
+/// ITEM/FLUID/ENERGY modes, the other boolean filters and the advanced
+/// impulse pulse stay gaps (see `notes.md`); the output filter carried here
+/// is DIRECT, so the bit passes through unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LogicSettings {
+    role: LogicRole,
+    operator: SensorOperator,
+    amount: i32,
+    redstone_out: u8,
+}
+
+impl LogicSettings {
+    /// Fresh settings for a sensor side: `>` against 0 (any positive signal
+    /// reads true), the harness's explicit threshold replacing it in use.
+    pub fn new_sensor() -> Self {
+        LogicSettings {
+            role: LogicRole::Sensor,
+            operator: SensorOperator::Greater,
+            amount: 0,
+            redstone_out: 0,
+        }
+    }
+
+    /// Fresh settings for an output side, with upstream's default
+    /// `redstoneOut` of 0 (`RSOutput.java:28`).
+    pub fn new_output() -> Self {
+        LogicSettings {
+            role: LogicRole::Output,
+            operator: SensorOperator::Greater,
+            amount: 0,
+            redstone_out: 0,
+        }
+    }
+
+    pub const fn role(self) -> LogicRole {
+        self.role
+    }
+
+    pub const fn operator(&self) -> SensorOperator {
+        self.operator
+    }
+
+    pub const fn amount(&self) -> i32 {
+        self.amount
+    }
+
+    pub const fn redstone_out(&self) -> u8 {
+        self.redstone_out
+    }
+
+    /// The same settings at another comparison operator.
+    pub fn with_operator(self, operator: SensorOperator) -> Self {
+        LogicSettings { operator, ..self }
+    }
+
+    /// The same settings at another threshold amount.
+    pub fn with_amount(self, amount: i32) -> Self {
+        LogicSettings { amount, ..self }
+    }
+
+    /// The same settings at another configured output level, clamped to a
+    /// redstone level (the GUI offers 0..15, `RSOutput.java:220`).
+    pub fn with_redstone_out(self, level: i32) -> Self {
+        LogicSettings {
+            redstone_out: level.clamp(0, 15) as u8,
+            ..self
+        }
+    }
+
+    /// Whether this side, as an RS sensor, reads `signal` true: the operator
+    /// matched against the amount (`RSSensor.java:177-180`). An output side
+    /// never reads true.
+    pub fn sensor_test(&self, signal: i32) -> bool {
+        self.role == LogicRole::Sensor && self.operator.matches(signal, self.amount)
+    }
+
+    /// The level this side, as an output, emits for the channel `bit`: its
+    /// configured `redstoneOut` when the bit holds, else 0
+    /// (`LogicChannelSettings.java:129`, DIRECT filter). A sensor side
+    /// emits nothing.
+    pub fn output_level(&self, bit: bool) -> u8 {
+        match (self.role, bit) {
+            (LogicRole::Output, true) => self.redstone_out,
+            _ => 0,
+        }
+    }
+
+    /// This side's settings as one comma-separated field list (see
+    /// [`Channel::save`]): role, operator, amount, redstoneOut.
+    fn save(&self) -> String {
+        format!(
+            "{},{},{},{}",
+            self.role.name(),
+            self.operator.name(),
+            self.amount,
+            self.redstone_out
+        )
+    }
+
+    /// The settings a saved field list wrote, or `None` when it is damaged.
+    /// The configured level clamps to 0..15, as a hand-edited save reads.
+    fn load(fields: &[&str]) -> Option<Self> {
+        let [role, operator, amount, redstone_out] = fields else {
+            return None;
+        };
+        Some(LogicSettings {
+            role: LogicRole::named(role)?,
+            operator: SensorOperator::named(operator)?,
+            amount: amount.parse().ok()?,
+            redstone_out: redstone_out.parse::<i32>().ok()?.clamp(0, 15) as u8,
+        })
+    }
+}
+
+/// One connector side on a logic channel: upstream's `SidedConsumer` and its
+/// `LogicConnectorSettings` — the side is the face that looks at the block
+/// the sensor reads or the output powers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogicEntry {
+    pub connector: Pos,
+    pub side: Face,
+    pub settings: LogicSettings,
+}
+
+impl LogicEntry {
+    /// The connector/side this entry serves, which is how a channel keys it.
+    const fn key(&self) -> (Pos, Face) {
+        (self.connector, self.side)
+    }
+
+    fn save(&self) -> String {
+        format!(
+            "{},{},{},{},{}",
+            self.connector[0],
+            self.connector[1],
+            self.connector[2],
+            FACE_NAMES[self.side],
+            self.settings.save()
+        )
+    }
+
+    fn load(fields: &[&str]) -> Option<Self> {
+        let [x, y, z, side, settings @ ..] = fields else {
+            return None;
+        };
+        Some(LogicEntry {
+            connector: [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?],
+            side: face_named(side)?,
+            settings: LogicSettings::load(settings)?,
+        })
+    }
+}
+
+/// The channel's boolean for this tick: true when any sensor side on the
+/// channel reads its signal true (`RSSensor` sets its colour bit,
+/// `LogicChannelSettings.java:103-110`; upstream keeps sixteen colour bits,
+/// this slice carries the one implicit colour, so the bits OR). `signal`
+/// reads the level behind one sensor entry; output sides are never read.
+pub fn channel_logic_bit<'a>(
+    entries: impl Iterator<Item = &'a LogicEntry>,
+    signal: impl Fn(&LogicEntry) -> i32,
+) -> bool {
+    entries
+        .filter(|entry| entry.settings.role() == LogicRole::Sensor)
+        .any(|entry| entry.settings.sensor_test(signal(entry)))
+}
+
 /// One connector side on a channel: upstream's `SidedConsumer` and its
 /// `IConnectorSettings` — the side is the face that looks at the inventory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -767,6 +1030,7 @@ pub struct Channel {
     entries: Vec<Entry>,
     energy_entries: Vec<EnergyEntry>,
     fluid_entries: Vec<FluidEntry>,
+    logic_entries: Vec<LogicEntry>,
 }
 
 impl Channel {
@@ -778,6 +1042,7 @@ impl Channel {
             entries: Vec::new(),
             energy_entries: Vec::new(),
             fluid_entries: Vec::new(),
+            logic_entries: Vec::new(),
         }
     }
 
@@ -899,11 +1164,46 @@ impl Channel {
         self
     }
 
+    /// The logic connector sides on this channel, in the order they were added.
+    pub fn logic_entries(&self) -> &[LogicEntry] {
+        &self.logic_entries
+    }
+
+    /// The logic settings of one connector side, if it is on this channel.
+    pub fn logic_entry(&self, connector: Pos, side: Face) -> Option<&LogicSettings> {
+        self.logic_entries
+            .iter()
+            .find(|entry| entry.key() == (connector, side))
+            .map(|entry| &entry.settings)
+    }
+
+    /// The channel with `entry` added, or with its settings replaced when that
+    /// connector side is already on this logic channel.
+    pub fn with_logic_entry(mut self, entry: LogicEntry) -> Self {
+        match self
+            .logic_entries
+            .iter_mut()
+            .find(|known| known.key() == entry.key())
+        {
+            Some(known) => *known = entry,
+            None => self.logic_entries.push(entry),
+        }
+        self
+    }
+
+    /// The channel without that logic connector side.
+    pub fn without_logic_entry(mut self, connector: Pos, side: Face) -> Self {
+        self.logic_entries
+            .retain(|entry| entry.key() != (connector, side));
+        self
+    }
+
     /// Whether no connector side of this channel's kind is on it.
     pub fn is_empty(&self) -> bool {
         match self.kind {
             ChannelType::Energy => self.energy_entries.is_empty(),
             ChannelType::Fluid => self.fluid_entries.is_empty(),
+            ChannelType::Logic => self.logic_entries.is_empty(),
             _ => self.entries.is_empty(),
         }
     }
@@ -926,6 +1226,14 @@ impl Channel {
                 .fluid_entries
                 .iter()
                 .map(FluidEntry::save)
+                .collect::<Vec<String>>()
+                .join(";");
+        }
+        if self.kind == ChannelType::Logic {
+            return self
+                .logic_entries
+                .iter()
+                .map(LogicEntry::save)
                 .collect::<Vec<String>>()
                 .join(";");
         }
@@ -955,6 +1263,7 @@ impl Channel {
                 entries: Vec::new(),
                 energy_entries,
                 fluid_entries: Vec::new(),
+                logic_entries: Vec::new(),
             };
         }
         if kind == ChannelType::Fluid {
@@ -972,6 +1281,25 @@ impl Channel {
                 entries: Vec::new(),
                 energy_entries: Vec::new(),
                 fluid_entries,
+                logic_entries: Vec::new(),
+            };
+        }
+        if kind == ChannelType::Logic {
+            let logic_entries = saved
+                .split(';')
+                .filter(|entry| !entry.is_empty())
+                .filter_map(|entry| {
+                    let fields: Vec<&str> = entry.split(',').collect();
+                    LogicEntry::load(&fields)
+                })
+                .collect();
+            return Channel {
+                kind,
+                mode: ChannelMode::Priority,
+                entries: Vec::new(),
+                energy_entries: Vec::new(),
+                fluid_entries: Vec::new(),
+                logic_entries,
             };
         }
         let entries = saved
@@ -988,6 +1316,7 @@ impl Channel {
             entries,
             energy_entries: Vec::new(),
             fluid_entries: Vec::new(),
+            logic_entries: Vec::new(),
         }
     }
 }
@@ -1688,13 +2017,15 @@ mod tests {
     fn channel_and_mode_names_round_trip() {
         assert_eq!(ChannelType::named("item"), Some(ChannelType::Item));
         assert_eq!(ChannelType::named("none"), Some(ChannelType::None));
-        // `energy` landed in 0.2.5 and `fluid` in 0.2.6; `logic` stays a gap.
+        // `energy` landed in 0.2.5, `fluid` in 0.2.6 and `logic` in 0.2.7.
         assert_eq!(ChannelType::named("energy"), Some(ChannelType::Energy));
         assert_eq!(ChannelType::named("fluid"), Some(ChannelType::Fluid));
+        assert_eq!(ChannelType::named("logic"), Some(ChannelType::Logic));
         assert_eq!(ChannelType::Item.name(), "item");
         assert_eq!(ChannelType::None.name(), "none");
         assert_eq!(ChannelType::Energy.name(), "energy");
         assert_eq!(ChannelType::Fluid.name(), "fluid");
+        assert_eq!(ChannelType::Logic.name(), "logic");
         assert_eq!(TransferMode::named("ins"), Some(TransferMode::Insert));
         assert_eq!(TransferMode::named("ext"), Some(TransferMode::Extract));
         assert_eq!(TransferMode::named("insert"), None);
@@ -2347,6 +2678,179 @@ mod tests {
                 .fluid_entry([57, 100, 8], WEST)
                 .map(FluidSettings::mode),
             Some(TransferMode::Insert)
+        );
+    }
+
+    // Logicchannel2 slice (0.2.7) — the logic channel: an RS sensor thresholds
+    // the signal behind its connector to a boolean, a DIRECT output answering
+    // that boolean emits its configured `redstoneOut`
+    // (`LogicChannelSettings.java:84-135`, `RSSensor.java:177-180`,
+    // `Operator.java:44-46`, `RSOutput.java:28,220`). No level is transported:
+    // the sink level is the configured `redstoneOut` or 0, never the source.
+
+    #[test]
+    fn a_logic_channel_is_named_and_enabled_like_the_jars() {
+        assert_eq!(ChannelType::named("logic"), Some(ChannelType::Logic));
+        assert_eq!(ChannelType::Logic.name(), "logic");
+        let controller = Controller::new().with_channel(2, Channel::new(ChannelType::Logic));
+        assert_eq!(enabled_channels(&controller), 1);
+    }
+
+    #[test]
+    fn an_rs_sensor_thresholds_the_signal_like_the_jars() {
+        // `RSSensor` RS mode: `operator.match(world.getSignal(pos, facing), amount)`
+        // (`RSSensor.java:177-180`).
+        let sensor = LogicSettings::new_sensor()
+            .with_operator(SensorOperator::Greater)
+            .with_amount(5);
+        assert!(sensor.sensor_test(12), "12 is over the threshold 5");
+        assert!(!sensor.sensor_test(5), "5 is not over 5");
+        assert!(!sensor.sensor_test(3), "3 is under the threshold 5");
+        assert_eq!(sensor.role(), LogicRole::Sensor);
+        assert_eq!(sensor.operator(), SensorOperator::Greater);
+        assert_eq!(sensor.amount(), 5);
+        // Every operator upstream `Operator.java:44-46` matches with.
+        let all = [
+            (SensorOperator::Equal, 5, 5, true),
+            (SensorOperator::Equal, 4, 5, false),
+            (SensorOperator::NotEqual, 4, 5, true),
+            (SensorOperator::NotEqual, 5, 5, false),
+            (SensorOperator::Less, 4, 5, true),
+            (SensorOperator::Less, 5, 5, false),
+            (SensorOperator::Greater, 6, 5, true),
+            (SensorOperator::GreaterOrEqual, 5, 5, true),
+            (SensorOperator::GreaterOrEqual, 4, 5, false),
+            (SensorOperator::LessOrEqual, 5, 5, true),
+            (SensorOperator::LessOrEqual, 6, 5, false),
+        ];
+        for (operator, signal, amount, expected) in all {
+            assert_eq!(
+                operator.matches(signal, amount),
+                expected,
+                "{operator:?} on signal {signal} against {amount}"
+            );
+            assert_eq!(SensorOperator::named(operator.name()), Some(operator));
+        }
+        // An output never tests as a sensor, whatever signal it is handed.
+        assert!(!LogicSettings::new_output().sensor_test(15));
+        assert_eq!(LogicSettings::new_output().role(), LogicRole::Output);
+    }
+
+    #[test]
+    fn a_direct_output_emits_its_configured_level_not_the_source() {
+        // The output emits its configured `redstoneOut` or 0 by the boolean
+        // (`LogicChannelSettings.java:129`); the default is 0
+        // (`RSOutput.java:28`) and the GUI range is 0..15 (`:220`).
+        assert_eq!(LogicSettings::new_output().redstone_out(), 0);
+        let output = LogicSettings::new_output().with_redstone_out(7);
+        assert_eq!(output.output_level(true), 7);
+        assert_eq!(output.output_level(false), 0);
+        assert_eq!(
+            LogicSettings::new_output()
+                .with_redstone_out(99)
+                .redstone_out(),
+            15,
+            "the configured level clamps to a redstone level"
+        );
+        assert_eq!(
+            LogicSettings::new_output()
+                .with_redstone_out(-3)
+                .redstone_out(),
+            0
+        );
+        // A sensor sees 12 (above its gt 5) and an output configured 7 emits
+        // 7 — the configured level, never the transported source level 12.
+        let sensor = LogicEntry {
+            connector: [56, 100, 0],
+            side: WEST,
+            settings: LogicSettings::new_sensor()
+                .with_operator(SensorOperator::Greater)
+                .with_amount(5),
+        };
+        let sink = LogicEntry {
+            connector: [59, 100, 0],
+            side: EAST,
+            settings: output,
+        };
+        let entries = [sensor, sink];
+        let above = |entry: &LogicEntry| {
+            if entry.settings.role() == LogicRole::Sensor {
+                12
+            } else {
+                0
+            }
+        };
+        let bit = channel_logic_bit(entries.iter(), above);
+        assert!(bit, "a source level of 12 is over the sensor threshold 5");
+        assert_eq!(entries[1].settings.output_level(bit), 7);
+        let below = |entry: &LogicEntry| {
+            if entry.settings.role() == LogicRole::Sensor {
+                3
+            } else {
+                0
+            }
+        };
+        let bit = channel_logic_bit(entries.iter(), below);
+        assert!(!bit, "a source level of 3 is under the sensor threshold 5");
+        assert_eq!(entries[1].settings.output_level(bit), 0);
+        // And a sensor emits nothing as an output.
+        assert_eq!(entries[0].settings.output_level(true), 0);
+    }
+
+    #[test]
+    fn the_logic_settings_round_trip_and_damaged_ones_drop() {
+        let channel = Channel::new(ChannelType::Logic)
+            .with_logic_entry(LogicEntry {
+                connector: [56, 100, 0],
+                side: WEST,
+                settings: LogicSettings::new_sensor()
+                    .with_operator(SensorOperator::Greater)
+                    .with_amount(5),
+            })
+            .with_logic_entry(LogicEntry {
+                connector: [59, 100, 0],
+                side: EAST,
+                settings: LogicSettings::new_output().with_redstone_out(7),
+            });
+        let saved = channel.save();
+        let loaded = Channel::load(ChannelType::Logic, &saved);
+        assert_eq!(loaded, channel);
+        assert_eq!(loaded.logic_entries().len(), 2);
+        let sensor = loaded
+            .logic_entry([56, 100, 0], WEST)
+            .expect("the sensor entry loads");
+        assert_eq!(sensor.role(), LogicRole::Sensor);
+        assert_eq!(sensor.operator(), SensorOperator::Greater);
+        assert_eq!(sensor.amount(), 5);
+        let output = loaded
+            .logic_entry([59, 100, 0], EAST)
+            .expect("the output entry loads");
+        assert_eq!(output.role(), LogicRole::Output);
+        assert_eq!(output.redstone_out(), 7);
+        assert!(Channel::load(ChannelType::Item, &saved).is_empty());
+        assert!(
+            Channel::load(ChannelType::Logic, "56,100,0,west,nonsense,gt,5,0").is_empty(),
+            "an entry with an unknown role drops"
+        );
+        assert!(
+            channel
+                .clone()
+                .without_logic_entry([56, 100, 0], WEST)
+                .logic_entry([56, 100, 0], WEST)
+                .is_none()
+        );
+        // Re-adding the same connector side replaces its settings.
+        let replaced = channel.clone().with_logic_entry(LogicEntry {
+            connector: [59, 100, 0],
+            side: EAST,
+            settings: LogicSettings::new_output().with_redstone_out(3),
+        });
+        assert_eq!(replaced.logic_entries().len(), 2);
+        assert_eq!(
+            replaced
+                .logic_entry([59, 100, 0], EAST)
+                .map(LogicSettings::redstone_out),
+            Some(3)
         );
     }
 }

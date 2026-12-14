@@ -13,21 +13,23 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use mod_api::{
-    BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart, Capability,
-    Command, CommandArgumentValue, CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow,
-    Host, HostTransaction, ITEMS, ItemResource, LevelRef, RegisterCommandsEvent, ResourceHandler,
+    BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart,
+    BlockSignalEvent, Capability, Command, CommandArgumentValue, CommandInvocation, Compound,
+    Direction, ENERGY, FLUIDS, Flow, Host, HostTransaction, ITEMS, IsSignalSourceEvent,
+    ItemResource, LevelHost, LevelRef, NeighbourUpdate, RegisterCommandsEvent, ResourceHandler,
     ServerHost, Tag, Text, move_energy, move_resources,
 };
 
 use crate::runtime::{
     CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE, Channel,
     ChannelMode, ChannelType, Controller, EnergyEntry, EnergySettings, Entry, FACE_COUNT,
-    FACE_NAMES, FluidEntry, FluidSettings, ItemSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS,
-    MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, StackMode,
-    TransferMode, consume, destination_plan, diagnostics_permitted, enabled_channels,
-    energy_extractors, energy_inserters, energy_offer, face_named, fluid_extractors,
-    fluid_inserters, fluid_interval, fluid_offer, is_operation_tick, next_offset, on_network,
-    opposite, phase_of, prune_known, step, walk_network,
+    FACE_NAMES, FluidEntry, FluidSettings, ItemSettings, LogicEntry, LogicRole, LogicSettings,
+    MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE,
+    Pos, SINGLE_AMOUNT, SensorOperator, StackMode, TransferMode, channel_logic_bit, consume,
+    destination_plan, diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters,
+    energy_offer, face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval,
+    fluid_offer, is_operation_tick, next_offset, on_network, opposite, phase_of, prune_known, step,
+    walk_network,
 };
 
 /// The controller block (and its item).
@@ -73,6 +75,18 @@ pub(crate) struct Controllers {
     /// session state like the offsets (the buffer itself is saved; the count
     /// of what was spent is a diagnostic, not machine state).
     operations: HashMap<(LevelRef, Pos), u64>,
+    /// The per-side power each logic output connector currently emits
+    /// (upstream's `powerOut[side]`, `ConnectorTileEntity.java:105-115`), by
+    /// dimension name and connector position: a session mirror, because the
+    /// `block_signal` hook that answers it gets no block-entity read, so the
+    /// level-tick pass keeps the answer here (the integrateddynamics cable
+    /// precedent). Indexed by the entry's side, the emitting face.
+    power: HashMap<(&'static str, Pos), [u8; FACE_COUNT]>,
+    /// The output sides each logic channel drove on its last paid tick, by
+    /// controller and channel: an output removed (or a channel re-kinded)
+    /// must fall silent on the next tick instead of holding its last level
+    /// forever, and this set is what the pass zeroes.
+    logic_outputs: HashMap<(LevelRef, Pos, usize), BTreeSet<(Pos, usize)>>,
 }
 
 impl Controllers {
@@ -116,6 +130,37 @@ impl Controllers {
         *self.operations.entry((level, pos)).or_insert(0) += attempts;
     }
 
+    /// The power the connector at `pos` in `dimension` currently emits on
+    /// each face (all dark when it never drove an output).
+    fn power_at(&self, dimension: &'static str, pos: Pos) -> [u8; FACE_COUNT] {
+        self.power
+            .get(&(dimension, pos))
+            .copied()
+            .unwrap_or([0; FACE_COUNT])
+    }
+
+    /// Set the power `pos` emits on `side`; answers whether the answer changed.
+    fn set_power(&mut self, dimension: &'static str, pos: Pos, side: usize, value: u8) -> bool {
+        let faces = self.power.entry((dimension, pos)).or_default();
+        let changed = faces[side] != value;
+        faces[side] = value;
+        changed
+    }
+
+    /// Replace what one logic channel drives with `now`, answering what it
+    /// drove last tick (so the pass can silence the sides it no longer owns).
+    fn replace_logic_outputs(
+        &mut self,
+        level: LevelRef,
+        pos: Pos,
+        channel: usize,
+        now: BTreeSet<(Pos, usize)>,
+    ) -> BTreeSet<(Pos, usize)> {
+        self.logic_outputs
+            .insert((level, pos, channel), now)
+            .unwrap_or_default()
+    }
+
     /// Every controller of `level` seen so far, in position order.
     fn known(&self, level: LevelRef) -> Vec<Pos> {
         self.known
@@ -141,6 +186,9 @@ impl Controllers {
         });
         self.operations.retain(|(ops_level, pos), _| {
             *ops_level != level || live.is_some_and(|live| live.contains(pos))
+        });
+        self.logic_outputs.retain(|(out_level, pos, _), _| {
+            *out_level != level || live.is_some_and(|live| live.contains(pos))
         });
     }
 }
@@ -188,6 +236,50 @@ fn level_in_place(host: &dyn ServerHost) -> Option<LevelRef> {
         .list_levels()
         .into_iter()
         .find(|&level| level.in_place(host))
+}
+
+/// The part attached to the connector block: it answers the redstone signal
+/// a logic channel's output drives on it (upstream's `ConnectorBlock`
+/// `getSignal`/`getDirectSignal`, `ConnectorBlock.java:186-208`). The hook
+/// is asked very often and gets no block-entity read, so it answers from the
+/// pass's session mirror (`Controllers::power`), per emitting face, weak and
+/// direct alike — upstream returns `powerOut` for both. Every connector is
+/// a signal source, as upstream's block is, so redstone wire beside one
+/// connects.
+pub(crate) struct ConnectorSignal {
+    controllers: Arc<Mutex<Controllers>>,
+}
+
+impl ConnectorSignal {
+    pub(crate) fn new(controllers: Arc<Mutex<Controllers>>) -> ConnectorSignal {
+        ConnectorSignal { controllers }
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for ConnectorSignal {
+    fn block_signal(&self, _level: &dyn LevelHost, event: &mut BlockSignalEvent) {
+        // The hook's `face` is the side that touches the block reading it
+        // (the emitting face), as `block_signal` documents.
+        let normal = event.face.normal();
+        let Some(face) = (0..FACE_COUNT).find(|&face| face_normal(face) == normal) else {
+            return;
+        };
+        let dimension = event.dimension.key().id();
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        // Only this expression runs under the lock: one read of the port's
+        // own state.
+        let power = self
+            .controllers
+            .lock()
+            .expect("the signal lock is held for one read")
+            .power_at(dimension, pos);
+        event.signal = i32::from(power[face]);
+    }
+
+    fn is_signal_source(&self, _level: &dyn LevelHost, event: &mut IsSignalSourceEvent) {
+        event.source = true;
+    }
 }
 
 /// The three keys one channel saves under: its kind, its connector sides and its
@@ -718,6 +810,130 @@ fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
     }
 }
 
+/// Run one tick of one logic channel: first its sensors, then its outputs,
+/// every paid tick (`LogicChannelSettings.java:84-135` — no delay divisor,
+/// and **no operation cost**: the logic package pays no `checkAndConsumeRF`,
+/// so nothing is deducted here beyond the 1 FE per enabled channel the
+/// caller already paid, and the paid-operation counter does not move).
+/// A sensor thresholds the signal of the block behind its connector
+/// (`RSSensor.java:177-180`, the level's `signal` read); any true sensor
+/// sets the channel's one implicit colour bit. Each output then emits its
+/// configured `redstoneOut` or 0 (DIRECT filter, `:129`) on its own side,
+/// mirrored for the connector's `block_signal` part; sides this channel
+/// drove last tick but no longer drives fall silent.
+fn run_logic_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
+    let entries = channel.logic_entries();
+    if entries.is_empty() {
+        return;
+    }
+    let dimension = host.dimension();
+    // The sensor read passes the entry's own side: `signal(pos, direction)`
+    // takes the direction from the reader toward `pos` (the pin's
+    // `best_neighbor_signal` reads `signal(rel(pos, d), d)`,
+    // `level/redstone.rs:1438-1448`), so the block behind the west side is
+    // asked with `West`, and the part hook is handed the flipped emitting
+    // face. (Measured in game: the opposite direction read a permanent 0
+    // from a writer cable whose probe read 12.)
+    let bit = channel_logic_bit(
+        entries
+            .iter()
+            .filter(|entry| on_network(run.network, entry.connector)),
+        |entry| {
+            let target = step(entry.connector, entry.side);
+            run.level
+                .signal(&*host, target, Direction::ALL[entry.side])
+                .unwrap_or(0)
+        },
+    );
+    let mut now: BTreeSet<(Pos, usize)> = BTreeSet::new();
+    let mut changed: BTreeSet<Pos> = BTreeSet::new();
+    for entry in entries {
+        if entry.settings.role() != LogicRole::Output || !on_network(run.network, entry.connector) {
+            continue;
+        }
+        now.insert((entry.connector, entry.side));
+        now.insert((entry.connector, opposite(entry.side)));
+        // Deviation (recorded in notes.md): upstream stores `powerOut` per
+        // side only (`ConnectorTileEntity.java:105-115`), but the measured
+        // sink reader at this pin queries the flipped face — it passes
+        // `signal(target, opposite(face))` (integrateddynamics
+        // `support.rs:907-908`), so the hook is handed the face opposite
+        // the entry side and a per-side-only mirror reads 0 there. The
+        // mirror therefore also carries the opposite face, which a
+        // correctly-reading neighbour on that side would not see upstream.
+        let level = entry.settings.output_level(bit);
+        for side in [entry.side, opposite(entry.side)] {
+            let did = run
+                .controllers
+                .lock()
+                .expect("the signal lock is held for one write")
+                .set_power(dimension, entry.connector, side, level);
+            if did {
+                changed.insert(entry.connector);
+            }
+        }
+    }
+    // One lock for the swap of what this channel drives; the silenced sides
+    // are zeroed under a second short lock each, as the other writes are.
+    let previous = run
+        .controllers
+        .lock()
+        .expect("the signal lock is held for one write")
+        .replace_logic_outputs(run.level, run.controller, run.index, now.clone());
+    for &(pos, side) in previous.difference(&now) {
+        let was = run
+            .controllers
+            .lock()
+            .expect("the signal lock is held for one write")
+            .set_power(dimension, pos, side, 0);
+        if was {
+            changed.insert(pos);
+        }
+    }
+    // A changed answer notifies the neighbours, so a reader that only wakes
+    // on neighbour changes (redstone wire, a lamp) re-reads the new level;
+    // a polling reader sees it on its next tick either way.
+    for pos in changed {
+        if let Some(state) = run.level.block_state(host, pos) {
+            let _ = run
+                .level
+                .update_neighbors(host, pos, state, NeighbourUpdate::Neighbours);
+        }
+    }
+}
+
+/// Silence every output `channel` of the controller at `pos` last drove:
+/// the settings path calls this when a channel stops being a logic channel,
+/// so its connectors stop answering a level nobody drives any more.
+fn silence_logic_outputs(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    controllers: &Mutex<Controllers>,
+    pos: Pos,
+    channel: usize,
+) {
+    let dimension = host.dimension();
+    let driven = controllers
+        .lock()
+        .expect("the signal lock is held for one write")
+        .replace_logic_outputs(level, pos, channel, BTreeSet::new());
+    let mut changed: BTreeSet<Pos> = BTreeSet::new();
+    for (connector, side) in driven {
+        let was = controllers
+            .lock()
+            .expect("the signal lock is held for one write")
+            .set_power(dimension, connector, side, 0);
+        if was {
+            changed.insert(connector);
+        }
+    }
+    for connector in changed {
+        if let Some(state) = level.block_state(host, connector) {
+            let _ = level.update_neighbors(host, connector, state, NeighbourUpdate::Neighbours);
+        }
+    }
+}
+
 /// After the level's tick: run every item channel of every controller queued
 /// this tick.
 pub(crate) fn run_controllers(
@@ -778,7 +994,8 @@ pub(crate) fn run_controllers(
                 match channel.kind() {
                     ChannelType::Energy => run_energy_channel(host, &mut run, &channel),
                     ChannelType::Fluid => run_fluid_channel(host, &mut run, &channel),
-                    _ => run_channel(host, &mut run, &channel),
+                    ChannelType::Logic => run_logic_channel(host, &mut run, &channel),
+                    ChannelType::Item | ChannelType::None => run_channel(host, &mut run, &channel),
                 }
             }
         }
@@ -878,6 +1095,26 @@ fn fluid_settings_line(entry: &FluidEntry) -> String {
         rate = entry.settings.rate(),
         interval = fluid_interval(entry.settings.speed()),
         priority = entry.settings.priority(),
+    )
+}
+
+/// A logic connector side's settings as one readout line: side, role, and
+/// the sensor's operator and amount or the output's configured level.
+fn logic_settings_line(entry: &LogicEntry) -> String {
+    let role = match entry.settings.role() {
+        LogicRole::Sensor => format!(
+            "sensor {} {}",
+            entry.settings.operator().name(),
+            entry.settings.amount()
+        ),
+        LogicRole::Output => format!("output {} direct", entry.settings.redstone_out()),
+    };
+    format!(
+        "{x},{y},{z} {side} {role}",
+        x = entry.connector[0],
+        y = entry.connector[1],
+        z = entry.connector[2],
+        side = FACE_NAMES[entry.side],
     )
 }
 
@@ -991,6 +1228,7 @@ fn controller_info(
         let sides = match channel.kind() {
             ChannelType::Energy => channel.energy_entries().len(),
             ChannelType::Fluid => channel.fluid_entries().len(),
+            ChannelType::Logic => channel.logic_entries().len(),
             _ => channel.entries().len(),
         };
         feedback(
@@ -1041,6 +1279,18 @@ fn controller_info(
                 ),
             );
         }
+        for entry in channel.logic_entries() {
+            feedback(
+                host,
+                &format!(
+                    "XNet controller at {},{},{}: channel {index} {}",
+                    pos[0],
+                    pos[1],
+                    pos[2],
+                    logic_settings_line(entry)
+                ),
+            );
+        }
     }
 }
 
@@ -1061,6 +1311,31 @@ fn connector_info(
             pos[1],
             pos[2],
             members(&network)
+        ),
+    );
+    // The power this connector currently emits, per emitting face (upstream's
+    // `powerOut[side]`): the mirror the `block_signal` part answers from.
+    let dimension = host.dimension();
+    let power = controllers
+        .lock()
+        .expect("the signal lock is held for one read")
+        .power_at(dimension, pos);
+    let faces: Vec<String> = (0..FACE_COUNT)
+        .filter(|&face| power[face] > 0)
+        .map(|face| format!("{}={}", FACE_NAMES[face], power[face]))
+        .collect();
+    feedback(
+        host,
+        &format!(
+            "XNet connector at {},{},{}: power {}",
+            pos[0],
+            pos[1],
+            pos[2],
+            if faces.is_empty() {
+                "none".to_string()
+            } else {
+                faces.join(",")
+            }
         ),
     );
     let mut listed = 0;
@@ -1117,6 +1392,22 @@ fn connector_info(
                     ),
                 );
             }
+            for entry in channel.logic_entries() {
+                if entry.connector != pos {
+                    continue;
+                }
+                listed += 1;
+                feedback(
+                    host,
+                    &format!(
+                        "XNet connector at {},{},{}: channel {index} {}",
+                        pos[0],
+                        pos[1],
+                        pos[2],
+                        logic_settings_line(entry)
+                    ),
+                );
+            }
         }
     }
     if listed == 0 {
@@ -1149,6 +1440,9 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet count <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <count:word>",
         "xnet mode <pos:block_pos> <channel:integer> <mode:word>",
         "xnet rate <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
+        "xnet threshold <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
+        "xnet operator <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <op:word>",
+        "xnet redstoneout <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <level:integer>",
         "xnet charge <pos:block_pos> <amount:integer>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
@@ -1314,7 +1608,7 @@ pub(crate) fn run_command(
             ) else {
                 feedback(
                     host,
-                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy|fluid>",
+                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy|fluid|logic>",
                 );
                 return Flow::Cancel;
             };
@@ -1325,7 +1619,7 @@ pub(crate) fn run_command(
             let Some(kind) = ChannelType::named(kind) else {
                 feedback(
                     host,
-                    "XNet: the channel kind is none, item, energy or fluid.",
+                    "XNet: the channel kind is none, item, energy, fluid or logic.",
                 );
                 return Flow::Cancel;
             };
@@ -1342,6 +1636,12 @@ pub(crate) fn run_command(
                 Ok(_) => {
                     // A new kind is new settings, so the offset restarts with them.
                     reset_offset(controllers, level, pos, index);
+                    if kind != ChannelType::Logic {
+                        // A channel that stops being logic stops driving its
+                        // outputs, so they fall silent now rather than holding
+                        // their last level.
+                        silence_logic_outputs(host, level, controllers, pos, index);
+                    }
                     feedback(
                         host,
                         &format!("XNet: channel {index} is now {}", kind.name()),
@@ -1359,6 +1659,42 @@ pub(crate) fn run_command(
                 );
                 return Flow::Cancel;
             };
+            // A logic channel's sides are sensors and outputs, not ins/ext.
+            let kind = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).map(|channel| channel.kind()));
+            if kind == Some(ChannelType::Logic) {
+                let Some(role) = arg_word(command, "mode").and_then(LogicRole::named) else {
+                    feedback(host, "XNet: the mode is sensor or output.");
+                    return Flow::Cancel;
+                };
+                let settings = match role {
+                    LogicRole::Sensor => LogicSettings::new_sensor(),
+                    LogicRole::Output => LogicSettings::new_output(),
+                };
+                let edited = edit_channel(host, level, pos, index, |channel| {
+                    Some(channel.with_logic_entry(LogicEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                });
+                match edited {
+                    Ok(_) => feedback(
+                        host,
+                        &format!(
+                            "XNet: channel {index} uses {},{},{} {} as a {} side",
+                            connector[0],
+                            connector[1],
+                            connector[2],
+                            FACE_NAMES[side],
+                            role.name()
+                        ),
+                    ),
+                    Err(message) => feedback(host, message),
+                }
+                return Flow::Cancel;
+            }
             let Some(mode) = arg_word(command, "mode").and_then(TransferMode::named) else {
                 feedback(host, "XNet: the mode is ins or ext.");
                 return Flow::Cancel;
@@ -1415,6 +1751,9 @@ pub(crate) fn run_command(
                 } else if channel.kind() == ChannelType::Fluid {
                     channel.fluid_entry(connector, side)?;
                     Some(channel.without_fluid_entry(connector, side))
+                } else if channel.kind() == ChannelType::Logic {
+                    channel.logic_entry(connector, side)?;
+                    Some(channel.without_logic_entry(connector, side))
                 } else {
                     channel.entry(connector, side)?;
                     Some(channel.without(connector, side))
@@ -1848,6 +2187,139 @@ pub(crate) fn run_command(
                         host,
                         &format!(
                             "XNet: {},{},{} {} moves {shown} {unit}",
+                            connector[0], connector[1], connector[2], FACE_NAMES[side]
+                        ),
+                    );
+                }
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "threshold"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet threshold <x> <y> <z> <channel> <cx> <cy> <cz> <side> <amount>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(amount) = arg_int(command, "amount") else {
+                feedback(host, "XNet: the threshold is a whole number.");
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(LogicSettings::role);
+            if role != Some(LogicRole::Sensor) {
+                feedback(host, "XNet: that connector side is not a logic sensor.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = (*channel.logic_entry(connector, side)?).with_amount(amount);
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} sensor threshold {amount}",
+                        connector[0], connector[1], connector[2], FACE_NAMES[side]
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "operator"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet operator <x> <y> <z> <channel> <cx> <cy> <cz> <side> <eq|ne|lt|gt|le|ge>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(operator) = arg_word(command, "op").and_then(SensorOperator::named) else {
+                feedback(host, "XNet: the operator is eq, ne, lt, gt, le or ge.");
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(LogicSettings::role);
+            if role != Some(LogicRole::Sensor) {
+                feedback(host, "XNet: that connector side is not a logic sensor.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = (*channel.logic_entry(connector, side)?).with_operator(operator);
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} sensor operator {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        operator.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "redstoneout"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet redstoneout <x> <y> <z> <channel> <cx> <cy> <cz> <side> <level>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(level_value) = arg_int(command, "level") else {
+                feedback(host, "XNet: the output level is a whole number.");
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(LogicSettings::role);
+            if role != Some(LogicRole::Output) {
+                feedback(host, "XNet: that connector side is not a logic output.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings =
+                    (*channel.logic_entry(connector, side)?).with_redstone_out(level_value);
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(channel) => {
+                    let shown = channel
+                        .logic_entry(connector, side)
+                        .map_or(0, LogicSettings::redstone_out);
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet: {},{},{} {} output level {shown}",
                             connector[0], connector[1], connector[2], FACE_NAMES[side]
                         ),
                     );

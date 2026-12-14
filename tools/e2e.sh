@@ -56,6 +56,19 @@
 #     source loses and the sink gains exactly 1,000 mB per paid
 #     operation, and the controller buffer moves only by its costs.
 #     A 250 mB seed drains exactly and stops; reseeding resumes exactly.
+#  R  the logic channel (0.2.7): an RS sensor thresholds the signal behind
+#     its connector to a boolean and a DIRECT output emits its configured
+#     `redstoneOut` or 0 (`LogicChannelSettings.java:84-135`,
+#     `RSSensor.java:177-180`, `RSOutput.java:28,220`) — the pair is
+#     integrateddynamics, read-only (a Variable Store seeds a known level
+#     exact into its cable network, whose writer emits it; a reader cable
+#     samples the sink connector's signal back into its channel value,
+#     read parsed by its `info`). The game must be the four-native build
+#     carrying xnet + fluxnetworks + industrialforegoing +
+#     integrateddynamics. Above the gt 5 threshold the sink parses exactly
+#     the configured 7 (never the source 12), the buffer drops only 1 FE
+#     per tick with the paid-operation counter unmoved; below threshold
+#     the sink falls to 0; restoring resumes.
 #  D  a relaunch keeps the channel, its sides, its rate, its stack mode and its
 #     distribution mode with the controller.
 #  F  how much one operation carries and where it goes (slice 2, `StackMode` +
@@ -101,6 +114,8 @@
 # naming the observed drop. SELFTEST=energychannel inverts H's moved-FE
 # assertion, so it must FAIL naming the observed delta. SELFTEST=fluidchannel
 # inverts Q's moved-mB assertion, so it must FAIL naming the observed delta.
+# SELFTEST=logicchannel inverts R's sink-level assertion, so it must FAIL
+# naming the observed sink parsed level.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -194,6 +209,20 @@ if [ -f "$IF_PKG" ]; then
     echo "IF sibling package: $IF_PKG ($(stat -c%s "$IF_PKG") bytes, sha256=$(sha256sum "$IF_PKG" | cut -d' ' -f1))"
 else
     echo "IF sibling package missing: $IF_PKG (the fluid channel leg will fail its gate)"
+fi
+
+# The logic leg's sibling: integrateddynamics is READ-ONLY. Its Variable
+# Store seeds an exact integer level into a touching cable network, whose
+# writer part emits it as a signal (the source), and its reader part
+# samples the sink connector's signal into the sink cable's channel value
+# (the sink); both read back parsed (`info` value / `probe`). The game
+# must be the four-native build carrying all four packages. Its sha is
+# logged once per run, as the other siblings' are.
+ID_PKG=$CLONE/ports/integrateddynamics/integrateddynamics.hmod
+if [ -f "$ID_PKG" ]; then
+    echo "ID sibling package: $ID_PKG ($(stat -c%s "$ID_PKG") bytes, sha256=$(sha256sum "$ID_PKG" | cut -d' ' -f1))"
+else
+    echo "ID sibling package missing: $ID_PKG (the logic channel leg will fail its gate)"
 fi
 
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
@@ -313,6 +342,37 @@ snap_rancher() { # X Y Z
         ''|*[!0-9]*) fail "could not parse the rancher readout at $1,$2,$3: $snap" ;;
     esac
     echo "$snap"
+}
+
+# The integrateddynamics cable channel value at X,Y,Z, parsed from the
+# newest `info` reply (`value {v};`): the sink reader cable's parsed level
+# and the source writer cable's channel alike.
+id_cable_value() { # X Y Z
+    say "integrateddynamics info $1 $2 $3"
+    ctl wait 12 >/dev/null
+    ctl messages 12 | jq -r '.chat[]' | grep -E "Logic Cable at $1,$2,$3: value" | head -1 \
+        | sed -E 's/.*: value ([0-9]+);.*/\1/'
+}
+
+# The strongest neighbour signal at X,Y,Z, parsed from the newest `probe`
+# reply: the source level reaching the sensor connector.
+id_probe() { # X Y Z
+    say "integrateddynamics probe $1 $2 $3"
+    ctl wait 12 >/dev/null
+    ctl messages 12 | jq -r '.chat[]' | grep "neighbour signal" | head -1 \
+        | sed -E 's/.*neighbour signal ([0-9]+).*/\1/'
+}
+
+# Seed the Variable Store at X,Y,Z with integer VALUE and assert the exact
+# stored string parses back (`variable integer:{v}`).
+id_variable() { # X Y Z VALUE
+    say "integrateddynamics variable $1 $2 $3 integer $4"
+    ctl wait 12 >/dev/null
+    local line exact
+    line=$(ctl messages 12 | jq -r '.chat[]' | grep ': variable ' | head -1)
+    exact=$(sed -n 's/.*: variable \([a-z]*:[^ ]*\).*/\1/p' <<<"${line:-}")
+    echo "  $line"
+    [ "$exact" = "integer:$4" ] || fail "the variable store at $1,$2,$3 did not hold integer:$4 ($exact)"
 }
 
 # Move COUNT stone into the source chest and wait for the transfer to finish.
@@ -1092,6 +1152,129 @@ echo "  reseeded window: source $src0 -> $src1 mB, sink gained $(( sink1 - sink0
 [ "$src1" = 0 ] || fail "the reseeded source did not drain again ($src1 mB left)"
 [ $(( sink1 - sink0 )) = 1000 ] || fail "movement did not resume exactly after reseeding (sink gained $(( sink1 - sink0 )) mB)"
 
+echo "== R: the logic channel thresholds a boolean (sink = redstoneOut, never the source) =="
+# variablestore(54,0) - ID cable[part_east=writer](55,0) - connector(56,0) -
+# cable(57,0) - cable(58,0) - connector(59,0) - ID cable[part_west=reader](60,0);
+# controller(56,1) on connector (56,0). The store seeds the source cable's
+# network a known level exact; the writer emits it toward the sensor side.
+block_at 54 0 integrateddynamics:variablestore
+block_at 55 0 "integrateddynamics:cable[part_east=writer]"
+block_at 56 0 xnet:connector
+block_at 57 0 xnet:netcable
+block_at 58 0 xnet:netcable
+block_at 59 0 xnet:connector
+block_at 60 0 "integrateddynamics:cable[part_west=reader]"
+block_at 56 1 xnet:controller
+ctl wait 8
+for pos in "56 0" "59 0"; do
+    set -- $pos
+    state=$(ctl block "$1" 100 "$2" | jq -r '.state // .name // "unknown"')
+    case "$state" in xnet:connector*) ;; *) fail "the connector at $1,100,$2 did not register: $state" ;; esac
+done
+state=$(ctl block 55 100 0 | jq -r '.state // .name // "unknown"')
+echo "  source cable at 55,100,0: $state"
+case "$state" in integrateddynamics:cable*) ;; *) fail "the source cable did not register in the four-native game: $state" ;; esac
+state=$(ctl block 60 100 0 | jq -r '.state // .name // "unknown"')
+echo "  sink cable at 60,100,0: $state"
+case "$state" in integrateddynamics:cable*) ;; *) fail "the sink cable did not register: $state" ;; esac
+id_variable 54 100 0 12
+ctl wait 20 >/dev/null
+src_cable=$(id_cable_value 55 100 0)
+src_probe=$(id_probe 56 100 0)
+echo "  source known level: $src_probe (parsed probe at the sensor connector; cable value $src_cable)"
+[ "$src_cable" = 12 ] || fail "the source cable value is $src_cable, expected the seeded 12"
+[ "$src_probe" = 12 ] || fail "the probe at the sensor connector reads $src_probe, expected the seeded 12"
+sink0=$(id_cable_value 60 100 0)
+echo "  sink before the channel: $sink0"
+[ "$sink0" = 0 ] || fail "the sink was not dark before the channel ($sink0)"
+# Both entries are added while the controller buffer is 0, so no tick can
+# pay (and nothing can emit) before the window: sensor gt 5 on the west
+# side of (56,0), DIRECT output configured 7 on the east side of (59,0).
+say "xnet channel 56 100 1 0 logic"
+ctl wait 2 >/dev/null
+say "xnet connector 56 100 1 0 56 100 0 west sensor"
+ctl wait 2 >/dev/null
+say "xnet threshold 56 100 1 0 56 100 0 west 5"
+ctl wait 2 >/dev/null
+say "xnet connector 56 100 1 0 59 100 0 east output"
+ctl wait 2 >/dev/null
+say "xnet redstoneout 56 100 1 0 59 100 0 east 7"
+ctl wait 3 >/dev/null
+expect_info 56 100 1 "channel 0 logic, 2 connector(s)"
+expect_info 56 100 1 "56,100,0 west sensor gt 5"
+expect_info 56 100 1 "59,100,0 east output 7 direct"
+expect_info 59 100 0 "channel 0 59,100,0 east output 7 direct"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 56 100 1)"
+[ "$c_held0" = 0 ] || fail "the logic controller was not at 0 FE before the window ($c_held0)"
+[ "$c_ops0" = 0 ] || fail "the logic controller already counted $c_ops0 paid operations"
+# A 50 FE window is exactly 50 paid logic ticks at 1 FE/tick and no
+# operation cost: two snapshots inside the window prove the rate (drop ==
+# tick delta x 1) with the paid-operation counter unmoved.
+charge_xnet 56 100 1 50
+read -r c_heldA c_opsA c_tickA <<< "$(snap_energy 56 100 1)"
+ctl wait 10 >/dev/null
+read -r c_heldB c_opsB c_tickB <<< "$(snap_energy 56 100 1)"
+rate_drop=$(( c_heldA - c_heldB ))
+rate_ticks=$(( c_tickB - c_tickA ))
+echo "  window rate: buffer $c_heldA -> $c_heldB FE over $rate_ticks ticks (drop $rate_drop FE at 1 FE/tick), $c_opsB paid operation(s)"
+[ "$c_opsB" = "$c_opsA" ] || fail "the paid-operation counter moved during logic ticks ($c_opsA -> $c_opsB)"
+[ "$rate_ticks" -gt 0 ] || fail "the two window snapshots read the same tick ($c_tickA)"
+[ "$rate_drop" = "$rate_ticks" ] || fail "the buffer dropped $rate_drop FE over $rate_ticks ticks, expected exactly 1 FE a tick"
+[ "$c_heldB" -gt 0 ] || fail "the window buffer emptied inside $rate_ticks ticks (a lump cost, not 1 FE a tick)"
+drain_frozen 56 100 1
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 56 100 1)"
+[ "$c_held1" = 0 ] || fail "the logic controller buffer did not end the window at 0 FE ($c_held1)"
+[ "$c_ops1" = "$c_ops0" ] || fail "logic transport paid operations ($c_ops0 -> $c_ops1), expected no operation cost"
+sink1=""
+for _ in $(seq 1 10); do
+    sink1=$(id_cable_value 60 100 0)
+    [ "$sink1" = 7 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  sink parsed level above threshold: $sink1 (configured redstoneOut 7; source level 12)"
+if [ "$SELFTEST" = logicchannel ]; then
+    fail "SELFTEST: the logic channel drove the sink to parsed level $sink1 (configured redstoneOut 7, source level 12 over threshold gt 5), so the check is alive"
+fi
+[ "$sink1" = 7 ] || fail "the sink parsed level is $sink1, expected the configured redstoneOut 7 (not the source level 12)"
+
+echo "== R2: below threshold the sink falls to 0; restoring resumes =="
+# Frozen at buffer 0: drop the source to 3 (under gt 5), then any paid tick
+# drives the output to 0.
+id_variable 54 100 0 3
+ctl wait 20 >/dev/null
+src_below=$(id_probe 56 100 0)
+echo "  source below threshold: $src_below (parsed probe)"
+[ "$src_below" = 3 ] || fail "the probe reads $src_below after seeding 3, expected 3"
+charge_xnet 56 100 1 10
+drain_frozen 56 100 1
+sink2=""
+for _ in $(seq 1 10); do
+    sink2=$(id_cable_value 60 100 0)
+    [ "$sink2" = 0 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  sink parsed level below threshold: $sink2"
+[ "$sink2" = 0 ] || fail "the sink parsed level is $sink2 below threshold, expected 0"
+read -r c_held2 c_ops2 c_tick2 <<< "$(snap_energy 56 100 1)"
+[ "$c_ops2" = "$c_ops0" ] || fail "logic transport paid operations below threshold ($c_ops0 -> $c_ops2)"
+# Restore the source above threshold: the sink resumes at redstoneOut.
+id_variable 54 100 0 12
+ctl wait 20 >/dev/null
+src_back=$(id_probe 56 100 0)
+[ "$src_back" = 12 ] || fail "the probe reads $src_back after restoring 12, expected 12"
+charge_xnet 56 100 1 10
+drain_frozen 56 100 1
+sink3=""
+for _ in $(seq 1 10); do
+    sink3=$(id_cable_value 60 100 0)
+    [ "$sink3" = 7 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  sink parsed level restored: $sink3 (source level $src_back)"
+[ "$sink3" = 7 ] || fail "the sink parsed level is $sink3 on restore, expected the configured redstoneOut 7"
+read -r c_held3 c_ops3 c_tick3 <<< "$(snap_energy 56 100 1)"
+[ "$c_ops3" = "$c_ops0" ] || fail "logic transport paid operations on restore ($c_ops0 -> $c_ops3)"
+
 echo "== D: the channel, its sides and its interval survive a relaunch =="
 ctl quit >/dev/null
 sleep 2
@@ -1130,6 +1313,11 @@ expect_info 44 100 9 "47,100,8 east insert, 100 FE/tick, priority 0"
 expect_info 57 100 9 "channel 0 fluid, 2 connector(s)"
 expect_info 57 100 9 "57,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0"
 expect_info 57 100 9 "60,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0"
+
+# The logic channel's kind, sides, threshold and configured level survive it too.
+expect_info 56 100 1 "channel 0 logic, 2 connector(s)"
+expect_info 56 100 1 "56,100,0 west sensor gt 5"
+expect_info 56 100 1 "59,100,0 east output 7 direct"
 
 echo "== P: the carried ids, recipes, loot and tags (the parity rule) =="
 echo "  every carried item is give-able and reads back"
@@ -1292,4 +1480,4 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a logic channel drove its sink to the configured redstoneOut 7 parsed from the reader cable with the source at level 12 over a gt 5 sensor (the buffer dropping only 1 FE a tick and the paid-operation counter unmoved), fell to 0 below threshold and resumed on restore, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
