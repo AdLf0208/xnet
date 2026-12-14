@@ -14,19 +14,20 @@ use std::sync::{Arc, Mutex};
 
 use mod_api::{
     BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart, Capability,
-    Command, CommandArgumentValue, CommandInvocation, Compound, Direction, ENERGY, Flow, Host,
-    HostTransaction, ITEMS, ItemResource, LevelRef, RegisterCommandsEvent, ResourceHandler,
-    ServerHost, Tag, Text, move_energy,
+    Command, CommandArgumentValue, CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow,
+    Host, HostTransaction, ITEMS, ItemResource, LevelRef, RegisterCommandsEvent, ResourceHandler,
+    ServerHost, Tag, Text, move_energy, move_resources,
 };
 
 use crate::runtime::{
     CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE, Channel,
     ChannelMode, ChannelType, Controller, EnergyEntry, EnergySettings, Entry, FACE_COUNT,
-    FACE_NAMES, ItemSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS,
-    OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, StackMode, TransferMode, consume,
-    destination_plan, diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters,
-    energy_offer, face_named, is_operation_tick, next_offset, on_network, opposite, phase_of,
-    prune_known, step, walk_network,
+    FACE_NAMES, FluidEntry, FluidSettings, ItemSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS,
+    MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, StackMode,
+    TransferMode, consume, destination_plan, diagnostics_permitted, enabled_channels,
+    energy_extractors, energy_inserters, energy_offer, face_named, fluid_extractors,
+    fluid_inserters, fluid_interval, fluid_offer, is_operation_tick, next_offset, on_network,
+    opposite, phase_of, prune_known, step, walk_network,
 };
 
 /// The controller block (and its item).
@@ -647,6 +648,76 @@ fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, chann
     }
 }
 
+/// Run one tick of one fluid channel: for each extractor that is due this
+/// tick (one operation every `speed * 10` ticks, spread by the extractor's
+/// phase as the item channel's are), pay the operation cost once
+/// (`FluidChannelSettings.java:139-145` — before the transfer, spent even
+/// when the source simulates empty), then move fluid to its inserters, each
+/// transfer bounded by both ends' rates and atomic in one transaction
+/// (`move_resources` over the `FLUIDS` capability), so a source loses
+/// exactly what a sink gains. A side whose block answers no `FLUIDS`
+/// handler, or a connector off the live network, moves nothing.
+fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
+    let entries = channel.fluid_entries();
+    if entries.is_empty() {
+        return;
+    }
+    // What each inserter may still take this tick (its rate), by entry index.
+    let mut budgets: Vec<u32> = entries.iter().map(|entry| entry.settings.rate()).collect();
+    for &source_index in &fluid_extractors(entries) {
+        let source = &entries[source_index];
+        if !on_network(run.network, source.connector)
+            || !is_operation_tick(
+                run.game_time,
+                phase_of(source.connector, source.side),
+                fluid_interval(source.settings.speed()),
+            )
+        {
+            continue;
+        }
+        match consume(*run.energy, OPERATION_COST_FE) {
+            Some(rest) => *run.energy = rest,
+            None => continue,
+        }
+        run.controllers
+            .lock()
+            .expect("the operations lock is held for one write")
+            .note_operations(run.level, run.controller, 1);
+        let from = step(source.connector, source.side);
+        let from_face = Direction::ALL[opposite(source.side)];
+        let Some(source_cap) = run.level.capability(host, &FLUIDS, from, Some(from_face)) else {
+            continue;
+        };
+        let mut offered = source.settings.rate();
+        for &target_index in &fluid_inserters(entries, source) {
+            if offered == 0 {
+                break;
+            }
+            let target = &entries[target_index];
+            if !on_network(run.network, target.connector) {
+                continue;
+            }
+            let want = fluid_offer(offered, budgets[target_index]);
+            if want == 0 {
+                continue;
+            }
+            let to = step(target.connector, target.side);
+            let to_face = Direction::ALL[opposite(target.side)];
+            let Some(target_cap) = run.level.capability(host, &FLUIDS, to, Some(to_face)) else {
+                continue;
+            };
+            let moved = host
+                .transaction(|host, tx| {
+                    move_resources(host, &source_cap, &target_cap, |_| true, want, tx)
+                        .map_err(|_| ())
+                })
+                .unwrap_or(0);
+            offered -= moved;
+            budgets[target_index] -= moved;
+        }
+    }
+}
+
 /// After the level's tick: run every item channel of every controller queued
 /// this tick.
 pub(crate) fn run_controllers(
@@ -706,6 +777,7 @@ pub(crate) fn run_controllers(
                 };
                 match channel.kind() {
                     ChannelType::Energy => run_energy_channel(host, &mut run, &channel),
+                    ChannelType::Fluid => run_fluid_channel(host, &mut run, &channel),
                     _ => run_channel(host, &mut run, &channel),
                 }
             }
@@ -789,6 +861,22 @@ fn energy_settings_line(entry: &EnergyEntry) -> String {
         side = FACE_NAMES[entry.side],
         mode = mode_word(entry.settings.mode()),
         rate = entry.settings.rate(),
+        priority = entry.settings.priority(),
+    )
+}
+
+/// A fluid connector side's settings as one readout line: side, mode,
+/// rate in mB per operation, the ticks between operations, and priority.
+fn fluid_settings_line(entry: &FluidEntry) -> String {
+    format!(
+        "{x},{y},{z} {side} {mode}, {rate} mB per operation every {interval} ticks, priority {priority}",
+        x = entry.connector[0],
+        y = entry.connector[1],
+        z = entry.connector[2],
+        side = FACE_NAMES[entry.side],
+        mode = mode_word(entry.settings.mode()),
+        rate = entry.settings.rate(),
+        interval = fluid_interval(entry.settings.speed()),
         priority = entry.settings.priority(),
     )
 }
@@ -900,10 +988,10 @@ fn controller_info(
         if channel.kind() == ChannelType::None {
             continue;
         }
-        let sides = if channel.kind() == ChannelType::Energy {
-            channel.energy_entries().len()
-        } else {
-            channel.entries().len()
+        let sides = match channel.kind() {
+            ChannelType::Energy => channel.energy_entries().len(),
+            ChannelType::Fluid => channel.fluid_entries().len(),
+            _ => channel.entries().len(),
         };
         feedback(
             host,
@@ -938,6 +1026,18 @@ fn controller_info(
                     pos[1],
                     pos[2],
                     energy_settings_line(entry)
+                ),
+            );
+        }
+        for entry in channel.fluid_entries() {
+            feedback(
+                host,
+                &format!(
+                    "XNet controller at {},{},{}: channel {index} {}",
+                    pos[0],
+                    pos[1],
+                    pos[2],
+                    fluid_settings_line(entry)
                 ),
             );
         }
@@ -1001,6 +1101,22 @@ fn connector_info(
                     ),
                 );
             }
+            for entry in channel.fluid_entries() {
+                if entry.connector != pos {
+                    continue;
+                }
+                listed += 1;
+                feedback(
+                    host,
+                    &format!(
+                        "XNet connector at {},{},{}: channel {index} {}",
+                        pos[0],
+                        pos[1],
+                        pos[2],
+                        fluid_settings_line(entry)
+                    ),
+                );
+            }
         }
     }
     if listed == 0 {
@@ -1032,7 +1148,7 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet amount <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet count <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <count:word>",
         "xnet mode <pos:block_pos> <channel:integer> <mode:word>",
-        "xnet rate <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <fe:integer>",
+        "xnet rate <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet charge <pos:block_pos> <amount:integer>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
@@ -1198,7 +1314,7 @@ pub(crate) fn run_command(
             ) else {
                 feedback(
                     host,
-                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy>",
+                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy|fluid>",
                 );
                 return Flow::Cancel;
             };
@@ -1207,7 +1323,10 @@ pub(crate) fn run_command(
                 return Flow::Cancel;
             };
             let Some(kind) = ChannelType::named(kind) else {
-                feedback(host, "XNet: the channel kind is none, item or energy.");
+                feedback(
+                    host,
+                    "XNet: the channel kind is none, item, energy or fluid.",
+                );
                 return Flow::Cancel;
             };
             // Changing the kind replaces the channel's settings, as the channel
@@ -1251,6 +1370,12 @@ pub(crate) fn run_command(
                         side,
                         settings: EnergySettings::new(mode),
                     }))
+                } else if channel.kind() == ChannelType::Fluid {
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings: FluidSettings::new(mode),
+                    }))
                 } else {
                     Some(channel.with_entry(Entry {
                         connector,
@@ -1287,6 +1412,9 @@ pub(crate) fn run_command(
                 if channel.kind() == ChannelType::Energy {
                     channel.energy_entry(connector, side)?;
                     Some(channel.without_energy_entry(connector, side))
+                } else if channel.kind() == ChannelType::Fluid {
+                    channel.fluid_entry(connector, side)?;
+                    Some(channel.without_fluid_entry(connector, side))
                 } else {
                     channel.entry(connector, side)?;
                     Some(channel.without(connector, side))
@@ -1361,6 +1489,16 @@ pub(crate) fn run_command(
                         .clone()
                         .with_priority(priority);
                     Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                } else if channel.kind() == ChannelType::Fluid {
+                    let settings = channel
+                        .fluid_entry(connector, side)?
+                        .clone()
+                        .with_priority(priority);
+                    Some(channel.with_fluid_entry(FluidEntry {
                         connector,
                         side,
                         settings,
@@ -1646,39 +1784,70 @@ pub(crate) fn run_command(
             let Some((pos, index, connector, side)) = entry_args(command) else {
                 feedback(
                     host,
-                    "Usage: /xnet rate <x> <y> <z> <channel> <cx> <cy> <cz> <side> <fe>",
+                    "Usage: /xnet rate <x> <y> <z> <channel> <cx> <cy> <cz> <side> <amount>",
                 );
                 return Flow::Cancel;
             };
-            let Some(fe) = arg_int(command, "fe").and_then(|fe| u32::try_from(fe).ok()) else {
-                feedback(host, "XNet: the rate is a whole number of FE per tick.");
+            let Some(amount) =
+                arg_int(command, "amount").and_then(|amount| u32::try_from(amount).ok())
+            else {
+                feedback(host, "XNet: the rate is a whole number.");
                 return Flow::Cancel;
             };
-            let is_energy = keys(host)
+            let kind = keys(host)
                 .and_then(|keys| controller_at(host, &keys, level, pos))
-                .and_then(|controller| controller.channel(index).map(|channel| channel.kind()))
-                == Some(ChannelType::Energy);
-            if !is_energy {
-                feedback(host, "XNet: that channel is not an energy channel.");
+                .and_then(|controller| controller.channel(index).map(|channel| channel.kind()));
+            if kind != Some(ChannelType::Energy) && kind != Some(ChannelType::Fluid) {
+                feedback(
+                    host,
+                    "XNet: that channel is neither an energy nor a fluid channel.",
+                );
                 return Flow::Cancel;
             }
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = channel.energy_entry(connector, side)?.clone().with_rate(fe);
-                Some(channel.with_energy_entry(EnergyEntry {
-                    connector,
-                    side,
-                    settings,
-                }))
+                if channel.kind() == ChannelType::Fluid {
+                    let settings = channel
+                        .fluid_entry(connector, side)?
+                        .clone()
+                        .with_rate(amount);
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                } else {
+                    let settings = channel
+                        .energy_entry(connector, side)?
+                        .clone()
+                        .with_rate(amount);
+                    Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
             });
             match edited {
                 Ok(channel) => {
-                    let shown = channel
-                        .energy_entry(connector, side)
-                        .map_or(0, EnergySettings::rate);
+                    let (shown, unit) = if kind == Some(ChannelType::Fluid) {
+                        (
+                            channel
+                                .fluid_entry(connector, side)
+                                .map_or(0, FluidSettings::rate),
+                            "mB per operation",
+                        )
+                    } else {
+                        (
+                            channel
+                                .energy_entry(connector, side)
+                                .map_or(0, EnergySettings::rate),
+                            "FE/tick",
+                        )
+                    };
                     feedback(
                         host,
                         &format!(
-                            "XNet: {},{},{} {} moves {shown} FE/tick",
+                            "XNet: {},{},{} {} moves {shown} {unit}",
                             connector[0], connector[1], connector[2], FACE_NAMES[side]
                         ),
                     );

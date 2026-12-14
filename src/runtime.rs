@@ -93,8 +93,8 @@ pub fn face_named(name: &str) -> Option<Face> {
 }
 
 /// What a channel carries. Upstream's `IChannelType` registry, reduced to
-/// the kinds this slice knows: `none` (an unused channel), `item` and
-/// `energy`. Fluid and logic channels stay gaps (slice-boundary gap 1).
+/// the kinds this slice knows: `none` (an unused channel), `item`, `energy`
+/// and `fluid`. The logic channel stays a gap (slice-boundary gap 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ChannelType {
     /// `noneChannelType`: the channel is unused.
@@ -104,6 +104,8 @@ pub enum ChannelType {
     Item,
     /// `xnet.energy`: FE moves through it.
     Energy,
+    /// `xnet.fluid`: fluid moves through it.
+    Fluid,
 }
 
 impl ChannelType {
@@ -113,6 +115,7 @@ impl ChannelType {
             "none" => Some(Self::None),
             "item" => Some(Self::Item),
             "energy" => Some(Self::Energy),
+            "fluid" => Some(Self::Fluid),
             _ => None,
         }
     }
@@ -123,6 +126,7 @@ impl ChannelType {
             Self::None => "none",
             Self::Item => "item",
             Self::Energy => "energy",
+            Self::Fluid => "fluid",
         }
     }
 }
@@ -566,6 +570,154 @@ impl EnergyEntry {
     }
 }
 
+/// `Config.maxFluidRateNormal`: mB an operation a connector with no GUI
+/// rate moves (`setup/Config.java:110-112`; `FluidConnectorSettings.java:
+/// 129-131`).
+pub const DEFAULT_FLUID_RATE_MB: u32 = 1_000;
+
+/// `FluidConnectorSettings.speed = 2` (`FluidConnectorSettings.java:69`):
+/// with the channel tick's divisor below, one operation every 20 ticks.
+pub const DEFAULT_FLUID_SPEED: u32 = 2;
+
+/// The fluid tick's divisor: `FluidChannelSettings.tick` acts when its
+/// delay counter is a multiple of 10, and an extractor runs when the
+/// quotient is a multiple of its speed (`:105-121`), so one operation is
+/// due every `speed * 10` ticks.
+pub const FLUID_TICK_DIVISOR: u64 = 10;
+
+/// The ticks one fluid operation of a connector at `speed` spans. A stored
+/// zero (which the screen cannot produce) reads as one, never as a
+/// division by zero.
+#[must_use]
+pub fn fluid_interval(speed: u32) -> u64 {
+    let speed = if speed == 0 { 1 } else { speed };
+    u64::from(speed) * FLUID_TICK_DIVISOR
+}
+
+/// One connector side's fluid settings: upstream `FluidConnectorSettings`,
+/// of which this slice keeps the mode, the priority, the rate (mB per
+/// operation) and the speed. The fluid filter and `minmax` stock level
+/// stay gaps, as the energy channel's do (an empty upstream filter accepts
+/// any fluid, which is all this slice moves).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FluidSettings {
+    mode: TransferMode,
+    priority: i32,
+    rate: u32,
+    speed: u32,
+}
+
+impl FluidSettings {
+    /// Fresh settings for one connector side, with upstream's defaults:
+    /// priority 0, no GUI rate (so [`DEFAULT_FLUID_RATE_MB`]), speed
+    /// [`DEFAULT_FLUID_SPEED`].
+    pub fn new(mode: TransferMode) -> Self {
+        FluidSettings {
+            mode,
+            priority: DEFAULT_PRIORITY,
+            rate: DEFAULT_FLUID_RATE_MB,
+            speed: DEFAULT_FLUID_SPEED,
+        }
+    }
+
+    /// The same settings at another priority.
+    pub fn with_priority(self, priority: i32) -> Self {
+        FluidSettings { priority, ..self }
+    }
+
+    /// The same settings at another rate in mB per operation; zero moves
+    /// nothing.
+    pub fn with_rate(self, rate: u32) -> Self {
+        FluidSettings { rate, ..self }
+    }
+
+    /// The same settings at another speed (see [`fluid_interval`]).
+    pub fn with_speed(self, speed: u32) -> Self {
+        FluidSettings { speed, ..self }
+    }
+
+    pub const fn mode(&self) -> TransferMode {
+        self.mode
+    }
+
+    pub const fn priority(&self) -> i32 {
+        self.priority
+    }
+
+    /// The mB one operation of this side inputs or outputs.
+    pub const fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    pub const fn speed(&self) -> u32 {
+        self.speed
+    }
+
+    /// This side's settings as one comma-separated field list (see
+    /// [`Channel::save`]): mode, priority, rate, speed.
+    fn save(&self) -> String {
+        format!(
+            "{},{},{},{}",
+            self.mode.name(),
+            self.priority,
+            self.rate,
+            self.speed
+        )
+    }
+
+    /// The settings a saved field list wrote, or `None` when it is damaged.
+    fn load(fields: &[&str]) -> Option<Self> {
+        let [mode, priority, rate, speed] = fields else {
+            return None;
+        };
+        Some(FluidSettings {
+            mode: TransferMode::named(mode)?,
+            priority: priority.parse().ok()?,
+            rate: rate.parse().ok()?,
+            speed: speed.parse().ok()?,
+        })
+    }
+}
+
+/// One connector side on a fluid channel: upstream's `SidedConsumer` and
+/// its `FluidConnectorSettings` — the side is the face that looks at the
+/// fluid block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FluidEntry {
+    pub connector: Pos,
+    pub side: Face,
+    pub settings: FluidSettings,
+}
+
+impl FluidEntry {
+    /// The connector/side this entry serves, which is how a channel keys it.
+    const fn key(&self) -> (Pos, Face) {
+        (self.connector, self.side)
+    }
+
+    fn save(&self) -> String {
+        format!(
+            "{},{},{},{},{}",
+            self.connector[0],
+            self.connector[1],
+            self.connector[2],
+            FACE_NAMES[self.side],
+            self.settings.save()
+        )
+    }
+
+    fn load(fields: &[&str]) -> Option<Self> {
+        let [x, y, z, side, settings @ ..] = fields else {
+            return None;
+        };
+        Some(FluidEntry {
+            connector: [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?],
+            side: face_named(side)?,
+            settings: FluidSettings::load(settings)?,
+        })
+    }
+}
+
 /// One connector side on a channel: upstream's `SidedConsumer` and its
 /// `IConnectorSettings` — the side is the face that looks at the inventory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -605,7 +757,7 @@ impl Entry {
 }
 
 /// One controller channel: its kind, its distribution mode and its connector
-/// sides. Upstream's `ChannelInfo`. Item sides and energy sides are kept in
+/// sides. Upstream's `ChannelInfo`. Item, energy and fluid sides are kept in
 /// separate lists: a channel carries one kind, and [`Channel::save`] writes
 /// the list its kind reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -614,6 +766,7 @@ pub struct Channel {
     mode: ChannelMode,
     entries: Vec<Entry>,
     energy_entries: Vec<EnergyEntry>,
+    fluid_entries: Vec<FluidEntry>,
 }
 
 impl Channel {
@@ -624,6 +777,7 @@ impl Channel {
             mode: ChannelMode::Priority,
             entries: Vec::new(),
             energy_entries: Vec::new(),
+            fluid_entries: Vec::new(),
         }
     }
 
@@ -656,6 +810,19 @@ impl Channel {
     /// The energy settings of one connector side, if it is on this channel.
     pub fn energy_entry(&self, connector: Pos, side: Face) -> Option<&EnergySettings> {
         self.energy_entries
+            .iter()
+            .find(|entry| entry.key() == (connector, side))
+            .map(|entry| &entry.settings)
+    }
+
+    /// The fluid connector sides on this channel, in the order they were added.
+    pub fn fluid_entries(&self) -> &[FluidEntry] {
+        &self.fluid_entries
+    }
+
+    /// The fluid settings of one connector side, if it is on this channel.
+    pub fn fluid_entry(&self, connector: Pos, side: Face) -> Option<&FluidSettings> {
+        self.fluid_entries
             .iter()
             .find(|entry| entry.key() == (connector, side))
             .map(|entry| &entry.settings)
@@ -711,10 +878,32 @@ impl Channel {
         self
     }
 
+    /// The channel with `entry` added, or with its settings replaced when that
+    /// connector side is already on this fluid channel.
+    pub fn with_fluid_entry(mut self, entry: FluidEntry) -> Self {
+        match self
+            .fluid_entries
+            .iter_mut()
+            .find(|known| known.key() == entry.key())
+        {
+            Some(known) => *known = entry,
+            None => self.fluid_entries.push(entry),
+        }
+        self
+    }
+
+    /// The channel without that fluid connector side.
+    pub fn without_fluid_entry(mut self, connector: Pos, side: Face) -> Self {
+        self.fluid_entries
+            .retain(|entry| entry.key() != (connector, side));
+        self
+    }
+
     /// Whether no connector side of this channel's kind is on it.
     pub fn is_empty(&self) -> bool {
         match self.kind {
             ChannelType::Energy => self.energy_entries.is_empty(),
+            ChannelType::Fluid => self.fluid_entries.is_empty(),
             _ => self.entries.is_empty(),
         }
     }
@@ -729,6 +918,14 @@ impl Channel {
                 .energy_entries
                 .iter()
                 .map(EnergyEntry::save)
+                .collect::<Vec<String>>()
+                .join(";");
+        }
+        if self.kind == ChannelType::Fluid {
+            return self
+                .fluid_entries
+                .iter()
+                .map(FluidEntry::save)
                 .collect::<Vec<String>>()
                 .join(";");
         }
@@ -757,6 +954,24 @@ impl Channel {
                 mode: ChannelMode::Priority,
                 entries: Vec::new(),
                 energy_entries,
+                fluid_entries: Vec::new(),
+            };
+        }
+        if kind == ChannelType::Fluid {
+            let fluid_entries = saved
+                .split(';')
+                .filter(|entry| !entry.is_empty())
+                .filter_map(|entry| {
+                    let fields: Vec<&str> = entry.split(',').collect();
+                    FluidEntry::load(&fields)
+                })
+                .collect();
+            return Channel {
+                kind,
+                mode: ChannelMode::Priority,
+                entries: Vec::new(),
+                energy_entries: Vec::new(),
+                fluid_entries,
             };
         }
         let entries = saved
@@ -772,6 +987,7 @@ impl Channel {
             mode: ChannelMode::Priority,
             entries,
             energy_entries: Vec::new(),
+            fluid_entries: Vec::new(),
         }
     }
 }
@@ -971,6 +1187,57 @@ pub fn energy_extractors(entries: &[EnergyEntry]) -> Vec<usize> {
 /// `updateCache` sorts consumers the same way).
 #[must_use]
 pub fn energy_inserters(entries: &[EnergyEntry], source: &EnergyEntry) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..entries.len())
+        .filter(|&index| {
+            entries[index].settings.mode() == TransferMode::Insert
+                && entries[index].key() != source.key()
+        })
+        .collect();
+    order.sort_by(|&left, &right| {
+        let (left, right) = (&entries[left], &entries[right]);
+        right
+            .settings
+            .priority()
+            .cmp(&left.settings.priority())
+            .then_with(|| left.key().cmp(&right.key()))
+    });
+    order
+}
+
+/// How much fluid one operation between an extractor and an inserter moves:
+/// the smaller of the two rates. Upstream simulate-drains at the
+/// extractor's rate, fills each consumer capped by its own rate, and
+/// execute-drains only what was inserted (`FluidChannelSettings.java:
+/// 157-169,180-189,217`), so an operation conserves fluid exactly.
+#[must_use]
+pub fn fluid_offer(extractor_rate: u32, inserter_rate: u32) -> u32 {
+    extractor_rate.min(inserter_rate)
+}
+
+/// The order a fluid tick drains its extractors in: extract mode, highest
+/// priority first, then block position and side so the same channel always
+/// gives the same order.
+#[must_use]
+pub fn fluid_extractors(entries: &[FluidEntry]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..entries.len())
+        .filter(|&index| entries[index].settings.mode() == TransferMode::Extract)
+        .collect();
+    order.sort_by(|&left, &right| {
+        let (left, right) = (&entries[left], &entries[right]);
+        right
+            .settings
+            .priority()
+            .cmp(&left.settings.priority())
+            .then_with(|| left.key().cmp(&right.key()))
+    });
+    order
+}
+
+/// The order one extractor's fluid is offered to the channel's inserters:
+/// insert mode, highest priority first, then block position and side, and
+/// never the extracting side itself.
+#[must_use]
+pub fn fluid_inserters(entries: &[FluidEntry], source: &FluidEntry) -> Vec<usize> {
     let mut order: Vec<usize> = (0..entries.len())
         .filter(|&index| {
             entries[index].settings.mode() == TransferMode::Insert
@@ -1421,12 +1688,13 @@ mod tests {
     fn channel_and_mode_names_round_trip() {
         assert_eq!(ChannelType::named("item"), Some(ChannelType::Item));
         assert_eq!(ChannelType::named("none"), Some(ChannelType::None));
-        // `energy` landed in 0.2.5; `fluid` and `logic` stay unnamed gaps.
+        // `energy` landed in 0.2.5 and `fluid` in 0.2.6; `logic` stays a gap.
         assert_eq!(ChannelType::named("energy"), Some(ChannelType::Energy));
-        assert_eq!(ChannelType::named("fluid"), None);
+        assert_eq!(ChannelType::named("fluid"), Some(ChannelType::Fluid));
         assert_eq!(ChannelType::Item.name(), "item");
         assert_eq!(ChannelType::None.name(), "none");
         assert_eq!(ChannelType::Energy.name(), "energy");
+        assert_eq!(ChannelType::Fluid.name(), "fluid");
         assert_eq!(TransferMode::named("ins"), Some(TransferMode::Insert));
         assert_eq!(TransferMode::named("ext"), Some(TransferMode::Extract));
         assert_eq!(TransferMode::named("insert"), None);
@@ -1868,7 +2136,7 @@ mod tests {
     fn an_energy_channel_is_named_and_enabled_like_the_jars() {
         assert_eq!(ChannelType::named("energy"), Some(ChannelType::Energy));
         assert_eq!(ChannelType::Energy.name(), "energy");
-        assert_eq!(ChannelType::named("fluid"), None, "fluid stays a gap");
+        assert_eq!(ChannelType::named("fluid"), Some(ChannelType::Fluid));
         // Enabled unless none, entries or not (as upstream `ChannelInfo`).
         let controller = Controller::new().with_channel(2, Channel::new(ChannelType::Energy));
         assert_eq!(enabled_channels(&controller), 1);
@@ -1955,5 +2223,130 @@ mod tests {
         // Removing the side leaves the channel empty (its tick-cost rule
         // still counts it enabled, as upstream's type-based rule does).
         assert!(channel.without_energy_entry([44, 100, 6], WEST).is_empty());
+    }
+
+    // Fluidchannel2 slice (0.2.6) — the fluid channel, moving fluid on a
+    // channel (`FluidChannelSettings.java`, `FluidConnectorSettings.java`).
+
+    #[test]
+    fn a_fluid_channel_is_named_and_enabled_like_the_jars() {
+        assert_eq!(ChannelType::named("fluid"), Some(ChannelType::Fluid));
+        assert_eq!(ChannelType::Fluid.name(), "fluid");
+        let controller = Controller::new().with_channel(1, Channel::new(ChannelType::Fluid));
+        assert_eq!(enabled_channels(&controller), 1);
+    }
+
+    #[test]
+    fn a_fresh_fluid_connector_uses_the_jars_default_rate_and_speed() {
+        // `Config.maxFluidRateNormal` = 1,000 mB is the rate a connector
+        // with no rate (`FluidConnectorSettings.java:129-131`).
+        assert_eq!(DEFAULT_FLUID_RATE_MB, 1_000);
+        // `FluidConnectorSettings.speed = 2` (`:69`): one operation every
+        // `speed * 10` ticks (`FluidChannelSettings.java:105-121`).
+        assert_eq!(DEFAULT_FLUID_SPEED, 2);
+        assert_eq!(fluid_interval(DEFAULT_FLUID_SPEED), 20);
+        assert_eq!(fluid_interval(1), 10);
+        assert_eq!(fluid_interval(0), 10, "a stored zero never divides");
+        let settings = FluidSettings::new(TransferMode::Extract);
+        assert_eq!(settings.rate(), DEFAULT_FLUID_RATE_MB);
+        assert_eq!(settings.speed(), DEFAULT_FLUID_SPEED);
+        assert_eq!(settings.priority(), DEFAULT_PRIORITY);
+        assert_eq!(settings.mode(), TransferMode::Extract);
+        assert_eq!(settings.clone().with_rate(250).rate(), 250);
+        assert_eq!(settings.clone().with_rate(0).rate(), 0);
+        assert_eq!(settings.clone().with_speed(5).speed(), 5);
+        assert_eq!(settings.with_priority(-3).priority(), -3);
+    }
+
+    #[test]
+    fn a_fluid_extractor_is_due_every_speed_times_ten_ticks() {
+        // Phase 0 at the default speed: due at 0, 20, 40 — not at 10.
+        assert!(is_operation_tick(0, 0, fluid_interval(2)));
+        assert!(is_operation_tick(20, 0, fluid_interval(2)));
+        assert!(is_operation_tick(40, 0, fluid_interval(2)));
+        assert!(!is_operation_tick(10, 0, fluid_interval(2)));
+        assert!(is_operation_tick(50, 0, fluid_interval(5)));
+        assert!(!is_operation_tick(20, 0, fluid_interval(5)));
+    }
+
+    #[test]
+    fn one_fluid_transfer_is_the_smaller_of_the_two_rates() {
+        // Simulate-drain at the extractor's rate, each consumer capped by
+        // its own rate, execute-drain only what was inserted
+        // (`FluidChannelSettings.java:157-169,180-189,217`).
+        assert_eq!(fluid_offer(1_000, 250), 250);
+        assert_eq!(fluid_offer(250, 1_000), 250);
+        assert_eq!(fluid_offer(0, 1_000), 0);
+        assert_eq!(fluid_offer(1_000, 0), 0);
+    }
+
+    #[test]
+    fn fluid_entries_order_by_priority_like_the_jars() {
+        let entries = [
+            FluidEntry {
+                connector: [1, 100, 0],
+                side: WEST,
+                settings: FluidSettings::new(TransferMode::Extract).with_priority(1),
+            },
+            FluidEntry {
+                connector: [4, 100, 0],
+                side: EAST,
+                settings: FluidSettings::new(TransferMode::Insert).with_priority(0),
+            },
+            FluidEntry {
+                connector: [7, 100, 0],
+                side: EAST,
+                settings: FluidSettings::new(TransferMode::Insert).with_priority(9),
+            },
+            FluidEntry {
+                connector: [9, 100, 0],
+                side: WEST,
+                settings: FluidSettings::new(TransferMode::Extract).with_priority(5),
+            },
+        ];
+        assert_eq!(fluid_extractors(&entries), [3, 0]);
+        assert_eq!(fluid_inserters(&entries, &entries[0]), [2, 1]);
+    }
+
+    #[test]
+    fn the_fluid_settings_round_trip_and_damaged_ones_drop() {
+        let channel = Channel::new(ChannelType::Fluid).with_fluid_entry(FluidEntry {
+            connector: [57, 100, 8],
+            side: WEST,
+            settings: FluidSettings::new(TransferMode::Extract)
+                .with_priority(3)
+                .with_rate(250)
+                .with_speed(4),
+        });
+        let saved = channel.save();
+        let loaded = Channel::load(ChannelType::Fluid, &saved);
+        assert_eq!(loaded, channel);
+        let settings = loaded
+            .fluid_entry([57, 100, 8], WEST)
+            .expect("the fluid entry loads");
+        assert_eq!(settings.rate(), 250);
+        assert_eq!(settings.priority(), 3);
+        assert_eq!(settings.speed(), 4);
+        assert!(Channel::load(ChannelType::Item, &saved).is_empty());
+        assert!(Channel::load(ChannelType::Fluid, "57,100,8,west,ext,nope,1,2,3").is_empty());
+        assert!(
+            channel
+                .clone()
+                .without_fluid_entry([57, 100, 8], WEST)
+                .is_empty()
+        );
+        // Re-adding the same connector side replaces its settings.
+        let replaced = channel.clone().with_fluid_entry(FluidEntry {
+            connector: [57, 100, 8],
+            side: WEST,
+            settings: FluidSettings::new(TransferMode::Insert),
+        });
+        assert_eq!(replaced.fluid_entries().len(), 1);
+        assert_eq!(
+            replaced
+                .fluid_entry([57, 100, 8], WEST)
+                .map(FluidSettings::mode),
+            Some(TransferMode::Insert)
+        );
     }
 }

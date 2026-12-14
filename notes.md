@@ -1,11 +1,11 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.5** — an energy channel moves FE between two
-> `ENERGY`-answering blocks at exact parsed deltas (gate named the sibling
-> source surface; see
-> [`## Energytransport`](#energytransport--moving-fe-on-a-channel-025) at the end).
-> 0.2.4 (the controller's FE buffer and cost) is below it, and 0.2.3 (the
-> recut at pin `11cd443`) below that.
+> **Current package: 0.2.6** — a fluid channel moves fluid between two
+> `FLUIDS`-answering tanks at exact parsed mB deltas (re-scoped gate named
+> the industrialforegoing rancher pair; see
+> [`## Fluidchannel2`](#fluidchannel2--moving-fluid-on-a-channel-026) at the end).
+> 0.2.5 (energy-channel transport) is below it, 0.2.4 (the controller's FE
+> buffer and cost) below that, and 0.2.3 (the recut at pin `11cd443`) below that.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -108,9 +108,10 @@ relaunch; one `.hnmod` that installs both halves.
 
 Not implemented (planned slices):
 
-1. **Fluid and logic channels** (moving fluids/signals on a channel). The controller's
-   own buffer and RF cost landed in 0.2.4 (`## Energychannel`) and energy-channel
-   transport in 0.2.5 (`## Energytransport`); fluid/logic transport stays open.
+1. **The logic channel** (moving signals on a channel). The controller's
+   own buffer and RF cost landed in 0.2.4 (`## Energychannel`), energy-channel
+   transport in 0.2.5 (`## Energytransport`) and fluid-channel transport in
+   0.2.6 (`## Fluidchannel2`); logic transport stays open.
 2. **The advanced connector** (faster interval list from 5 ticks, 500,000 FE).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
 4. **The other four cable colours** and the routing colour with routers and wireless routers.
@@ -673,7 +674,8 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
 | item channel persistence | `tested` (D) |
 | controller FE buffer + RF cost (1 FE/tick per enabled channel + 2 FE per paid attempt, drain-to-0 stop, recharge) | `tested` (G, G2, G3; buffer persists across the D relaunch) |
 | energy channel: FE transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per energy tick, drain stop, capability recharge; receive-only controller extracts nothing) | `tested` (H, H0, H2; kind/sides/rates persist across the D relaunch) |
-| fluid / logic channels (transport on a channel) | `not ported` (gap 1 remainder) |
+| fluid channel: mB transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per due operation every speed×10 ticks, drain stop, reseed resume; persisted across relaunch) | `tested` (Q, Q2, D; named pair: two industrialforegoing animal ranchers, see `## Fluidchannel2`) |
+| logic channel (transport on a channel) | `not ported` (gap 1 remainder) |
 | advanced connector | `not ported` (gap 2) |
 | controller and connector screens | `not ported` (gap 3) |
 | the other four cable colours, routers, wireless routers | `not ported` (gap 4) |
@@ -1098,35 +1100,280 @@ entry touched.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
 
+## Fluidchannel gate — audit-only, blocked (no bump; 0.2.5 stays)
+
+*Gap line addressed*: `fluid / logic channels (transport on a channel) —
+not ported (gap 1 remainder)` — the **fluid** part, gate-first. Full gate
+log: `ports/_shared/evidence/xnet-fluidchannel/gate.log`. Slot status
+first: 0/5 running, 0 waiting, no orphan xnet lease (provider-outage
+batch checked, nothing to adopt). Siblings read-only throughout, sha
+logged per run: `rftoolsbase` 0.2.7 (79,643 B, `f167aebc…`) and
+`fluxnetworks` 0.2.15 (193,422 B, `35faaf79…`) — both rebuilt since the
+0.2.5 slice, versions unchanged. Upstream clone read at the analysed
+commit `559b1d9` for the gate, then deleted.
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+
+### The gate (upstream cost/tick shape, pin surface, named pair or blocked)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| tick shape | `FluidChannelSettings.java:105-121`: `delay` resets to 1200, acts when `delay % 10 == 0`, `d = delay/10`; extractor runs when `d % speed == 0`. `FluidConnectorSettings.java:69` speed default 2 → one operation every **20 ticks** | not implemented (blocked below) |
+| operation cost | `FluidChannelSettings.java:139-145`: `checkAndConsumeRF(controllerOperationRFT)` is the handler's first act — **2 FE paid once per due extractor operation**, spent even when the source simulates empty; `Config.java:131-133` = 2 | would reuse the H ledger: 1 FE/tick channel cost (`TileEntityController.java:299`) + 2 FE per paid operation |
+| rate / transfer | `FluidConnectorSettings.java:129-131` rate null → `Config.maxFluidRateNormal` = **1,000 mB** (`Config.java:110-112`); simulate drain of matcher at rate, fill consumers each capped by their own rate (`:217`), execute-drain only what was inserted, remainder stays (`:157-169,180-189`): source lost == sink gained per operation | `FLUIDS` extract/insert in one transaction would debit only what the sink accepted |
+| settings | `FluidConnectorSettings.java:64-70`: mode INS default, priority 0, rate/minmax null, speed 2, filter empty (matcher null = any fluid, `:210-217`); channel mode default ROUNDROBIN (`FluidChannelSettings.java:49`) | mode/priority/rate/speed would mirror `EnergySettings` |
+
+Pin surfaces, all present at `11cd443`: `FLUIDS` capability
+(`horizon-mod-vocab` `fluid_capability.rs:236-244`) with
+`ResourceHandler<FluidResource>` `size/resource/amount/capacity/
+insert/extract` (`:248-298`); `Registrar::block_fluids`
+(`default_capabilities.rs:38,43`). A vanilla cauldron also answers
+`FLUIDS` by position, but whole levels only (game `native_fluids.rs:
+41-43,61-63`) — not a package tank and not rate-exact mB; recorded in
+the gate log, not used as the named pair.
+
+**Named pair measurement (tree census, `FLUIDS|block_fluids|
+FluidResource|tank|fluid`):** `ports/rftoolsbase/src+data+assets` —
+0 hits; `ports/fluxnetworks/src+data+assets` — 0 hits (its `.horizon/
+sdk` vendored copies are SDK, not port code); `ports/xnet/src` — 0
+except the gap assertions (`runtime.rs:1424-1426,1871`). Neither
+sibling nor this package ships a tank block answering `FLUIDS`
+extract+insert, and the jar carries none to invent. Own controller
+fluid refusal re-verified: `src/lib.rs:49-58` declares only the
+receive-only `block_energy` (`max_extract: 0`, extract faces none),
+no `block_fluids` for `xnet:controller` anywhere — `FLUIDS` at the
+controller answers none, so nothing extracts from it by construction.
+
+**Verdict: `blocked(no FLUIDS tank block answering extract+insert in
+rftoolsbase/fluxnetworks trees)`** — audit-only per the brief. No
+version bump (0.2.6 not used), no source change; the 0.2.5 ladder and
+legs were re-run green instead (below). Context for a re-scoped gate:
+other campaign ports do declare `block_fluids` (census in the gate
+log: actuallyadditions, enderstorage, industrialforegoing, …) — naming
+one as the second package is an orchestrator re-scope, not this slice.
+
+### Ladder (0.2.5 unchanged, kept green)
+
+Forwarded-first (`BUILD_LOCAL` unset) for every compile step; e2e
+scoped-local after the logged forwarded failure at the exact e2e step
+(EXIT:1, `evidence/xnet-fluidchannel/e2e-forwarded.log`: remote has no
+local GAME/CTL — the energytransport precedent verbatim).
+
+| Step | Result |
+|---|---|
+| unit | **32 passed**, `TEST_EXIT:0` — `evidence/xnet-fluidchannel/test.log` (one logged retry: my first forwarded attempt passed `--locked`, which the remote copy cannot satisfy without a synced lockfile, exit 101 → corrected unlocked run, same log) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`), 77,338 B, sha256 `cd61d2db…4d0a` |
+| check / fits | `xnet 0.2.5`, `CHECK_EXIT:0`; `11cd443 made for`, `FITS_EXIT:0` (build+check chained in one lease: the remote copy carries no `target/`) |
+| verify-package | 1/1, exit 0 |
+| launcher | xnet `native-11cd443-7b3bcc55f3ab` + fluxnetworks (fresh builds), merged export `xnet-fluidchannel` (mods `[xnet, fluxnetworks]`, `horizon-client` sha `61560ea7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, H0, H, H2, D, P, E in one run — `evidence/xnet-e2e/e2e-fluidchannel-keepgreen.log` |
+| selftest (energychannel) | `FAIL: SELFTEST: the energy channel moved 5000 FE into the sink (source lost 5000 FE) in 50 paid ticks at 100 FE/tick, so the check is alive`, `EXIT:1` — `e2e-fluidchannel-selftest.log` (first attempt hit the pre-existing G read-window race, 20 stone vs 22 ops; re-run clean, no source change) |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-fluidchannel-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (20 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes` PASS |
+
+In-game H this run: frozen source 80,700 / sink 19,300 at 199 paid
+operations; window 50 paid ticks at 100 FE/tick, source lost 5,000 =
+sink gained 5,000, buffer `0 + 150 − (1+2)×50 = 0`; drain window 250 →
+0 with sink gaining exactly 250 then stopping at 24,550; capability
+recharge resumes exactly 250. H0 re-verifies the receive-only
+controller moves nothing. Sight: headless `--offscreen`, no screenshot
+asserted; every number is a parsed `ctl`/chat value.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
+## Fluidchannel2 — moving fluid on a channel (0.2.6)
+
+*Gap line closed*, from the coverage table: `fluid channel (transport on
+a channel) — blocked(no FLUIDS tank block answering extract+insert in
+rftoolsbase/fluxnetworks trees)` — the **fluid** part of gap 1. The
+logic channel stays gap 1's remainder. Full gate log:
+`ports/_shared/evidence/xnet-fluidchannel2/gate-census.log`. Slot status
+first: 1/5 running (another port), 0 waiting, no orphan xnet lease
+(provider-outage batch checked, nothing to adopt). Siblings read-only
+throughout, sha logged per run in the e2e log: `rftoolsbase` 0.2.7
+(79,643 B, `f167aebc…`), `fluxnetworks` 0.2.15 (193,422 B,
+`35faaf79…`), `industrialforegoing` 0.2.37 (742,179 B, `f5450535…` —
+the census read 0.2.36 `eaaee5f7…` (726,961 B); the sibling was rebuilt
+mid-slice by its owner and the rancher surface lines below were
+re-verified unchanged in the new tree).
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+
+### The re-scoped gate (census first, then the named pair)
+
+All three candidates were censused read-only for `block_fluids`
+declarations (block id, faces, capacities, insert/extract lists, and a
+known-mB set/read route), file and line in the gate log:
+
+| Candidate | Surface measured | Verdict |
+|---|---|---|
+| `actuallyadditions` 0.2.38 (`90a3354e…`, 522,524 B) | `canola_press` press.rs:87,130-137 output-only 2,000 mB; `coffee_machine` coffee.rs:78,127-134 fill-only 4,000; `fermenting_barrel` barrel.rs:89,106-116 tank0 in / tank1 out, 2,000 ea; `oil_generator` oil.rs:86,116-122 fill-only 2,000; `fluid_collector` fluid.rs:77,104-110 drain-only 8,000; `fluid_placer` fluid.rs:79,114-120 fill-only 8,000; `/actuallyadditions fill` support.rs:2699-2700 | pair exists in principle (collector→placer, barrel tank1→coffee/placer) but every source is seeded only by its own process tick — no exact known-mB setter for a source tank, and the placer spends 1,000 mB a firing when its front cell is replaceable |
+| `enderstorage` 0.2.10 (`57e9c3ad…`, 74,865 B) | `ender_tank` support.rs:47,898,932-939: one 16,000 mB tank (`runtime.rs:893`), every face, inputs and outputs `[0]`; readout `/enderstorage info` support.rs:2648-2662 parsed mB | bidirectional with a parsed readout, but no setter command (freq/info only, support.rs:949-956), bucket fill is its recorded pin gap (`notes.md:904` of that port), seeding needs a `data merge`, and same-frequency tanks share one store so the pair needs two frequencies |
+| `industrialforegoing` 0.2.36→0.2.37 (`eaaee5f7…`→`f5450535…`) | `animal_rancher` animalrancher.rs:46, `tanks()` :100-115: one 8,000 mB tank (`rancher.rs:36`), every face, inputs and outputs `[0]` (Titanium BOTH); `/industrialforegoing milk` setter (lib.rs:699 in 0.2.37, :687 in 0.2.36) writes the tank exact, clamped; `/industrialforegoing info` readout animalrancher.rs:656 parses `capability {fluid} {mB} mB`; its own `drain` extracts through the declared capability (:584-611) | **named pair** (below) |
+
+**Named pair: source = `industrialforegoing:animal_rancher` seeded to a
+known mB by its own `/industrialforegoing milk` command (milk fluid
+declared at dissolution.rs:66-68, lib.rs:338-339), sink = a second
+`animal_rancher`, empty.** Two measured facts make the insert side safe
+at this pin: the engine `horizon:fluids` handler takes a mod tank for
+any fluid without components (the actuallyadditions barrel header,
+`barrel.rs:11-16`, citing the pin's `game_holds`), and the rancher's own
+tick rewrites its tank only when its own work changed it
+(animalrancher.rs:287-288) while an unpowered rancher with no animal
+behind it is inert (`rancher.rs:285-290`), so neither tank moves except
+through the channel. No tank was invented in this package (the jar
+carries none) and no vanilla cauldron was used.
+
+### The rules, and where they come from
+
+| Rule | Upstream @559b1d9 (prior gate) | Here |
+|---|---|---|
+| tick shape | `FluidChannelSettings.java:105-121`: acts every 10 ticks, extractor due when the quotient is a multiple of its speed; speed default 2 (`FluidConnectorSettings.java:69`) → one operation every **20 ticks** | `fluid_interval(speed) = speed×10`; due by the extractor's phase (`phase_of`, as the item channel) |
+| operation cost | `FluidChannelSettings.java:139-145`: 2 FE paid once per due extractor operation, before the transfer, spent even when the source simulates empty | paid in `run_fluid_channel` per due extractor before any transfer; each payment bumps the session counter `/xnet info` reports |
+| channel cost | 1 FE/tick per enabled channel (`TileEntityController.java:299`, 0.2.4) | unchanged; a `fluid` channel is enabled like `item`/`energy` |
+| rate / transfer | rate null → `Config.maxFluidRateNormal` **1,000 mB** (`Config.java:110-112`); simulate-drain, fill consumers each capped by their own rate, execute-drain only what was inserted: source lost == sink gained | `FluidSettings{mode, priority, rate = 1,000, speed = 2}`; one `move_resources` per extractor→inserter pair over `FLUIDS`, bounded by both rates, atomic in one transaction |
+| settings | `FluidConnectorSettings.java:64-70`: mode, priority, rate, speed, empty filter (any fluid), minmax; channel mode default ROUNDROBIN (`FluidChannelSettings.java:49`) | mode/priority/rate/speed kept (`/xnet rate` sets the mB rate); **filter, minmax and round-robin distribution stay gaps** (below) |
+
+### Red → green
+
+Tests first for the missing surface (forwarded): **42 compile errors**
+(`ChannelType::Fluid`, `FluidSettings`, `FluidEntry`, `fluid_interval`,
+`fluid_offer`, the order rules did not exist), `TEST_EXIT:101` —
+`red-test.log`. Green after the implementation: **38 passed**
+(`test.log`, forwarded; re-run after the fmt hunks on the final tree).
+Two stale assertions that `fluid` was unnamed were updated to the landed
+truth in the same step. Clippy `-D warnings` exit 0 forwarded
+(`clippy.log`); fmt exit 0 forwarded after applying its four hunks
+locally (`fmt.log`). All compile steps forwarded-first
+(`BUILD_LOCAL` unset); the e2e legs are scoped-local after a logged
+forwarded failure at the exact e2e step (EXIT:1, `e2e-forwarded.log`:
+the remote has no local GAME/CTL — the energychannel, energytransport
+and fluidchannel precedents verbatim).
+
+### In game (phase Q, quoted from `e2e-fluidchannel2.log`, EXIT:0)
+
+Three-native game: xnet 0.2.6 + fluxnetworks 0.2.15 +
+industrialforegoing 0.2.37 launcher exports merged (`native-mods.json`
+mods `[xnet 0.2.6, fluxnetworks 0.2.15, industrialforegoing 0.2.37]`,
+identical `horizon-client`), rftoolsbase content as `--dev-mod` for P.
+Sibling shas logged at the head of the run (`PARENT … f167aebc…`,
+`FLUX … 35faaf79…`, `IF … f5450535…`).
+
+```
+  source known mB: 8000 (parsed, industrialforegoing:milk), sink 0
+  window: 4 paid fluid operation(s) at 1000 mB per operation: source lost 4000 mB, sink gained 4000 mB, expected 4000; buffer 0 + 88 charge - (80*1 + 4*2) = 0 (held 0)
+  drained window: source 250 -> 0 mB, sink gained 250 mB
+  sink stopped at 4250 mB with the source drained
+  reseeded window: source 1000 -> 0 mB, sink gained 1000 mB
+```
+
+The window is frozen H-style: both entries were added while the buffer
+was 0 (nothing can pay, so nothing moves), then exactly 88 FE was
+charged. Any 20 consecutive paid ticks contain exactly one due
+operation, so 88 FE = 80 channel ticks × 1 FE + 4 due operations × 2 FE
+at the jar defaults (1,000 mB, every 20 ticks) — the buffer ending at 0
+with 4 paid operations proves the tick count, and each paid operation
+moved exactly 1,000 mB source→sink with the transported fluid read back
+as milk on both tanks. Resets: a 250 mB seed drains exactly 250 and the
+sink stops at 4,250 mB; reseeding to 1,000 mB resumes exactly 1,000 mB.
+Counterfactuals, each its own leased run: `SELFTEST=fluidchannel` →
+`FAIL: SELFTEST: the fluid channel moved 4000 mB into the sink (source
+lost 4000 mB) in 4 paid operations at 1000 mB per operation, so the check
+is alive` + `EXIT:1` (`e2e-fluidchannel2-selftest.log`); unmodded
+control → `FAIL: the connector at 1,100,0 did not register:
+minecraft:air`, `EXIT:1` (`e2e-fluidchannel2-control.log`). Legacy legs
+A–C2, F1–F6, G–G3, H0, H, H2 (frozen source 80,700 / sink 19,300 FE at
+199 paid operations; 50-tick window 5,000 FE conserved), D (including
+the fluid channel's kind, sides, rates and interval across the D
+relaunch), P (controller craft on `rftoolsbase:machine_frame`, blue
+place) and E are green in the same run. Sight: the harness is headless
+`--offscreen` with no screenshot asserted for this slice, so no visual
+check is claimed; every number above is a parsed chat/`ctl` value.
+
+**Gaps this slice leaves:** the fluid filter (an empty upstream filter
+accepts any fluid, which is all that moves), `minmax` stock levels on
+fluid entries, round-robin distribution on a fluid channel (upstream's
+default; the pass always uses priority order, as the energy channel
+does), a `/xnet speed` setter for fluid entries (speed is stored and
+defaults to 2; the speed command still serves item intervals), and
+multi-tank sources/sinks beyond what `move_resources` index order
+reaches from the connector's face (proven here on the rancher's single
+tank). The logic channel stays gap 1's remainder.
+
+### Ladder (0.2.6)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 42 compile errors, `TEST_EXIT:101` — `evidence/xnet-fluidchannel2/red-test.log` |
+| runtime GREEN | **38 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` forwarded |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`), 80,100 B |
+| check | `xnet 0.2.6 (native-mod, format native-1/11cd443…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `11cd443 made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 38 passed / clippy 0) |
+| launcher | xnet `native-11cd443-22916449c8fd`, fluxnetworks `native-11cd443-6b6ad2a8cbe7`, industrialforegoing `native-11cd443-55143ca0b425`, merged export `xnet-fluidchannel2` (mods `[xnet 0.2.6, fluxnetworks 0.2.15, industrialforegoing 0.2.37]`, `horizon-client` sha `61560ea7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, H0, H, H2, Q, Q2, D, P, E in one run — `evidence/xnet-e2e/e2e-fluidchannel2.log` |
+| selftest (fluidchannel) | `FAIL: SELFTEST: the fluid channel moved 4000 mB…`, `EXIT:1` — `e2e-fluidchannel2-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-fluidchannel2-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (23 ok); `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.6**, **80,100 B**, sha256
+`d73819db9ed7f1cf216b448445013e194ca392fd109188bf6fbd953017f1296f`, 54
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR; 0.2.5 stands
+on PR #2124); no registry entry touched.
+
+### Changelog (0.2.6, for the registry record)
+
+> **0.2.6 — fluid channels move fluid.** A channel of kind `fluid` now
+> carries fluid from the tank behind an extractor connector to the tank
+> behind an inserter, at each side's rate in mB per operation (default
+> 1,000, the jar's fluid rate; `/xnet rate` sets it), highest priority
+> first, one operation every 20 ticks at the default speed. The
+> controller pays the jar's fluid-channel cost — 1 FE per tick for the
+> enabled channel plus 2 FE once per due operation before the transfer —
+> so an empty source stops the flow while the cost still runs, and
+> `/xnet info`'s paid-operation count stays exact. Proven against two
+> industrialforegoing rancher tanks (seeded and read back by parsed mB):
+> source lost equals sink gained, exact, and a drained source stops the
+> sink until reseeded. The logic channel is still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
 ## Next slice
 
-- **Family:** fluid channel — moving fluid on a channel (coverage row
-  `fluid / logic channels (transport on a channel) — not ported
-  (gap 1 remainder)`; slice-boundary gap 1). Energy transport landed in
-  0.2.5 with the same connector/side entry shape.
-- **Why it fits the tier:** `machines` — it is the same controller tick and
-  connector/side entries, now carrying fluid between two blocks answering
-  the pin's fluid capability; the cost ledger (1 FE/tick per enabled
-  channel + 2 FE per channel tick, verified for energy at
-  `EnergyChannelSettings.java:84`) and the frozen-snapshot window harness
-  carry over, so no new block, item or screen is needed.
-- **Gate first (per part):** upstream `FluidChannelSettings` (operation
-  cost shape and per-tick transfer semantics, cited file+line; the jar's
-  normal-connector fluid rate default is `Config.maxFluidRateNormal` =
-  1,000 mB — verify its tick shape at the gate), and at the pin: a tank
-  block answering fluid extract with a known parsed amount and an empty
-  tank answering insert reachable in a two-package game — neither this
-  package nor rftoolsbase/fluxnetworks ships a fluid tank surface yet
-  known, so the gate must name the source surface (a sibling tank block
-  and its capability/readout, read-only) or stop `blocked(<symbol>)`.
-  Do not invent a tank in this package that the jar does not carry.
-- **In-game assertion that proves it:** fill the source tank to a known
-  mB (parsed readout or capability amount), enable one fluid channel
-  extractor-on-source / inserter-on-sink at a set mB/tick rate, wait N
-  ticks and assert the sink gained and the source lost by the same
-  parsed delta, the controller buffer dropping only by the exact
-  cost formula over the paid ticks (reusing the H frozen-window
-  arithmetic); drain the source to 0 mB and assert the sink stops
-  gaining; refill the source via its capability and assert movement
-  resumes. Counterfactual: `SELFTEST=fluidchannel` inverts the
-  moved-fluid assertion so the run fails naming the observed delta.
+- **Family:** logic channel — moving redstone/logic signals on a
+  channel (coverage row `logic channel (transport on a channel) — not
+  ported`, gap 1 remainder, the last channel kind). Item (0.2.2),
+  energy (0.2.5) and fluid (0.2.6) transport all share the controller
+  tick, connector/side entries and the H/Q frozen-window harness.
+- **Why it fits the tier:** `machines` — same controller and entries as
+  the other three channels, now carrying a signal level between two
+  blocks answering the pin's signal surface; the cost ledger pattern
+  (1 FE/tick per enabled channel + 2 FE per due operation, if upstream's
+  logic tick pays it — to be measured, not assumed) carries over. No new
+  block, item or screen in this package.
+- **Gate first:** measure upstream's logic channel shape at the analysed
+  commit (tick shape, operation cost, what a signal is on a channel —
+  level, pulse, or both) and name a source+sink pair at pin `11cd443`
+  declaring the signal surface the channel reads/writes with a parsed
+  level readout/set route (census the candidate trees read-only first,
+  as the fluid gate did: block ids, faces, and the command or readout
+  that sets/reads a known level), or stay
+  `blocked(no SIGNAL-answering block pair in measured trees)`. Do not
+  invent a signal block in this package the jar does not carry.
+- **In-game assertion that proves it:** set the named source to a known
+  signal level parsed from its readout, enable one logic channel
+  extractor-on-source / inserter-on-empty-sink, wait N ticks and assert
+  the sink's parsed level equals the source's by the exact transported
+  delta (controller buffer drops only by its exact tick/operation
+  costs over the window); clear the source signal and assert the sink
+  falls/stops; restore it and assert movement resumes; the fluid and
+  energy channels' settings on other controllers unaffected.
+  Counterfactual: `SELFTEST=logicchannel` fails naming the observed
+  level delta, `EXIT:1`, with the energy H and fluid Q legs, controller
+  craft and blue place green in the same run.

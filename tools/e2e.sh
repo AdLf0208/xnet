@@ -43,6 +43,19 @@
 #     stops; recharging the source through its ENERGY capability resumes
 #     movement. H0 is the gate in game: an extractor on a charged xnet
 #     controller (receive-only, `max_extract` 0) moves nothing.
+#  Q  the fluid channel (0.2.6): two industrialforegoing animal ranchers
+#     (the named pair, read-only: one 8,000 mB tank answering FLUIDS
+#     extract+insert on every face, seeded to a known mB by its own
+#     `/industrialforegoing milk` command and read back parsed by its
+#     `capability ... mB` readout) behind an extractor and an inserter,
+#     in the three-native game (xnet + fluxnetworks + industrialforegoing;
+#     rftoolsbase content as --dev-mod for P). At the jar defaults
+#     (1,000 mB per operation, one operation every 20 ticks), an 88 FE
+#     controller window pays exactly 4 due operations (80 paid ticks x 1
+#     FE + 4 operations x 2 FE, `FluidChannelSettings.java:139-145`), the
+#     source loses and the sink gains exactly 1,000 mB per paid
+#     operation, and the controller buffer moves only by its costs.
+#     A 250 mB seed drains exactly and stops; reseeding resumes exactly.
 #  D  a relaunch keeps the channel, its sides, its rate, its stack mode and its
 #     distribution mode with the controller.
 #  F  how much one operation carries and where it goes (slice 2, `StackMode` +
@@ -86,7 +99,8 @@
 # observed `xnet:controller` result: the counterfactual for the recut slice.
 # SELFTEST=energy inverts G's exact buffer-drop assertion, so it must FAIL
 # naming the observed drop. SELFTEST=energychannel inverts H's moved-FE
-# assertion, so it must FAIL naming the observed delta.
+# assertion, so it must FAIL naming the observed delta. SELFTEST=fluidchannel
+# inverts Q's moved-mB assertion, so it must FAIL naming the observed delta.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -166,6 +180,20 @@ if [ -f "$FLUX_PKG" ]; then
     echo "FLUX sibling package: $FLUX_PKG ($(stat -c%s "$FLUX_PKG") bytes, sha256=$(sha256sum "$FLUX_PKG" | cut -d' ' -f1))"
 else
     echo "FLUX sibling package missing: $FLUX_PKG (the energy channel leg will fail its gate)"
+fi
+
+# The fluid leg's sibling: industrialforegoing is READ-ONLY. Its animal
+# rancher declares one 8,000 mB tank answering FLUIDS extract+insert on
+# every face (ports/industrialforegoing/src/animalrancher.rs tanks()),
+# seeded to a known mB by `/industrialforegoing milk` and read back by
+# `/industrialforegoing info`'s capability amount; the game must be the
+# three-native build carrying all three packages. Its sha is logged once
+# per run, as the other siblings' are.
+IF_PKG=$CLONE/ports/industrialforegoing/industrialforegoing.hmod
+if [ -f "$IF_PKG" ]; then
+    echo "IF sibling package: $IF_PKG ($(stat -c%s "$IF_PKG") bytes, sha256=$(sha256sum "$IF_PKG" | cut -d' ' -f1))"
+else
+    echo "IF sibling package missing: $IF_PKG (the fluid channel leg will fail its gate)"
 fi
 
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
@@ -263,6 +291,30 @@ drain_frozen() { # X Y Z
     fail "the controller at $1,$2,$3 never drained to 0 (still $held FE)"
 }
 
+# The industrialforegoing rancher readout at X,Y,Z as "CAP_MB CAP_FLUID
+# TICK": its status line carries the declared capability's fluid and
+# amount and the game time, so the largest tick wins over stale chat
+# history, as snap_flux does.
+rancher_fluid() { # X Y Z
+    say "industrialforegoing info $1 $2 $3"
+    ctl wait 3 >/dev/null
+    ctl messages 40 | jq -r '.chat[]' | grep -F "Animal Rancher at [$1, $2, $3]:" \
+        | sed -E 's/.*capability ([^ ]+) ([0-9]+) mB,.* t=([0-9]+).*/\2 \1 \3/' \
+        | sort -k3,3nr | head -1
+}
+
+# rancher_fluid, failing clearly when the readout did not parse.
+snap_rancher() { # X Y Z
+    local snap
+    snap=$(rancher_fluid "$1" "$2" "$3")
+    local amount fluid tick
+    read -r amount fluid tick <<< "$snap"
+    case "${amount:-}" in
+        ''|*[!0-9]*) fail "could not parse the rancher readout at $1,$2,$3: $snap" ;;
+    esac
+    echo "$snap"
+}
+
 # Move COUNT stone into the source chest and wait for the transfer to finish.
 refill() { # refill X Y Z COUNT
     ctl container "$1" "$2" "$3" minecraft:stone "$4" >/dev/null
@@ -323,8 +375,8 @@ arena() {
         fi
     done
     [ "$loaded" = true ] || fail "the End arena chunk never loaded"
-    ctl command "execute in minecraft:the_end run fill -8 99 -8 56 99 12 minecraft:stone"
-    ctl command "execute in minecraft:the_end run fill -8 100 -8 56 108 12 minecraft:air"
+    ctl command "execute in minecraft:the_end run fill -8 99 -8 64 99 12 minecraft:stone"
+    ctl command "execute in minecraft:the_end run fill -8 100 -8 64 108 12 minecraft:air"
     ctl command "execute in minecraft:the_end run kill @e[type=!player]"
     ctl wait 20
 }
@@ -934,6 +986,112 @@ echo "  recharged window: source $s_amt0 -> $s_amt1 FE, sink gained $(( k_amt1 -
 [ "$s_amt1" = 0 ] || fail "the recharged source did not drain again ($s_amt1 FE left)"
 [ $(( k_amt1 - k_amt0 )) = 250 ] || fail "movement did not resume exactly after the recharge (sink gained $(( k_amt1 - k_amt0 )) FE)"
 
+echo "== Q: the fluid channel moves exact mB, minus the exact G costs =="
+# rancher(56,8) - connector(57,8) - cable(58,8) - cable(59,8) -
+# connector(60,8) - rancher(61,8); controller(57,9) on connector (57,8).
+block_at 56 8 industrialforegoing:animal_rancher
+block_at 57 8 xnet:connector
+block_at 58 8 xnet:netcable
+block_at 59 8 xnet:netcable
+block_at 60 8 xnet:connector
+block_at 61 8 industrialforegoing:animal_rancher
+block_at 57 9 xnet:controller
+ctl wait 8
+for pos in "57 8" "60 8"; do
+    set -- $pos
+    state=$(ctl block "$1" 100 "$2" | jq -r '.state // .name // "unknown"')
+    case "$state" in xnet:connector*) ;; *) fail "the connector at $1,100,$2 did not register: $state" ;; esac
+done
+state=$(ctl block 56 100 8 | jq -r '.state // .name // "unknown"')
+echo "  source block at 56,100,8: $state"
+case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the source rancher did not register in the three-native game: $state" ;; esac
+state=$(ctl block 61 100 8 | jq -r '.state // .name // "unknown"')
+case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the sink rancher did not register: $state" ;; esac
+# Seed the source tank to a known 8,000 mB through its own setter, read
+# back parsed (capability amount and fluid) before any channel exists.
+say "industrialforegoing milk 56 100 8 8000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 56 100 8)"
+read -r sink0 sinkf0 sink_t0 <<< "$(snap_rancher 61 100 8)"
+echo "  source known mB: $src0 (parsed, $srcf0), sink $sink0"
+[ "$src0" = 8000 ] || fail "the source did not hold the known 8000 mB ($src0)"
+[ "$srcf0" = "industrialforegoing:milk" ] || fail "the source fluid was not milk ($srcf0)"
+[ "$sink0" = 0 ] || fail "the sink was not empty ($sink0 mB)"
+# Both entries are added while the controller buffer is 0, so no tick cost
+# or operation cost can be paid (and nothing can move) before the window.
+say "xnet channel 57 100 9 0 fluid"
+ctl wait 2 >/dev/null
+say "xnet connector 57 100 9 0 60 100 8 east ins"
+ctl wait 2 >/dev/null
+say "xnet connector 57 100 9 0 57 100 8 west ext"
+ctl wait 3 >/dev/null
+expect_info 57 100 9 "channel 0 fluid, 2 connector(s)"
+expect_info 57 100 9 "57,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0"
+expect_info 57 100 9 "60,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0"
+expect_info 57 100 8 "channel 0 57,100,8 west extract, 1000 mB per operation"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 57 100 9)"
+[ "$c_held0" = 0 ] || fail "the fluid controller was not at 0 FE before the window ($c_held0)"
+# An 88 FE window is exactly 4 due operations: 80 paid ticks at 1 FE plus
+# 4 operations at 2 FE (one operation every 20 ticks at the default speed,
+# 1,000 mB per operation at the default rate). Burn it to a frozen 0 and
+# snapshot the frozen state, as H does.
+charge_xnet 57 100 9 88
+drain_frozen 57 100 9
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 57 100 9)"
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 56 100 8)"
+read -r sink1 sinkf1 sink_t1 <<< "$(snap_rancher 61 100 8)"
+ops_delta=$(( c_ops1 - c_ops0 ))
+moved_src=$(( src0 - src1 ))
+moved_sink=$(( sink1 - sink0 ))
+expected_moved=$(( 1000 * ops_delta ))
+tick_cost=$(( 88 - 2 * ops_delta ))
+echo "  window: $ops_delta paid fluid operation(s) at 1000 mB per operation: source lost $moved_src mB, sink gained $moved_sink mB, expected $expected_moved; buffer 0 + 88 charge - ($tick_cost*1 + $ops_delta*2) = $(( 88 - tick_cost - 2 * ops_delta )) (held $c_held1)"
+if [ "$SELFTEST" = fluidchannel ]; then
+    fail "SELFTEST: the fluid channel moved $moved_sink mB into the sink (source lost $moved_src mB) in $ops_delta paid operations at 1000 mB per operation, so the check is alive"
+fi
+[ "$ops_delta" = 4 ] || fail "the 88 FE window paid $ops_delta fluid operations, expected exactly 4"
+[ "$tick_cost" = 80 ] || fail "the 88 FE window paid $tick_cost channel ticks, expected exactly 80"
+[ "$moved_src" = "$expected_moved" ] || fail "the source lost $moved_src mB in $ops_delta paid operations at 1000 mB per operation, expected $expected_moved"
+[ "$moved_sink" = "$expected_moved" ] || fail "the sink gained $moved_sink mB in $ops_delta paid operations at 1000 mB per operation, expected $expected_moved"
+[ "$moved_src" = "$moved_sink" ] || fail "transport was not conserved: source lost $moved_src mB, sink gained $moved_sink mB"
+[ "$srcf1" = "industrialforegoing:milk" ] || fail "the source fluid changed in transport ($srcf1)"
+[ "$sinkf1" = "industrialforegoing:milk" ] || fail "the sink fluid was not the transported milk ($sinkf1)"
+[ "$c_held1" = 0 ] || fail "the controller buffer did not end the window at 0 FE ($c_held1)"
+
+echo "== Q2: a drained source stops the sink; reseeding resumes exactly =="
+# Frozen at buffer 0: set the source to exactly 250 mB and let a 200 FE
+# window drain it: the first due operation moves 250 (its rate capped by
+# what the source holds), then the sink stops at the drained source.
+say "industrialforegoing milk 56 100 8 250"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 56 100 8)"
+read -r sink0 sinkf0 sink_t0 <<< "$(snap_rancher 61 100 8)"
+[ "$src0" = 250 ] || fail "the source was not set to the known 250 mB ($src0)"
+charge_xnet 57 100 9 200
+drain_frozen 57 100 9
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 56 100 8)"
+read -r sink1 sinkf1 sink_t1 <<< "$(snap_rancher 61 100 8)"
+echo "  drained window: source $src0 -> $src1 mB, sink gained $(( sink1 - sink0 )) mB"
+[ "$src1" = 0 ] || fail "the source did not drain to 0 mB ($src1)"
+[ $(( sink1 - sink0 )) = 250 ] || fail "the sink gained $(( sink1 - sink0 )) mB from a 250 mB source, expected exactly 250"
+ctl wait 20 >/dev/null
+read -r sink2 sinkf2 sink_t2 <<< "$(snap_rancher 61 100 8)"
+[ "$sink2" = "$sink1" ] || fail "the sink kept gaining at a drained source ($sink1 -> $sink2 mB)"
+echo "  sink stopped at $sink2 mB with the source drained"
+# Reseed the source through its own setter and watch movement resume exactly.
+say "industrialforegoing milk 56 100 8 1000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 56 100 8)"
+read -r sink0 sinkf0 sink_t0 <<< "$(snap_rancher 61 100 8)"
+[ "$src0" = 1000 ] || fail "the reseed did not store 1000 mB in the source ($src0)"
+charge_xnet 57 100 9 44
+drain_frozen 57 100 9
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 56 100 8)"
+read -r sink1 sinkf1 sink_t1 <<< "$(snap_rancher 61 100 8)"
+echo "  reseeded window: source $src0 -> $src1 mB, sink gained $(( sink1 - sink0 )) mB"
+[ "$src1" = 0 ] || fail "the reseeded source did not drain again ($src1 mB left)"
+[ $(( sink1 - sink0 )) = 1000 ] || fail "movement did not resume exactly after reseeding (sink gained $(( sink1 - sink0 )) mB)"
+
 echo "== D: the channel, its sides and its interval survive a relaunch =="
 ctl quit >/dev/null
 sleep 2
@@ -967,6 +1125,11 @@ echo "  after the relaunch the count-mode channel moved $(( after - before )) (e
 expect_info 44 100 9 "channel 0 energy, 2 connector(s)"
 expect_info 44 100 9 "44,100,8 west extract, 100 FE/tick, priority 0"
 expect_info 44 100 9 "47,100,8 east insert, 100 FE/tick, priority 0"
+
+# The fluid channel's kind, sides, rates and interval survive it too.
+expect_info 57 100 9 "channel 0 fluid, 2 connector(s)"
+expect_info 57 100 9 "57,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0"
+expect_info 57 100 9 "60,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0"
 
 echo "== P: the carried ids, recipes, loot and tags (the parity rule) =="
 echo "  every carried item is give-able and reads back"
@@ -1129,4 +1292,4 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
