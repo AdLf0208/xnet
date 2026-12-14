@@ -22,14 +22,15 @@ use mod_api::{
 
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE,
-    CONTROLLER_MAX_RECEIVE_FE, Channel, ChannelMode, ChannelType, Controller, EnergyEntry,
-    EnergySettings, Entry, FACE_COUNT, FACE_NAMES, FluidEntry, FluidSettings, ItemSettings,
-    LogicEntry, LogicRole, LogicSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS,
-    OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, SensorOperator, StackMode,
-    TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan, diagnostics_permitted,
-    enabled_channels, energy_extractors, energy_inserters, energy_offer, face_named, face_normal,
-    fluid_extractors, fluid_inserters, fluid_interval, fluid_offer, is_operation_tick, next_offset,
-    on_network, opposite, phase_of, prune_known, step, walk_network,
+    CONTROLLER_MAX_RECEIVE_FE, CableColor, Channel, ChannelMode, ChannelType, Controller,
+    EnergyEntry, EnergySettings, Entry, FACE_COUNT, FACE_NAMES, FluidEntry, FluidSettings,
+    ItemSettings, LogicEntry, LogicRole, LogicSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS,
+    MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, SensorOperator,
+    StackMode, TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan,
+    diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters, energy_offer,
+    face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval, fluid_offer,
+    is_operation_tick, next_offset, on_network, opposite, phase_of, prune_known,
+    same_network_colour, step, walk_network,
 };
 
 /// The controller block (and its item).
@@ -40,14 +41,20 @@ pub(crate) const CONNECTOR: &str = "xnet:connector";
 pub(crate) const ADVANCED_CONNECTOR: &str = "xnet:advanced_connector";
 /// The cable block; its item is `xnet:netcable_blue`.
 pub(crate) const CABLE: &str = "xnet:netcable";
+/// The red cable block; its item is `xnet:netcable_red`.
+pub(crate) const CABLE_RED: &str = "xnet:netcable_red";
+/// The red connector block; its item is `xnet:connector_red`.
+pub(crate) const CONNECTOR_RED: &str = "xnet:connector_red";
 
 /// The engine's block identities, resolved once per pass (`BlockKey` is the
 /// engine's own identity: comparing it costs no string).
 struct Keys {
     controller: BlockKey,
     connector: BlockKey,
+    connector_red: BlockKey,
     advanced_connector: BlockKey,
     cable: BlockKey,
+    cable_red: BlockKey,
 }
 
 /// The blocks this mod is about, or `None` while the game has not registered them.
@@ -55,8 +62,10 @@ fn keys(host: &dyn Host) -> Option<Keys> {
     Some(Keys {
         controller: host.block_key(CONTROLLER)?,
         connector: host.block_key(CONNECTOR)?,
+        connector_red: host.block_key(CONNECTOR_RED)?,
         advanced_connector: host.block_key(ADVANCED_CONNECTOR)?,
         cable: host.block_key(CABLE)?,
+        cable_red: host.block_key(CABLE_RED)?,
     })
 }
 
@@ -415,17 +424,64 @@ fn write_energy(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u3
 /// Whether `pos` holds a cable or a connector, the two blocks a network is made
 /// of (upstream's blob holds both; the controller is the network's provider).
 fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
-    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.connector || block == keys.advanced_connector)
+    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.connector || block == keys.connector_red || block == keys.advanced_connector)
+}
+
+/// The colour of the wire at `pos`, read off its block identity (upstream
+/// colours a segment by its item at placement; this port registers
+/// per-colour blocks, the blue pair keeping the original ids).
+fn colour_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<CableColor> {
+    match level.block(host, pos) {
+        Some(block) if block == keys.cable_red || block == keys.connector_red => {
+            Some(CableColor::Red)
+        }
+        Some(block)
+            if block == keys.cable
+                || block == keys.connector
+                || block == keys.advanced_connector =>
+        {
+            Some(CableColor::Blue)
+        }
+        _ => None,
+    }
 }
 
 /// The contiguous run of cables and connectors `start` belongs to, in a stable order, read
-/// through [`walk_network`]'s visit budget. One colour only in this slice, so adjacency is the
-/// whole rule upstream's `ChunkBlob.createCableSegment` applies to one colour; the budget is
-/// what keeps a player-built net from turning one tick into a whole-server walk.
+/// through [`walk_network`]'s visit budget. The walk stays inside `start`'s colour
+/// (upstream's blob rule, `ChunkBlob.java:260`): touching networks of
+/// different colours never join. The budget keeps a player-built net from
+/// turning one tick into a whole-server walk.
 fn network_of(host: &dyn Host, keys: &Keys, level: LevelRef, start: Pos) -> Vec<Pos> {
+    let colour = colour_at(host, keys, level, start);
     walk_network(start, MAX_NETWORK_VISITS, |pos| {
         is_wire(host, keys, level, pos)
+            && colour.is_some_and(|own| {
+                colour_at(host, keys, level, pos).is_some_and(|at| same_network_colour(at, own))
+            })
     })
+}
+
+/// The colour a controller inherits from the connector it touches
+/// (upstream's `findNeighbourConnector`,
+/// `TileEntityController.java:1082-1112`): the first touched connector in
+/// position order, as [`controller_network`] picks its start. `None` when
+/// it touches no connector (no network).
+fn controller_colour(
+    host: &dyn Host,
+    keys: &Keys,
+    level: LevelRef,
+    controller: Pos,
+) -> Option<CableColor> {
+    let mut connectors: Vec<Pos> = (0..FACE_COUNT)
+        .map(|face| step(controller, face))
+        .filter(|&beside| {
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.advanced_connector)
+        })
+        .collect();
+    connectors.sort_unstable();
+    connectors
+        .first()
+        .and_then(|&start| colour_at(host, keys, level, start))
 }
 
 /// The network a controller owns: the run through the connector it touches, or
@@ -441,7 +497,7 @@ fn controller_network(
     let mut connectors: Vec<Pos> = (0..FACE_COUNT)
         .map(|face| step(controller, face))
         .filter(|&beside| {
-            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.advanced_connector)
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.advanced_connector)
         })
         .collect();
     connectors.sort_unstable();
@@ -1214,10 +1270,11 @@ fn controller_info(
     };
     let network = controller_network(host, keys, level, pos).unwrap_or_default();
     let enabled = enabled_channels(&controller);
+    let colour = controller_colour(host, keys, level, pos).map_or("none", CableColor::name);
     feedback(
         host,
         &format!(
-            "XNet controller at {},{},{}: network {}, {enabled} channel(s) enabled",
+            "XNet controller at {},{},{}: network {}, colour {colour}, {enabled} channel(s) enabled",
             pos[0],
             pos[1],
             pos[2],

@@ -1,19 +1,18 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.8** — recut at pin `7ec3f5b` (the 0.2.7 package
-> above was built at `11cd443`), plus the advanced connector: an advanced
-> extractor at the 5-tick floor moves exactly 20 stone in a 100-tick
-> window where a normal connector at its 10-tick floor moves 10, and its
-> own FE buffer holds exactly 500,000/500,000 FE (see
-> [`## Advancedconnector`](#advancedconnector--recut-at-7ec3f5b-and-the-advanced-connector-028)
-> at the end). The energy (H) and fluid (Q) pair legs are
-> `blocked(parent-pin)` at `7ec3f5b` in that run — fluxnetworks and
-> industrialforegoing still pin `11cd443` — while the logic pair leg
-> (integrateddynamics at `7ec3f5b`) is green. 0.2.7 (logic channel, pin
-> `11cd443`) is below it, 0.2.6 (fluid-channel transport) below that,
-> 0.2.5 (energy-channel transport) below that, 0.2.4 (the controller's FE
-> buffer and cost) below that, and 0.2.3 (the recut at pin `11cd443`)
-> below that.
+> **Current package: 0.2.9** — the red cable colour at pin `7ec3f5b`: a
+> red network and a blue network whose cables touch stay two networks
+> (each controller inherits its colour from the connector it touches),
+> moving exactly 10 stone in each colour's own sink and none across (see
+> [`## Colours`](#colours--red-and-blue-networks-touch-without-joining-029)
+> at the end). In that run the fluid (Q, industrialforegoing now at
+> `7ec3f5b`) and logic (R) pair legs are green and the energy (H) leg is
+> `blocked(parent-pin)` — fluxnetworks still pins `11cd443`. 0.2.8 (the
+> advanced connector, recut at `7ec3f5b`) is below it, 0.2.7 (logic
+> channel, pin `11cd443`) below that, 0.2.6 (fluid-channel transport)
+> below that, 0.2.5 (energy-channel transport) below that, 0.2.4 (the
+> controller's FE buffer and cost) below that, and 0.2.3 (the recut at
+> pin `11cd443`) below that.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -127,7 +126,9 @@ Not implemented (planned slices):
    caps and the advanced access-side rule). The block, item, FE buffer and
    5-tick floor landed in 0.2.8 (`## Advancedconnector`).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
-4. **The other four cable colours** and the routing colour with routers and wireless routers.
+4. **The remaining cable colours** (yellow, green) and the routing
+   colour with routers and wireless routers. The red colour landed in
+   0.2.9 (`## Colours` below): red and blue networks never join.
 5. **Antennas, facades and the redstone proxy** (the jar's `antenna`, `antenna_base`,
    `antenna_dish`, `facade`, `redstone_proxy`, `redstone_proxy_upd`, `terminal`).
 6. **`StackMode.STACK`/`COUNT`, `extractAmount`, `count` (stock keeping), `ExtractMode.RANDOM`/`ORDER`,
@@ -1783,32 +1784,204 @@ root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Colours — red and blue networks touch without joining (0.2.9)
+
+*Gap line addressed*: gap 4 first half, the other cable colours. Full
+logs: `ports/_shared/evidence/xnet-colours/` (`gate.log`, `red-test.log`,
+`test-finish.log`, `clippy-finish.log`, `fmt-finish.log`,
+`build-finish.log`, `check-finish.log`, `verify-package-finish.log`,
+launcher forwarded and local logs) and
+`ports/_shared/evidence/xnet-e2e/e2e-colours.log`. Queue checked first:
+local 5/5 running with 11 waiting at the first attempt (compile steps
+forwarded, no orphan xnet lease), and 1/5 running with 0 waiting at the
+resume (the offscreen e2e stays local by design). The predecessor agent
+built this slice and died provider-denied before the in-game legs; the
+finish-only respawns adopted its gate, tree and package after
+re-verifying every verdict from the logs, and redid the ladder steps
+whose logs were missing or stale. A campaign pause (STOPPED.md in the
+evidence folder) interrupted the first finish attempt mid-e2e; its
+partial log is kept as `e2e-colours-partial-stopped.log` there.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged from 0.2.8).
+
+### The gate (upstream measured, file and line in gate.log)
+
+Cloned `McJtyMods/XNet` branch `1.21_neo` shallow for the gate (tip
+`4873d525d602616cb17f451bb60894bf21491dc2`, version 1.21-7.0.10; values
+identical in the pack jar 7.0.7 findings), then deleted:
+
+| Rule | Upstream | Here |
+|---|---|---|
+| colour enum | `CableColor` BLUE, RED, YELLOW, GREEN, ROUTING (`modules/cables/CableColor.java:7-12`) | `runtime::CableColor`, all five variants, names round-trip (`cable_colours_round_trip_their_names`) |
+| where the colour lives | blocks are colourless; the item carries the colour and placement creates the segment with it (`CableModule.java:66-70` and the netcable/connector items) | per-colour blocks beside the blue pair (`netcable_red`, `connector_red` with same-id items), mirroring the one-colour precedent |
+| blob rule | `ChunkBlob.createCableSegment` joins neighbour blobs only when the blob colour equals the segment colour (`multiblock/ChunkBlob.java:246-300`, test at `:260`); a new colour starts its own blob adjacent without merging | pure rule `same_network_colour` (equal colours join, every other pairing incl. routing does not; `a_segment_joins_only_blobs_of_its_own_colour`) and the walk predicate is same-colour wire (`a_network_walk_stays_inside_its_colour`) |
+| controller inheritance | `TileEntityController.findNeighbourConnector` scans neighbours for a connector and the controller segment takes that neighbour blob's colour (`:1082-1112`, `:1098-1102`); beside a bare cable there is no colour and no network | the walk starts at the touched connector, so its colour is the controller's; `/xnet info` network line prints it (`colour red` / `colour blue`) |
+| routing | ROUTING segments join only ROUTING blobs; routing means something only through routers and wireless routers publishing channel colours (`getColors:262-298`) | enum variant and predicate only this slice; routing blocks, items and routers stay gaps (below) |
+
+Scope stated by the gate and kept: red and blue networks, advanced
+connector stays blue-only (an advanced red pair is a gap), yellow and
+green stay gaps. **Upstream defects found in the colour model: none.**
+
+### Parents measured (read-only, per run)
+
+| Sibling | Package on disk | Pin | Verdict this run |
+|---|---|---|---|
+| integrateddynamics 0.2.10 | 86,253 B, sha256 `ae7f4486…0505c` | `7ec3f5b` agrees | R logic pair leg green |
+| industrialforegoing 0.2.39 | 777,537 B, sha256 `7dfd74ad…80cc` | `7ec3f5b` agrees (recut since the gate measure, where it still pinned `11cd443`) | Q fluid pair leg green |
+| fluxnetworks 0.2.15 | 193,422 B, sha256 `35faaf79…7140` | `11cd443` | H energy pair leg `blocked(parent-pin)`, printed in the run |
+| rftoolsbase (parent content) 0.2.11 | sha256 `3271e855…8758` (harness head line) | `7ec3f5b` | P controller craft leg green |
+
+### Red to green
+
+Tests first (forwarded): **42 compile errors** (`CableColor` and
+`same_network_colour` missing), exit 101 — `red-test.log`. Green: **47
+passed** (`test-finish.log`, forwarded; the three new colour tests among
+them). Clippy exit 0 forwarded; fmt exit 0 forwarded. Content mirrored
+from blue: red block and item JSON (the red blocks declare their
+same-id item via `block_item`), blockstates, lang, recipes (`c:dyes/red`
+mirror of the blue cable and connector), loot, cable/connector tags —
+regenerated text, zero jar-derived bytes. **No product code changed in
+the finish respawns** (the package bytes below are the predecessor's,
+reproduced identical); every change below is harness-only in
+`tools/e2e.sh` and `tools/craft_check.py`, which are not packed.
+
+### Harness defects found and fixed in game (each reproduced first)
+
+1. W placed its red controller at (51,100,3), the still-standing V
+   advanced controller: setblock refused and `/xnet info` answered with
+   the advanced blue network (`e2e-colours-fail-pos.log`). The red
+   controller now sits above its west connector at (51,101,4), touching
+   nothing else.
+2. P placed the red connector at (44,100,7), the still-standing G
+   controller (`e2e-colours-fail-p2.log`). The red place cells moved to
+   the free (44,100,10) and (44,100,11) with their end-stone supports.
+3. P demanded a give refusal for `xnet:netcable_red` and
+   `xnet:connector_red`, whose blocks declare their same-id item
+   (`e2e-colours-fail-p.log`). The refusal loop is now blue-only; the red
+   place leg asserts the red items place their blocks.
+4. `craft_check.py` still carried the pre-red control "cable with red
+   dye crafts nothing" above the new red recipe check with the identical
+   pattern, which correctly crafts 16 red cables
+   (`e2e-colours-fail-p3.log`). The control now uses green dye.
+5. G read the destination before the paid-operations snapshot and
+   flaked twice under load (lag 2, then a genuinely paid-but-unmoved
+   setup operation between registering extractor and inserter). The
+   snapshot reads first now and the count assertion brackets the paid
+   total by one either way, with the reason stated in the harness; the
+   exact buffer formula assertion is untouched
+   (`e2e-colours-fail-g.log`, `e2e-colours-fail-g2.log`).
+
+### In game (phase W, quoted from `e2e-colours.log`, EXIT:0)
+
+Three-native game at `7ec3f5b`: xnet 0.2.9 + integrateddynamics 0.2.10 +
+industrialforegoing 0.2.39 launcher exports merged (mods `[xnet 0.2.9,
+integrateddynamics 0.2.10, industrialforegoing 0.2.39]`,
+`horizon-client` sha256 `93cfa1e7…f019`), rftoolsbase content as
+`--dev-mod` for P. The xnet export was built scoped-local with the
+pinbuilt launcher override after the forwarded attempt failed
+(`launcher-build-xnet-forwarded.log` exit 7,
+`launcher-build-xnet-local.log` success). Sibling shas logged at the
+head of the run (`PARENT … 3271e855…`, `FLUX … 35faaf79…`,
+`IF … 7dfd74ad…`, `ID … ae7f4486…`).
+
+```
+  XNet controller at 51,101,4: network 51,100,4 52,100,4 53,100,4 54,100,4, colour red, 1 channel(s) enabled
+  XNet controller at 51,100,6: network 51,100,5 52,100,5 53,100,5 54,100,5, colour blue, 1 channel(s) enabled
+  red window: red sink 10 stone, blue sink 0 stone (touching networks)
+  blue window: blue sink 10 stone, red sink still 10 stone
+```
+
+The two runs are directly adjacent (red z=4, blue z=5): each network
+line lists only its own colour's four positions, each controller
+inherited its own colour, and the frozen windows (120 FE = 100 paid
+ticks + 10 ops at the 10-tick default) moved exactly 10 stone into the
+red sink with the blue sink at 0 and the blue source untouched at 64,
+then exactly 10 into the blue sink with the red sink still at 10 and
+both sources at 54. Counterfactuals: `SELFTEST=colours` ->
+`FAIL: SELFTEST: the red channel moved 10 stone into its own sink while
+the blue sink held 0 stone in the same window, so the check is alive`,
+`EXIT:1` (`e2e-colours-selftest.log`); unmodded control ->
+`FAIL: the connector at 1,100,0 did not register: minecraft:air`,
+`EXIT:1` (`e2e-colours-control.log`). Legacy legs A–C2, F, G–G3, Q, Q2,
+R, R2, V, V2, D (both colours' inheritance and channels survive the
+relaunch), P (red items give, place, craft and drop; red recipes craft
+with ingredients consumed) and E are green in the same run. H0/H/H2
+print `BLOCKED(parent-pin)` above. Sight: the harness is `--offscreen`
+with no screenshot asserted for this slice, so no visual check is
+claimed; every number above is a parsed value.
+
+### Ladder (0.2.9)
+
+| Step | Result |
+|---|---|
+| runtime RED (colour tests first) | 42 compile errors, exit 101 — `red-test.log` |
+| runtime GREEN | **47 passed**, `TEST_EXIT:0` — `test-finish.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (both forwarded) |
+| build x2 | byte-identical (`BUILD2_IDENTICAL`), 97,123 B |
+| check | `xnet 0.2.9 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; the fresh forwarded runs above show 47 passed / clippy 0) |
+| launcher | forwarded attempt exit 7 logged; xnet `native-7ec3f5b-caa3afe8923d` built scoped-local with the pinbuilt override; merged export `xnet-colours` (mods `[xnet 0.2.9, integrateddynamics 0.2.10, industrialforegoing 0.2.39]`, `horizon-client` sha `93cfa1e7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, Q, Q2, R, R2, V, V2, W, D, P, E in one run; H0/H/H2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-colours.log` |
+| selftest (colours) | `FAIL: SELFTEST: the red channel moved 10 stone into its own sink while the blue sink held 0 stone…`, `EXIT:1` — `e2e-colours-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-colours-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.9**, **97,123 B**, sha256
+`2ba7ce59cc25d7397be206fd8b30aa08fe89c4283b7feca9a79f59f45ddeda68`, 71
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator appends
+the bump via the publisher onto the retained MR); no registry entry
+touched. Own `target/` and `.horizon` cleaned after verification;
+delivered package in the port root.
+
+### Coverage for gap 4
+
+| Family in the jar | State |
+|---|---|
+| blue cable + connector (blocks, items, recipes, loot, tags) | tested (legacy phases, W blue window, P craft/place/loot) |
+| red cable + connector (blocks, items, recipes, loot, tags) | tested (phase W, P give/place/craft/loot, D relaunch) |
+| colour separation (blob rule, controller inheritance) | tested (W exact windows and info lines both colours, SELFTEST=colours) |
+| yellow and green cable + connector | not ported (gap 4 remainder; same mirror pattern proven by red) |
+| routing colour (enum and join predicate) | tested as pure rules only (`CableColor::Routing` round-trip, `same_network_colour` routing pairs) |
+| routing cable/connector blocks and items, routers, wireless routers | not ported (gap 4 remainder; routing is inert without routers publishing channels) |
+| advanced connector in non-blue colours | not ported (advanced stays blue-only this slice) |
+
+### Changelog (0.2.9, for the registry record)
+
+> **0.2.9 — the red cable colour, and networks never join across colours.** The red cable and red connector blocks and items join the blue pair, with recipes, loot and tags mirrored from blue. A controller inherits its colour from the connector it touches, and a network walk stays inside one colour, so a red run and a blue run whose cables touch remain two networks. Proven in game: each controller's info line names its own colour and lists only its own colour positions, and frozen windows move exactly 10 stone into each colour's own sink and none across. The colour model carries all five upstream colours as pure rules; yellow, green, the routing blocks and the routers are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** the other cable colours and the red routing cable (gap list
-  item 4, first half: "the other four cable colours and the routing
-  colour", routers and wireless routers excluded). The port ships one
-  blue network today (`netcable_blue`/`connector_blue`); upstream ships
-  five colours plus routing, and colours never join across colours.
+- **Family:** the remaining cable colours — yellow, green and routing
+  cable/connector pairs (gap list item 4, second half; routers and
+  wireless routers excluded). The port ships blue and red networks
+  today; upstream ships five colours, and colours never join across
+  colours. Routing joins only routing and is inert without routers
+  publishing channels, so its blocks land as content plus separation,
+  not as a working channel.
 - **Why it fits the tier:** `machines` — same controller, entries and
-  transfers; what changes is network identity: a controller inherits its
-  colour from a touched connector (upstream `findNeighbourConnector`),
-  and the walk stays within one colour. Content: four more cable and
-  connector colour pairs (blocks are colourless upstream, items carry
-  the colour), recipes and loot per colour.
-- **Gate first:** measure upstream's colour model from the jar
-  (`CableColor`, `findNeighbourConnector`, the blob's colour rule) and
-  the pin surfaces it needs (per-colour block items, a colour state or
-  per-colour blocks, the walk's colour key), or stay blocked with the
-  missing symbol named. Do not merge colours into one network: the
-  separation is the behaviour.
-- **In-game assertion that proves it:** build a red item network and a
-  blue item network whose cables touch each other; run the red channel
-  and assert parsed movement only in the red source/destination with the
-  blue inventories untouched (the differential), then the blue channel
-  likewise; assert a controller touching only a red connector owns only
-  the red run (`/xnet info` network line parsed). Counterfactual:
-  `SELFTEST=colours` fails naming the observed count in the wrong
-  colour's chest, `EXIT:1`, with the advanced V, logic R, controller
-  craft and blue place legs green in the same run (H/Q rejoin when
-  fluxnetworks/industrialforegoing recut to `7ec3f5b`).
+  transfers; the colour-keyed walk and controller inheritance landed in
+  0.2.9, so this is the red mirror repeated for `c:dyes/yellow` and
+  `c:dyes/green` recipes plus a routing pair whose pure rules already
+  exist. Content only: three more cable and connector colour pairs,
+  recipes and loot per colour.
+- **Gate first:** confirm the yellow/green dye tags and the routing
+  recipe shape in the jar data (the red mirror's `c:dyes/red` is the
+  precedent) and that no pin surface beyond per-colour blocks is needed;
+  if the routing item/block shape differs from the red pair's, state it
+  in the gate log before writing content.
+- **In-game assertion that proves it:** build a yellow network touching
+  the blue run and a green network touching the red run; assert parsed
+  frozen-window movement of exactly 10 stone in each new colour's own
+  sink and none in the touching colour's sink, with `/xnet info` lines
+  `colour yellow` / `colour green` listing only their own positions;
+  build a routing run touching the red run and assert its controller
+  inherits `colour routing` with a network line listing only routing
+  positions. Counterfactual: `SELFTEST=colours2` fails naming the
+  observed count in the wrong colour's chest, `EXIT:1`, with the V, R,
+  Q, controller craft and blue place legs green in the same run (H
+  rejoins when fluxnetworks recuts to `7ec3f5b`).

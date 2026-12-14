@@ -1,7 +1,9 @@
 {
   "values": [
     "xnet:netcable",
+    "xnet:netcable_red",
     "xnet:connector",
+    "xnet:connector_red",
     "xnet:advanced_connector",
     "xnet:controller"
   ]

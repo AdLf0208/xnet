@@ -212,9 +212,28 @@ def main() -> int:
             ("minecraft:redstone", [103, 105, 107]),
         ],
     )
-    # `c:dyes/blue` is the blue dye, not any dye.
+    # `c:dyes/blue` is the blue dye, not any dye; green dye crafts no cable
+    # this slice (the red-dye pattern below crafts the red cable, so it is
+    # no longer a control now that the red pair exists).
     empty_control(
-        "cable with red dye -> nothing",
+        "cable with green dye -> nothing",
+        [
+            ("minecraft:string", 4),
+            ("minecraft:green_dye", 1),
+            ("minecraft:gold_nugget", 1),
+            ("minecraft:redstone", 3),
+        ],
+        [
+            ("minecraft:string", [100, 102, 106, 108]),
+            ("minecraft:green_dye", [101]),
+            ("minecraft:gold_nugget", [104]),
+            ("minecraft:redstone", [103, 105, 107]),
+        ],
+    )
+
+    # The red pair mirrors blue with the red dye (`c:dyes/red`).
+    check(
+        "16 red cables: 4 string + red dye + gold nugget + 3 redstone",
         [
             ("minecraft:string", 4),
             ("minecraft:red_dye", 1),
@@ -227,6 +246,27 @@ def main() -> int:
             ("minecraft:gold_nugget", [104]),
             ("minecraft:redstone", [103, 105, 107]),
         ],
+        "xnet:netcable_red",
+        16,
+        ["minecraft:string", "minecraft:red_dye", "minecraft:gold_nugget", "minecraft:redstone"],
+    )
+    check(
+        "red connector: 4 red dye + chest + gold ingot + 3 redstone",
+        [
+            ("minecraft:red_dye", 4),
+            ("minecraft:chest", 1),
+            ("minecraft:gold_ingot", 1),
+            ("minecraft:redstone", 3),
+        ],
+        [
+            ("minecraft:red_dye", [100, 102, 106, 108]),
+            ("minecraft:chest", [101]),
+            ("minecraft:gold_ingot", [104]),
+            ("minecraft:redstone", [103, 105, 107]),
+        ],
+        "xnet:connector_red",
+        1,
+        ["minecraft:red_dye", "minecraft:chest", "minecraft:gold_ingot", "minecraft:redstone"],
     )
 
     # advanced_connector_blue: C o / d r (a normal connector upgraded with a

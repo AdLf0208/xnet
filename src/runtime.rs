@@ -159,6 +159,60 @@ impl ChannelType {
     }
 }
 
+/// A cable network's colour: upstream's `CableColor`
+/// (`CableColor.java:7-12`). The block itself is colourless upstream — the
+/// item carries the colour in — but this port registers per-colour blocks
+/// (the blue pair kept its original ids), so the glue reads a position's
+/// colour off its block identity. `Blue` is the default: every network
+/// built before colours existed is blue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum CableColor {
+    /// The original network colour; existing blocks keep its ids.
+    #[default]
+    Blue,
+    /// The second network colour carried this slice.
+    Red,
+    /// Third colour (enum only this slice; no blocks yet).
+    Yellow,
+    /// Fourth colour (enum only this slice; no blocks yet).
+    Green,
+    /// The routing colour (enum only this slice; routers stay a gap).
+    Routing,
+}
+
+impl CableColor {
+    /// The colour a command or readout names, if it names one.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "blue" => Some(Self::Blue),
+            "red" => Some(Self::Red),
+            "yellow" => Some(Self::Yellow),
+            "green" => Some(Self::Green),
+            "routing" => Some(Self::Routing),
+            _ => None,
+        }
+    }
+
+    /// The colour's readout name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::Red => "red",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Routing => "routing",
+        }
+    }
+}
+
+/// Whether two wire positions belong to one network: upstream's blob rule
+/// — a segment joins only blobs whose colour equals its own
+/// (`ChunkBlob.java:246-300`). Colours never join across, routing
+/// included; touching networks of different colours stay separate.
+pub const fn same_network_colour(one: CableColor, other: CableColor) -> bool {
+    one as u8 == other as u8
+}
+
 /// How much one operation carries: upstream's `StackMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StackMode {
@@ -2910,5 +2964,70 @@ mod tests {
         assert_eq!(clamp_speed(200, true), 200);
         assert_eq!(clamp_speed(201, true), 200);
         assert_eq!(clamp_speed(999, false), 200);
+    }
+
+    // Colours slice (0.2.9) — cable colours: upstream's `CableColor`
+    // (`CableColor.java:7-12`) and the blob rule that a segment joins only
+    // blobs of its own colour (`ChunkBlob.java:246-300`).
+
+    #[test]
+    fn cable_colours_round_trip_their_names() {
+        for colour in [
+            CableColor::Blue,
+            CableColor::Red,
+            CableColor::Yellow,
+            CableColor::Green,
+            CableColor::Routing,
+        ] {
+            assert_eq!(CableColor::named(colour.name()), Some(colour));
+        }
+        assert_eq!(CableColor::Blue.name(), "blue");
+        assert_eq!(CableColor::Red.name(), "red");
+        assert_eq!(CableColor::Routing.name(), "routing");
+        assert_eq!(CableColor::named("purple"), None);
+        assert_eq!(CableColor::default(), CableColor::Blue);
+    }
+
+    #[test]
+    fn a_segment_joins_only_blobs_of_its_own_colour() {
+        // `ChunkBlob.createCableSegment` collects neighbour blob ids only
+        // where `blobColors.get(blobId).equals(color)` (`:260`): equal
+        // colours join, every other pairing — routing included — does not.
+        assert!(same_network_colour(CableColor::Blue, CableColor::Blue));
+        assert!(same_network_colour(CableColor::Red, CableColor::Red));
+        assert!(same_network_colour(
+            CableColor::Routing,
+            CableColor::Routing
+        ));
+        assert!(!same_network_colour(CableColor::Blue, CableColor::Red));
+        assert!(!same_network_colour(CableColor::Red, CableColor::Blue));
+        assert!(!same_network_colour(CableColor::Routing, CableColor::Blue));
+        assert!(!same_network_colour(CableColor::Blue, CableColor::Routing));
+        assert!(!same_network_colour(CableColor::Yellow, CableColor::Green));
+    }
+
+    #[test]
+    fn a_network_walk_stays_inside_its_colour() {
+        // A straight run blue blue red red blue: the blue walk from the
+        // west end stops at the red segment, and the red walk owns only
+        // the red pair — touching networks never join.
+        let colour_at = |pos: Pos| {
+            if pos[1] == 100 && pos[2] == 0 && matches!(pos[0], 0 | 1 | 4) {
+                CableColor::Blue
+            } else {
+                CableColor::Red
+            }
+        };
+        let is_wire = |pos: Pos| pos[1] == 100 && pos[2] == 0 && (0..=4).contains(&pos[0]);
+        let blue_walk =
+            |pos: Pos| is_wire(pos) && same_network_colour(colour_at(pos), CableColor::Blue);
+        let mut owned = walk_network([0, 100, 0], MAX_NETWORK_VISITS, blue_walk);
+        owned.sort();
+        assert_eq!(owned, vec![[0, 100, 0], [1, 100, 0]]);
+        let red_walk =
+            |pos: Pos| is_wire(pos) && same_network_colour(colour_at(pos), CableColor::Red);
+        let mut owned = walk_network([2, 100, 0], MAX_NETWORK_VISITS, red_walk);
+        owned.sort();
+        assert_eq!(owned, vec![[2, 100, 0], [3, 100, 0]]);
     }
 }

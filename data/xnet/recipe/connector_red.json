@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "1": "#c:dyes/red",
+    "C": "#c:chests",
+    "g": "#c:ingots/gold",
+    "r": "minecraft:redstone"
+  },
+  "pattern": [
+    "1C1",
+    "rgr",
+    "1r1"
+  ],
+  "result": {
+    "count": 1,
+    "id": "xnet:connector_red"
+  }
+}
