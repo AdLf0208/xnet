@@ -1,9 +1,9 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.3** — the recut at pin `11cd443` (controller recipe in a two-package
-> game, blue items place their blocks); see
-> [`## Recut to 11cd443`](#recut-to-11cd443--controller-recipe-and-blue-place-023) at the end.
-> Slice 2 (0.2.2) is below it.
+> **Current package: 0.2.4** — the controller's FE buffer and the jar's power
+> cost gate the item channels (exact buffer drops in game); see
+> [`## Energychannel`](#energychannel--the-controllers-fe-buffer-and-cost-024) at the end.
+> 0.2.3 (the recut at pin `11cd443`) is below it.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -76,7 +76,7 @@ decompiled.
 
 | Upstream | Here | Why |
 |---|---|---|
-| The controller burns 1 RF/t per enabled channel and 2 RF per operation from a 100,000 FE buffer (`setup/Config.java:141-147`, `TileEntityController.tickServer:290-300`) | the controller runs **unpowered**; the item channel's rate is proved without the gate | the pin has no helper to charge another block entity (only the `block_entity_energy` capability hook, and no FE source in this slice), so a power gate here would make the channel untestable and unusable. The energy slice adds the buffer, the capability and the cost |
+| The controller burns 1 RF/t per enabled channel and 2 RF per operation from a 100,000 FE buffer (`setup/Config.java:125-133` at the analysed commit, `TileEntityController.tickServer:290-300`) | **powered since 0.2.4**: the controller declares the pin's energy buffer (100,000 FE, receive-only), pays 1 FE/tick per enabled channel before it ticks and 2 FE per candidate operation attempt, and stops at 0 — see `## Energychannel` | the pin's default buffer (`Registrar::block_energy`) keeps its amount in the block entity's saved `energy` int, which is exactly upstream's store; charging in the harness goes through that capability (`/xnet charge`) |
 | A channel ticks on a saved `delay` counter (`ItemChannelSettings.tick:188-195`) | the phase is derived from the connector's position and side (`phase_of`) | a block-entity write inside its own tick is reverted at this pin (ARCHITECTURE.md §3). The rate is identical: one operation every `5 × speed` ticks |
 | Five cable colours, which never join across colours | one colour: the network is the contiguous cable/connector run | a second block state and the colour on the item are content work, not behaviour; the slice's control ("no controller") is what the brief asked to prove |
 | The controller has `facing` and `error` states and the cables have per-side `none/cable/block` arms and `waterlogged` | the controller has no state; the cable and connector join their neighbours through `connects_to` (a `chorus_plant` template) | the states are visual; the functional connection is the block adjacency the network walk uses. The error state marks a controller on more than one network, which this slice does not detect |
@@ -106,8 +106,8 @@ relaunch; one `.hnmod` that installs both halves.
 
 Not implemented (planned slices):
 
-1. **Energy, fluid and logic channels**, and the controller's RF cost with them (the `block_entity_energy`
-   capability exists at the pin; the missing piece is a way to charge a controller in a test).
+1. **Energy, fluid and logic channels** (moving FE/fluids/signals on a channel). The controller's
+   own buffer and RF cost landed in 0.2.4 (`## Energychannel`); channel transport stays open.
 2. **The advanced connector** (faster interval list from 5 ticks, 500,000 FE).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
 4. **The other four cable colours** and the routing colour with routers and wireless routers.
@@ -668,7 +668,8 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
 | item channel: rate, filter, priority | `tested` (A, A2, A3, C2) |
 | item channel: stack mode, count mode, stock/keep, round robin | `tested` (F1–F5, D) |
 | item channel persistence | `tested` (D) |
-| energy / fluid / logic channels, the controller's RF cost | `not ported` (gap 1) |
+| controller FE buffer + RF cost (1 FE/tick per enabled channel + 2 FE per paid attempt, drain-to-0 stop, recharge) | `tested` (G, G2, G3; buffer persists across the D relaunch) |
+| energy / fluid / logic channels (transport on a channel) | `not ported` (gap 1 remainder) |
 | advanced connector | `not ported` (gap 2) |
 | controller and connector screens | `not ported` (gap 3) |
 | the other four cable colours, routers, wireless routers | `not ported` (gap 4) |
@@ -821,18 +822,141 @@ consumed to 0 in the inventory after the shift-click.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
 
+## Energychannel — the controller's FE buffer and cost (0.2.4)
+
+*Gap line closed*, from the coverage table: `energy / fluid / logic channels, the
+controller's RF cost — not ported (gap 1)` — the **cost half** of it. The channels
+themselves (moving FE/fluids on a channel) stay gap 1's remainder. Full gate log:
+`ports/_shared/evidence/xnet-energychannel/gate.log`. Slot status first: 5/5
+running, 21 waiting, no orphan xnet lease. Parent `rftoolsbase` read-only: 0.2.7,
+78,162 B, sha256 `9512263f…f3b` (logged per run), `machine_frame` present.
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+
+### The gate (jar semantics, then pin surfaces)
+
+Upstream at the analysed commit `559b1d9` (shallow clone read, then deleted;
+crate lines verified there, not in the brief's stale `Config.java:141-147`,
+which at that commit is the antenna ranges):
+
+| Rule | Upstream | Here |
+|---|---|---|
+| capacity / receive | `Config.java:75-77` 100,000 FE; `:78-80` 1,000/tick; storage `TileEntityController.java:134` receive-only, saved under NBT `energy` (`:417,444`) | `ModEnergyBuffer{100000, max_insert 1000, max_extract 0, insert all faces, extract none}` declared for `xnet:controller` in `register` |
+| tick cost | `TileEntityController.java:290-300`: per **enabled** channel, `checkAndConsumeRF(1)` before its tick; `controllerRFT`=0 (`Config.java:125-127`) | same order in `run_controllers`: pay 1 per enabled channel, only paid channels run |
+| refuse | `checkAndConsumeRF:316-326`: short buffer consumes **nothing**, channel does not tick | `runtime::consume` returns `None`; buffer untouched |
+| enabled | `ChannelInfo.java:84-87,100-102,113-115`: enabled unless type `none` (entries or not; screen toggle not ported) | `runtime::enabled_channels` counts non-`none` kinds |
+| operation cost | `ItemChannelSettings.java:304-316`: 2 FE paid **per candidate attempt** (a matching slot with something to take), before the insert, spent even when the insert moves nothing; unaffordable stops that extractor | paid in `run_operation` before `move_up_to`, per slot with `take > 0`; each payment bumps the session counter `/xnet info` reports |
+
+Pin surfaces, all present at `11cd443`: `Registrar::block_energy` and the default
+`ENERGY` capability (`horizon-mod-vocab` `energy_capability.rs:12-35`,
+`containers.rs:233-251` — the amount lives in the entity's saved compound under
+`energy`); the engine's buffer store and face/limit rules (pin
+`native_energy.rs:12-89`); the fluxnetworks precedent for declaring a buffer
+(`ports/fluxnetworks/src/lib.rs:129-156,1622`). Deductions merge that same
+`energy` key once per tick at `level_tick_post` (a write inside the controller's
+own tick is reverted at this pin); channel merges never touch it. Recharge in
+the harness is `/xnet charge` (operator, like the other editors): capped
+inserts through the controller's own `ENERGY` handler in one transaction — the
+surface a generator or energy channel pushes into. No FE source block ships in
+this package or the parent content, so no external charger leg exists yet.
+
+### Red → green
+
+Behavioural stub first (saturating consume, uncapped charge, entry-counted
+enabled): **23 passed, 4 failed** forwarded (`red-test.log`). Green after the
+real rules: **27 passed** (`test.log`, forwarded). Clippy `-D warnings` exit 0
+after collapsing one nested `if` (`clippy.log`); fmt exit 0 after four hunks
+(`fmt.log`). All forwarded-first (`BUILD_LOCAL` unset); the e2e legs are
+scoped-local after a logged forwarded failure at the exact e2e step (EXIT:1,
+`e2e-forwarded.log`: the remote cwd has no `ports/xnet/tools/e2e.sh` path the
+guard expects, `GAME` does not forward, and the script is `--offscreen` —
+the recut slice precedent). Two harness races were found and fixed in game,
+each preserved: the first PASS attempt failed its destination tie-in
+(`e2e-energy-fail.log`) while the formula itself was exact (245 = 205 + 20×2) —
+the tie-in compared against the window delta instead of the counter total; the
+first SELFTEST attempt failed a destination-empty guard placed after enabling
+(`selftest-flake1.log`). Both were harness assertions, not port behaviour.
+
+### In game (phase G, quoted from `e2e-energy.log`, EXIT:0)
+
+```
+  XNet: charged 44,100,7 with 600 FE (600 FE stored)
+  XNet controller at 44,100,7: energy 600/100000 FE, 0 operation(s), tick 3012
+  buffer 587 -> 336 FE over 209 ticks with 21 paid operation(s): drop 251 FE, jar formula 209*1 + 21*2 = 251; destination holds 22 stone
+  drained: buffer 0, 50 paid operation(s), source 14, destination 50
+  50 ticks unpowered: buffer 0, 50 operation(s), source 14, destination 50
+  recharged 500 FE: destination 50 -> 55, buffer 435 FE, 55 operation(s)
+```
+
+The `(buffer, operations, tick)` snapshot is one `/xnet info` line, so the
+window arithmetic is exact by construction and cross-checked against the
+destination chest (22 stone = the counter's total within the one-operation
+read window). The buffer also survives the D relaunch in the same run
+(`energy 96441/100000 FE` after relaunch). Counterfactuals, each in its own
+leased run: `SELFTEST=energy` → `FAIL: SELFTEST: the observed buffer drop was
+246 FE over 206 ticks and 20 operations (the jar formula demands 246), so the
+check is alive`, `EXIT:1` (`e2e-energy-selftest.log`); unmodded control →
+`FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1`
+(`e2e-energy-control.log`). Sight: the harness is headless `--offscreen` with
+no screenshot asserted for this slice, so no visual check is claimed; every
+number above is a parsed `ctl`/chat value.
+
+### Ladder (0.2.4)
+
+| Step | Result |
+|---|---|
+| runtime RED (stub) | 23 passed, **4 failed** — `evidence/xnet-energychannel/red-test.log` |
+| runtime GREEN | **27 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` — `clippy.log`, `fmt.log` (forwarded) |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`) — `build.log` (forwarded) |
+| check + fits | `xnet 0.2.4 (native-mod, format native-1/11cd443…/e59da90…, for 26.3)`, 73,852 B, `CHECK_EXIT:0`; `11cd443 made for`, `FITS_EXIT:0` — `check.log` (forwarded) |
+| package audit | `verify-sdk-package.py xnet` **1/1** — `verify-package.log` |
+| launcher | `native-11cd443-f3a30e488d46`, xnet 0.2.4 compiled in — `launcher-build.log` |
+| in game (PASS) | **PASS + `EXIT:0`**, A–F, G–G3, D, P, E in one run — `evidence/xnet-e2e/e2e-energy.log` |
+| selftest (energy) | `FAIL: SELFTEST: the observed buffer drop was 246 FE…`, `EXIT:1` — `e2e-energy-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-energy-control.log` |
+
+**Package.** `ports/xnet/xnet.hmod` **73,852 B**, sha256
+`136c6d485e4b4810c455a506219feba92cd558c27c2a74b718504748924e9b26`, 54 entries,
+no packed `Cargo.lock`; packaged `src/runtime.rs` byte-identical to the tree.
+
+### Changelog (0.2.4, for the registry record)
+
+> **0.2.4 — the controller is powered.** The controller now carries its FE
+> buffer (100,000 FE, charged from any side at up to 1,000 FE a tick) and pays
+> the jar's cost: 1 FE per tick for each enabled channel plus 2 FE for each
+> operation a channel attempts, so an unpowered controller's channels stop
+> moving items while the source keeps them, and charging resumes movement.
+> `/xnet info` reports the buffer, the paid-operation count and the tick;
+> `/xnet charge` fills a controller through its energy capability (the path a
+> generator or energy channel uses). Energy, fluid and logic channels that
+> move FE, fluids or redstone on a channel are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** energy channel (coverage row `energy / fluid / logic channels, the
-  controller's RF cost — not ported (gap 1)`; slice-boundary gap 1).
-- **Why it fits the tier:** `machines` — it is the controller's own saved buffer and
-  tick cost plus the `block_entity_energy` capability the pin already ships; no new
-  block, item or screen is needed to prove the gate.
-- **In-game assertion that proves it:** place a controller with a known FE buffer
-  (`/xnet info` reports it), enable one item channel, count stone moved over N ticks
-  and assert the buffer dropped by exactly the jar's cost (1 RF/t per enabled channel
-  + 2 RF per operation, `Config.java:141-147`, `TileEntityController.tickServer:290-300`);
-  drain the buffer to 0 and assert the channel stops moving items while the source
-  keeps them; recharge via the energy capability and assert movement resumes.
-  Counterfactual: `SELFTEST=energy` inverts the buffer-delta assertion so the run
-  fails naming the observed delta.
+- **Family:** energy channel — moving FE on a channel (coverage row
+  `energy / fluid / logic channels (transport on a channel) — not ported
+  (gap 1 remainder)`; slice-boundary gap 1).
+- **Why it fits the tier:** `machines` — it is the same controller tick and
+  connector/side entries as the item channel, now carrying FE between two
+  `ENERGY`-answering blocks; the buffer, cost ledger and capability surfaces
+  landed in 0.2.4, so no new block, item or screen is needed.
+- **Gate first (per part):** upstream `EnergyChannelSettings` (operation cost
+  paid per transfer at `apiimpl/energy/EnergyChannelSettings.java:84`, tick
+  shape), and at the pin: a charged source block answering `ENERGY` extract
+  and an empty sink answering insert reachable in a two-package game (this
+  package's own controller is receive-only, so the gate must name the source
+  surface or stop `blocked(<symbol>)`).
+- **In-game assertion that proves it:** charge a source block to a known FE
+  (`/xnet info`-style parsed readout or its capability amount), enable one
+  energy channel extractor-on-source / inserter-on-sink, wait N ticks and
+  assert the sink gained and the source lost by the same parsed delta minus
+  the controller's exact tick/operation costs (reusing the G window
+  arithmetic), the controller buffer itself unchanged by the transport;
+  drain the source to 0 and assert the sink stops gaining; recharge the
+  source via its capability and assert movement resumes. Counterfactual:
+  `SELFTEST=energychannel` inverts the moved-FE assertion so the run fails
+  naming the observed delta.

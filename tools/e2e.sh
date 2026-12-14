@@ -24,6 +24,13 @@
 #  C  chest (23) - connector (24) - cable (25) - cable (26) - connector (27) -
 #     chest (28, full of dirt): nothing moves and the source keeps its items
 #     (control: a refused item stays in its slot).
+#  G  the controller's FE buffer and the jar's cost (slice 3): a fresh
+#     controller charged to a known 600 FE (through its energy capability,
+#     `/xnet charge`), one enabled item channel, and the buffer drop over a
+#     tick-stamped window equals ticks*1 + paid-operations*2 exactly
+#     (`Config.java:128-133`, `TileEntityController.java:297-301,316-326`,
+#     `ItemChannelSettings.java:304-316`); drained to 0 the channel stops
+#     and the source keeps its stone; a 500 FE recharge resumes movement.
 #  D  a relaunch keeps the channel, its sides, its rate, its stack mode and its
 #     distribution mode with the controller.
 #  F  how much one operation carries and where it goes (slice 2, `StackMode` +
@@ -65,6 +72,8 @@
 # counterfactual for slice 2's in-game assertion. SELFTEST=controller runs the
 # controller craft leg requiring that nothing crafts, so it must FAIL naming the
 # observed `xnet:controller` result: the counterfactual for the recut slice.
+# SELFTEST=energy inverts G's exact buffer-drop assertion, so it must FAIL
+# naming the observed drop.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -150,6 +159,45 @@ expect_info() { # expect_info X Y Z TEXT
     lines=$(ctl messages 12 | jq -r '.chat[]' | grep "at $1,$2,$3:" | head -8)
     echo "$lines" | sed 's/^/  /'
     echo "$lines" | grep -q -- "$4" || fail "expected /xnet info to say '$4'"
+}
+
+# Charge the controller at X,Y,Z with AMOUNT FE through its energy
+# capability (`/xnet charge` inserts in capped transactions) and assert the
+# reply moved and stored exactly that (a fresh controller, or one charged
+# while no channel is enabled, holds it all: no tick cost can move it).
+charge_xnet() { # X Y Z AMOUNT
+    say "xnet charge $1 $2 $3 $4"
+    ctl wait 2 >/dev/null
+    local lines
+    lines=$(ctl messages 20 | jq -r '.chat[]' | grep "charged $1,$2,$3 with $4 FE ($4 FE stored)" | head -1)
+    echo "  $lines"
+    case "$lines" in
+        *"charged $1,$2,$3 with $4 FE ($4 FE stored)"*) ;;
+        *) fail "charging the controller at $1,$2,$3 did not store $4 FE: $lines" ;;
+    esac
+}
+
+# The controller at X,Y,Z's energy snapshot as "HELD OPS TICK", from the
+# /xnet info line that carries all three as of its own read. Chat history
+# may hold older readings, so the one with the largest tick wins.
+info_energy() { # X Y Z
+    say "xnet info $1 $2 $3"
+    ctl wait 3 >/dev/null
+    ctl messages 40 | jq -r '.chat[]' | grep "at $1,$2,$3: energy" \
+        | sed -E 's/.*energy ([0-9]+)\/[0-9]+ FE, ([0-9]+) operation\(s\), tick ([0-9]+).*/\1 \2 \3/' \
+        | sort -k3,3nr | head -1
+}
+
+# info_energy, failing clearly when the readout did not parse.
+snap_energy() { # X Y Z
+    local snap
+    snap=$(info_energy "$1" "$2" "$3")
+    local held ops tick
+    read -r held ops tick <<< "$snap"
+    case "${held:-}" in
+        ''|*[!0-9]*) fail "could not parse the energy readout at $1,$2,$3: $snap" ;;
+    esac
+    echo "$snap"
 }
 
 # Move COUNT stone into the source chest and wait for the transfer to finish.
@@ -292,6 +340,7 @@ for _ in $(seq 1 27); do ctl container 28 100 0 minecraft:dirt 64 >/dev/null; do
 ctl wait 4
 
 echo "== A: the item channel moves 20 stone at the jar's default rate =="
+charge_xnet 1 100 1 100000
 say "xnet channel 1 100 1 0 item"
 ctl wait 2 >/dev/null
 say "xnet connector 1 100 1 0 1 100 0 west ext"
@@ -393,6 +442,7 @@ echo "  source: $(count 7 100 0 minecraft:stone), target: $(count 11 100 0 minec
 [ "$(count 11 100 0 minecraft:stone)" = 0 ] || fail "stone moved without a controller"
 
 echo "== B2: a controller that touches only a cable has no network (control) =="
+charge_xnet 15 100 1 100000
 say "xnet channel 15 100 1 0 item"
 ctl wait 2 >/dev/null
 say "xnet connector 15 100 1 0 14 100 0 west ext"
@@ -406,6 +456,7 @@ echo "  source: $(count 13 100 0 minecraft:stone), target: $(count 18 100 0 mine
 [ "$(count 18 100 0 minecraft:stone)" = 0 ] || fail "stone moved through a controller that touches only a cable"
 
 echo "== C: a full destination refuses the items (control) =="
+charge_xnet 24 100 1 100000
 say "xnet channel 24 100 1 0 item"
 ctl wait 2 >/dev/null
 say "xnet connector 24 100 1 0 24 100 0 west ext"
@@ -432,6 +483,7 @@ block_at 32 1 xnet:connector
 block_at 32 2 minecraft:chest
 block_at 30 1 xnet:controller
 ctl wait 8
+charge_xnet 30 100 1 100000
 say "xnet channel 30 100 1 0 item"
 ctl wait 2 >/dev/null
 say "xnet connector 30 100 1 0 30 100 0 west ext"
@@ -478,6 +530,7 @@ block_at 38 1 xnet:connector
 block_at 38 2 minecraft:chest
 block_at 37 1 xnet:controller
 ctl wait 8
+charge_xnet 37 100 1 100000
 say "xnet channel 37 100 1 0 item"
 ctl wait 2
 say "xnet connector 37 100 1 0 37 100 0 west ext"
@@ -596,6 +649,80 @@ say "xnet amount 37 100 1 0 37 100 0 west 16"
 ctl wait 2
 say "xnet mode 37 100 1 0 roundrobin"
 ctl wait 3
+
+echo "== G: the controller's FE buffer, the jar's cost, drain-to-0 and recharge =="
+# chest(43) - connector(44) - cable(45) - connector(46) - chest(47) on z=6,
+# controller at (44,100,7) touching connector (44,100,6).
+block_at 43 6 minecraft:chest
+block_at 44 6 xnet:connector
+block_at 45 6 xnet:netcable
+block_at 46 6 xnet:connector
+block_at 47 6 minecraft:chest
+block_at 44 7 xnet:controller
+ctl wait 8
+refill 43 100 6 64
+# A known buffer while no channel is enabled: no tick cost can move it.
+charge_xnet 44 100 7 600
+expect_info 44 100 7 "energy 600/100000 FE"
+# No extractor exists yet, so the destination is still empty here; after
+# enabling, an operation can fire within the setup ticks themselves.
+[ "$(count 47 100 6 minecraft:stone)" = 0 ] || fail "the destination held stone before the channel ever ran"
+say "xnet channel 44 100 7 0 item"
+ctl wait 2
+say "xnet connector 44 100 7 0 44 100 6 west ext"
+ctl wait 2
+say "xnet connector 44 100 7 0 46 100 6 east ins"
+ctl wait 3
+read -r held0 ops0 tick0 <<< "$(snap_energy 44 100 7)"
+ctl wait 200
+dest1=$(count 47 100 6 minecraft:stone)
+read -r held1 ops1 tick1 <<< "$(snap_energy 44 100 7)"
+delta=$(( held0 - held1 ))
+ticks=$(( tick1 - tick0 ))
+ops=$(( ops1 - ops0 ))
+expected=$(( ticks + ops * 2 ))
+echo "  buffer $held0 -> $held1 FE over $ticks ticks with $ops paid operation(s): drop $delta FE, jar formula $ticks*1 + $ops*2 = $expected; destination holds $dest1 stone"
+if [ "$SELFTEST" = energy ]; then
+    fail "SELFTEST: the observed buffer drop was $delta FE over $ticks ticks and $ops operations (the jar formula demands $expected), so the check is alive"
+fi
+[ "$delta" = "$expected" ] || fail "the buffer drop $delta FE is not the jar formula over $ticks ticks and $ops operations ($expected)"
+[ "$ops" -ge 10 ] || fail "only $ops operations were paid in $ticks ticks at one per 10 ticks"
+# The destination read just before the second snapshot may lag the paid
+# counter's total (fresh at enable, so ops1 is every attempt since) by the
+# one operation that falls between the two reads, never more.
+[ "$dest1" = "$ops1" ] || [ "$dest1" = $(( ops1 - 1 )) ] \
+    || fail "the destination holds $dest1 stone but $ops1 operations were paid in total (single mode moves one per operation)"
+
+echo "== G2: drained to zero the channel stops and the source keeps its stone =="
+drained=0
+for _ in $(seq 1 80); do
+    read -r held1 ops1 tick1 <<< "$(snap_energy 44 100 7)"
+    if [ "$held1" = 0 ]; then drained=1; break; fi
+    ctl wait 10 >/dev/null
+done
+[ "$drained" = 1 ] || fail "the buffer never drained to 0 (still $held1 FE)"
+ops_drained=$ops1
+src_drained=$(count 43 100 6 minecraft:stone)
+dest_drained=$(count 47 100 6 minecraft:stone)
+echo "  drained: buffer 0, $ops_drained paid operation(s), source $src_drained, destination $dest_drained"
+ctl wait 50
+read -r held1 ops1 tick1 <<< "$(snap_energy 44 100 7)"
+echo "  50 ticks unpowered: buffer $held1, $ops1 operation(s), source $(count 43 100 6 minecraft:stone), destination $(count 47 100 6 minecraft:stone)"
+[ "$held1" = 0 ] || fail "an unpowered controller's buffer moved to $held1 FE"
+[ "$ops1" = "$ops_drained" ] || fail "operations were paid with an empty buffer ($ops_drained -> $ops1)"
+[ "$(count 43 100 6 minecraft:stone)" = "$src_drained" ] || fail "the source lost stone with an empty buffer"
+[ "$(count 47 100 6 minecraft:stone)" = "$dest_drained" ] || fail "items moved with an empty buffer"
+
+echo "== G3: a recharge through the energy capability resumes movement =="
+charge_xnet 44 100 7 500
+ctl wait 50
+dest2=$(count 47 100 6 minecraft:stone)
+read -r held1 ops1 tick1 <<< "$(snap_energy 44 100 7)"
+echo "  recharged 500 FE: destination $dest_drained -> $dest2, buffer $held1 FE, $ops1 operation(s)"
+[ "$dest2" -gt "$dest_drained" ] || fail "movement did not resume after the recharge"
+[ "$ops1" -gt "$ops_drained" ] || fail "no operation was paid after the recharge"
+[ "$held1" -gt 0 ] || fail "the recharged buffer is already empty"
+[ "$held1" -lt 500 ] || fail "the recharged buffer did not pay for the resumed movement ($held1 FE)"
 
 echo "== D: the channel, its sides and its interval survive a relaunch =="
 ctl quit >/dev/null
@@ -787,4 +914,4 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the channel and its stack and distribution modes survived a relaunch, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"

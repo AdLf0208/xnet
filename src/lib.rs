@@ -19,11 +19,12 @@ mod network;
 use std::sync::{Arc, Mutex};
 
 use mod_api::{
-    self, Flow, Hooks, HostSide, LevelTickPostEvent, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RunModCommandEvent, ServerHost,
+    self, Flow, Hooks, HostSide, LevelTickPostEvent, ModEnergyBuffer, RegisterCommandsEvent,
+    Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
 };
 
 use crate::network::{ControllerEntity, Controllers};
+use crate::runtime::{CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE};
 
 /// The mod's session state: the controllers its block entities ticked.
 #[derive(Default)]
@@ -38,6 +39,23 @@ impl Hooks for Mod {
     /// mean the same part attached twice, which is a broken build rather than a
     /// player's world.
     fn register(&self, registrar: &mut dyn Registrar, _context: &RegistrationContext) {
+        // The controller's FE buffer (`Config.controllerMaxRF` /
+        // `controllerRfPerTick`): receive-only, as upstream registers it.
+        // The amount lives in the block entity's saved compound under
+        // `energy` (the pin's default buffer store), so the tick pass reads
+        // and deducts there and an insert through the `ENERGY` capability
+        // lands in the same place.
+        let controller = registrar.block_key("xnet:controller");
+        registrar.block_energy(
+            &controller,
+            ModEnergyBuffer {
+                capacity: i32::try_from(CONTROLLER_CAPACITY_FE).unwrap_or(i32::MAX),
+                max_insert: i32::try_from(CONTROLLER_MAX_RECEIVE_FE).unwrap_or(i32::MAX),
+                max_extract: 0,
+                insert_faces: [true; 6],
+                extract_faces: [false; 6],
+            },
+        );
         let kind = registrar
             .block_entity_type("controller")
             .blocks(&["controller"])

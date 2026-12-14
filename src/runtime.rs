@@ -636,6 +636,49 @@ impl Default for Controller {
     }
 }
 
+/// `Config.controllerMaxRF`: the controller buffer's capacity in FE
+/// (`setup/Config.java:75-77` at the analysed commit).
+pub const CONTROLLER_CAPACITY_FE: u32 = 100_000;
+
+/// `Config.controllerRfPerTick`: the most FE one insert into the controller
+/// moves (`setup/Config.java:78-80`).
+pub const CONTROLLER_MAX_RECEIVE_FE: u32 = 1_000;
+
+/// `Config.controllerChannelRFT`: FE per tick per enabled channel
+/// (`setup/Config.java:128-130`).
+pub const CHANNEL_COST_FE_PER_TICK: u32 = 1;
+
+/// `Config.controllerOperationRFT`: FE per operation attempt
+/// (`setup/Config.java:131-133`).
+pub const OPERATION_COST_FE: u32 = 2;
+
+/// How many channels are enabled: upstream `ChannelInfo.isEnabled`, which a
+/// channel has unless its type is `none` (`ChannelInfo.java:84-87,100-102`).
+/// This port has no per-channel enable toggle (the controller screen is a
+/// gap), so every non-`none` channel is enabled, entries or not.
+pub fn enabled_channels(controller: &Controller) -> usize {
+    controller
+        .channels()
+        .filter(|(_, channel)| channel.kind() != ChannelType::None)
+        .count()
+}
+
+/// `TileEntityController.checkAndConsumeRF` (`:316-326`): the buffer after
+/// paying `cost`, or `None` — consuming nothing — when it is short. A zero
+/// cost always succeeds, as upstream's `rft > 0` guard does.
+pub fn consume(buffer: u32, cost: u32) -> Option<u32> {
+    buffer.checked_sub(cost)
+}
+
+/// How much of `offered` one insert into the buffer at `buffer` accepts:
+/// the room left, capped at the per-insert receive limit, as the engine's
+/// buffer insert applies (`ModEnergyBuffer`).
+pub fn charge_accepted(buffer: u32, offered: u32) -> u32 {
+    offered
+        .min(CONTROLLER_CAPACITY_FE.saturating_sub(buffer))
+        .min(CONTROLLER_MAX_RECEIVE_FE)
+}
+
 /// An extractor's operation phase: the sum of its block coordinates and side,
 /// which spreads a level's connectors over the interval instead of firing them
 /// all on one tick (upstream ticks each channel on a saved `delay` counter,
@@ -1523,5 +1566,63 @@ mod tests {
             cable.contains("\"block\": \"xnet:netcable\""),
             "netcable_blue names its block: {cable}"
         );
+    }
+
+    #[test]
+    fn enabled_channels_are_the_non_none_ones_entries_or_not() {
+        let mut controller = Controller::new();
+        assert_eq!(enabled_channels(&controller), 0);
+        // An item channel with no connector sides is still enabled upstream
+        // (`ChannelInfo.isEmpty` is only the none type) and still pays.
+        controller = controller.with_channel(0, Channel::new(ChannelType::Item));
+        assert_eq!(enabled_channels(&controller), 1);
+        controller = controller.with_channel(3, Channel::new(ChannelType::Item));
+        assert_eq!(enabled_channels(&controller), 2);
+        controller = controller.with_channel(0, Channel::new(ChannelType::None));
+        assert_eq!(enabled_channels(&controller), 1);
+    }
+
+    #[test]
+    fn consume_refuses_when_short_and_consumes_nothing() {
+        assert_eq!(consume(10, CHANNEL_COST_FE_PER_TICK), Some(9));
+        assert_eq!(consume(1, OPERATION_COST_FE), None, "1 FE cannot pay 2");
+        assert_eq!(consume(0, CHANNEL_COST_FE_PER_TICK), None);
+        assert_eq!(consume(0, 0), Some(0), "a zero cost always succeeds");
+        assert_eq!(consume(7, 0), Some(7));
+    }
+
+    #[test]
+    fn one_enabled_channel_drains_by_the_jar_formula_and_then_stops() {
+        // One enabled channel, one operation attempt every tick: each tick
+        // pays 1 before the channel ticks, each attempt pays 2 before it
+        // runs (`TileEntityController.java:297-301,316-326`;
+        // `ItemChannelSettings.java:304`).
+        let mut buffer = 10;
+        for expected in [7, 4, 1] {
+            buffer = consume(buffer, CHANNEL_COST_FE_PER_TICK).expect("the tick cost is payable");
+            buffer = consume(buffer, OPERATION_COST_FE).expect("the operation is payable");
+            assert_eq!(buffer, expected);
+        }
+        // 1 FE left: the tick cost pays, the operation refuses.
+        assert_eq!(consume(buffer, CHANNEL_COST_FE_PER_TICK), Some(0));
+        assert_eq!(consume(0, OPERATION_COST_FE), None);
+        // 0 FE: the channel does not tick at all, and nothing is consumed.
+        assert_eq!(consume(0, CHANNEL_COST_FE_PER_TICK), None);
+    }
+
+    #[test]
+    fn a_charge_is_capped_by_the_room_and_one_inserts_limit() {
+        assert_eq!(charge_accepted(0, 500), 500);
+        assert_eq!(
+            charge_accepted(0, 5_000),
+            CONTROLLER_MAX_RECEIVE_FE,
+            "one insert moves at most controllerRfPerTick"
+        );
+        assert_eq!(
+            charge_accepted(CONTROLLER_CAPACITY_FE - 300, 1_000),
+            300,
+            "only the room left is taken"
+        );
+        assert_eq!(charge_accepted(CONTROLLER_CAPACITY_FE, 500), 0);
     }
 }

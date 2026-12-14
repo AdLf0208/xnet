@@ -14,17 +14,18 @@ use std::sync::{Arc, Mutex};
 
 use mod_api::{
     BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart, Capability,
-    Command, CommandArgumentValue, CommandInvocation, Compound, Direction, Flow, Host,
+    Command, CommandArgumentValue, CommandInvocation, Compound, Direction, ENERGY, Flow, Host,
     HostTransaction, ITEMS, ItemResource, LevelRef, RegisterCommandsEvent, ResourceHandler,
     ServerHost, Tag, Text,
 };
 
 use crate::runtime::{
-    Channel, ChannelMode, ChannelType, Controller, Entry, FACE_COUNT, FACE_NAMES, ItemSettings,
-    MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS, OPERATION_CAPACITY, Pos,
-    SINGLE_AMOUNT, StackMode, TransferMode, destination_plan, diagnostics_permitted, face_named,
-    is_operation_tick, next_offset, on_network, opposite, phase_of, prune_known, step,
-    walk_network,
+    CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE, Channel,
+    ChannelMode, ChannelType, Controller, Entry, FACE_COUNT, FACE_NAMES, ItemSettings,
+    MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE,
+    Pos, SINGLE_AMOUNT, StackMode, TransferMode, consume, destination_plan, diagnostics_permitted,
+    enabled_channels, face_named, is_operation_tick, next_offset, on_network, opposite, phase_of,
+    prune_known, step, walk_network,
 };
 
 /// The controller block (and its item).
@@ -66,6 +67,10 @@ pub(crate) struct Controllers {
     /// memory. A write into the block entity from the pass would be reverted at this
     /// pin, and upstream's offset restarts at zero on load too.
     offsets: HashMap<(LevelRef, Pos, usize), usize>,
+    /// Paid operation attempts per controller, for the `/xnet info` readout:
+    /// session state like the offsets (the buffer itself is saved; the count
+    /// of what was spent is a diagnostic, not machine state).
+    operations: HashMap<(LevelRef, Pos), u64>,
 }
 
 impl Controllers {
@@ -99,6 +104,16 @@ impl Controllers {
         self.offsets.insert((level, pos, channel), offset);
     }
 
+    /// Paid operation attempts of the controller at `pos` this session.
+    fn operations(&self, level: LevelRef, pos: Pos) -> u64 {
+        self.operations.get(&(level, pos)).copied().unwrap_or(0)
+    }
+
+    /// Add `attempts` paid operations to the controller at `pos`.
+    fn note_operations(&mut self, level: LevelRef, pos: Pos, attempts: u64) {
+        *self.operations.entry((level, pos)).or_insert(0) += attempts;
+    }
+
     /// Every controller of `level` seen so far, in position order.
     fn known(&self, level: LevelRef) -> Vec<Pos> {
         self.known
@@ -121,6 +136,9 @@ impl Controllers {
         let live = self.known.get(&level);
         self.offsets.retain(|(offset_level, pos, _), _| {
             *offset_level != level || live.is_some_and(|live| live.contains(pos))
+        });
+        self.operations.retain(|(ops_level, pos), _| {
+            *ops_level != level || live.is_some_and(|live| live.contains(pos))
         });
     }
 }
@@ -242,6 +260,47 @@ fn controller_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Opt
     entity.data(host).map(|data| read_controller(&data))
 }
 
+/// The block-entity key the pin's declared energy buffer (`ModEnergyBuffer`)
+/// keeps its amount under, as upstream's storage saves it: `energy`.
+const ENERGY_KEY: &str = "energy";
+
+/// The FE the controller at `pos` holds: the saved `energy` int of its block
+/// entity, clamped to the buffer's capacity (a hand-edited save reads as
+/// what it can hold, never more).
+fn energy_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> u32 {
+    if level.block(host, pos) != Some(keys.controller) {
+        return 0;
+    }
+    let Some(entity) = host.block_entity(level, pos) else {
+        return 0;
+    };
+    let Some(data) = entity.data(host) else {
+        return 0;
+    };
+    let held = match data.get(&ENERGY_KEY.into()) {
+        Some(Tag::Int(energy)) => i64::from(*energy),
+        Some(Tag::Long(energy)) => *energy,
+        _ => 0,
+    };
+    u32::try_from(held.clamp(0, i64::from(CONTROLLER_CAPACITY_FE))).unwrap_or(0)
+}
+
+/// Save `amount` as the controller at `pos`'s buffer, merging only the
+/// `energy` key so the channel settings are never touched. The pass writes
+/// at the level tick's end, never inside the controller's own tick (a write
+/// there is reverted at this pin).
+fn write_energy(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u32) {
+    let Some(entity) = host.block_entity(level, pos) else {
+        return;
+    };
+    let mut data = Compound::new();
+    data.insert(
+        ENERGY_KEY.into(),
+        Tag::Int(i32::try_from(amount).unwrap_or(i32::MAX)),
+    );
+    let _ = entity.merge_data(host, data);
+}
+
 /// Whether `pos` holds a cable or a connector, the two blocks a network is made
 /// of (upstream's blob holds both; the controller is the network's provider).
 fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
@@ -299,12 +358,14 @@ fn count_matching(
 }
 
 /// One extractor's operation: the channel it belongs to, its connector sides, the
-/// controller's live network and the destination order this operation tries.
+/// controller's live network, the destination order this operation tries and
+/// the controller's remaining FE, which each paid attempt deducts from.
 struct Operation<'a> {
     level: LevelRef,
     network: &'a BTreeSet<Pos>,
     entries: &'a [Entry],
     plan: &'a [usize],
+    energy: &'a mut u32,
 }
 
 /// One channel of one controller, for this tick: where it lives, its network and the
@@ -316,27 +377,33 @@ struct ChannelRun<'a> {
     index: usize,
     controllers: &'a Mutex<Controllers>,
     game_time: u64,
+    energy: &'a mut u32,
 }
 
 /// Run one extractor's operation: the first matching slot whose items a destination
 /// accepts, up to what the settings say one operation carries (`StackMode`), handed
 /// to the channel's inserters in the operation's plan order. An item no destination
 /// accepts stays where it is, and the next matching slot is tried, as upstream's
-/// `tickItemHandler` does. Returns how many destinations accepted something, which
-/// advances a round-robin channel's offset.
-fn run_operation(host: &mut dyn ServerHost, operation: &Operation<'_>, index: usize) -> usize {
+/// `tickItemHandler` does. Returns how many destinations accepted something (which
+/// advances a round-robin channel's offset) and how many candidate attempts were
+/// paid for: upstream pays `controllerOperationRFT` before each attempt, moves
+/// nothing or not, and stops the extractor when the buffer cannot pay
+/// (`ItemChannelSettings.java:304-316`).
+fn run_operation(
+    host: &mut dyn ServerHost,
+    operation: &mut Operation<'_>,
+    index: usize,
+) -> (usize, u64) {
     let source = &operation.entries[index];
     let from = step(source.connector, source.side);
     let from_face = Direction::ALL[opposite(source.side)];
-    if operation.plan.is_empty() {
-        return 0;
-    }
     let Some(source_container) = operation
         .level
         .capability(host, &ITEMS, from, Some(from_face))
     else {
-        return 0;
+        return (0, 0);
     };
+    let mut attempts: u64 = 0;
     for slot in 0..source_container.size(host) {
         let Some(resource) = source_container.resource(host, slot) else {
             continue;
@@ -359,6 +426,16 @@ fn run_operation(host: &mut dyn ServerHost, operation: &Operation<'_>, index: us
         if take == 0 {
             continue;
         }
+        // The operation cost is paid before the attempt, as upstream pays
+        // `controllerOperationRFT` before `insertStack`; a buffer that
+        // cannot pay stops this extractor for the tick.
+        match consume(*operation.energy, OPERATION_COST_FE) {
+            Some(rest) => {
+                *operation.energy = rest;
+                attempts += 1;
+            }
+            None => return (0, attempts),
+        }
         let used = move_up_to(
             host,
             operation,
@@ -369,10 +446,10 @@ fn run_operation(host: &mut dyn ServerHost, operation: &Operation<'_>, index: us
             take,
         );
         if used > 0 {
-            return used;
+            return (used, attempts);
         }
     }
-    0
+    (0, attempts)
 }
 
 /// Move up to `take` of `resource` from `slot` of `from` into the plan's destinations,
@@ -458,8 +535,9 @@ fn move_up_to(
 
 /// Run every extractor of one channel that is due this tick and still on the
 /// controller's network, advancing the channel's round-robin offset as upstream's
-/// `insertStack` does.
-fn run_channel(host: &mut dyn ServerHost, run: &ChannelRun<'_>, channel: &Channel) {
+/// `insertStack` does. Each candidate attempt pays the operation cost out of
+/// the controller's remaining FE (`run.energy`).
+fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
     let entries = channel.entries();
     if channel.is_empty() {
         return;
@@ -482,13 +560,20 @@ fn run_channel(host: &mut dyn ServerHost, run: &ChannelRun<'_>, channel: &Channe
             .expect("the round-robin lock is held for one read")
             .offset(run.level, run.controller, run.index);
         let plan = destination_plan(entries, entry, channel.mode(), offset);
-        let operation = Operation {
+        let mut operation = Operation {
             level: run.level,
             network: run.network,
             entries,
             plan: &plan,
+            energy: &mut *run.energy,
         };
-        let used = run_operation(host, &operation, index);
+        let (used, attempts) = run_operation(host, &mut operation, index);
+        if attempts > 0 {
+            run.controllers
+                .lock()
+                .expect("the operations lock is held for one write")
+                .note_operations(run.level, run.controller, attempts);
+        }
         if used > 0 {
             let next = next_offset(offset, plan.len(), used);
             run.controllers
@@ -521,35 +606,51 @@ pub(crate) fn run_controllers(
         // Read the channels out before the transfer borrows the game mutably, and before the
         // network walk: a controller with no item channel has no transfer to make, so its
         // cable net is never read (the review finding).
-        let Some(channels) = controller_at(host, &keys, level, controller_pos).map(|controller| {
-            controller
-                .channels()
-                .filter(|(_, channel)| channel.kind() == ChannelType::Item)
-                .map(|(index, channel)| (index, channel.clone()))
-                .collect::<Vec<(usize, Channel)>>()
-        }) else {
+        let Some(controller) = controller_at(host, &keys, level, controller_pos) else {
             continue;
         };
-        if channels.iter().all(|(_, channel)| channel.is_empty()) {
-            continue;
+        // The controller's power, as upstream's `tickServer` pays it
+        // (`TileEntityController.java:297-301`): per enabled channel, 1 FE
+        // before that channel ticks, nothing when the buffer is short. A
+        // channel that cannot pay does not tick this tick at all.
+        let mut buffer = energy_at(host, &keys, level, controller_pos);
+        let stored = buffer;
+        let mut runnable: Vec<(usize, Channel)> = Vec::new();
+        for (index, channel) in controller.channels() {
+            if channel.kind() == ChannelType::None {
+                continue;
+            }
+            if let Some(rest) = consume(buffer, CHANNEL_COST_FE_PER_TICK) {
+                buffer = rest;
+                if channel.kind() == ChannelType::Item {
+                    runnable.push((index, channel.clone()));
+                }
+            }
         }
-        let Some(network) = controller_network(host, &keys, level, controller_pos) else {
-            continue;
-        };
-        let network: BTreeSet<Pos> = network.into_iter().collect();
-        for (index, channel) in channels {
-            run_channel(
-                host,
-                &ChannelRun {
-                    level,
-                    network: &network,
-                    controller: controller_pos,
-                    index,
-                    controllers,
-                    game_time,
-                },
-                &channel,
-            );
+        if !runnable.iter().all(|(_, channel)| channel.is_empty())
+            && let Some(network) = controller_network(host, &keys, level, controller_pos)
+        {
+            let network: BTreeSet<Pos> = network.into_iter().collect();
+            for (index, channel) in runnable {
+                run_channel(
+                    host,
+                    &mut ChannelRun {
+                        level,
+                        network: &network,
+                        controller: controller_pos,
+                        index,
+                        controllers,
+                        game_time,
+                        energy: &mut buffer,
+                    },
+                    &channel,
+                );
+            }
+        }
+        // One merge for the tick's whole spend (tick costs and operation
+        // costs alike), only when something was deducted.
+        if buffer != stored {
+            write_energy(host, level, controller_pos, buffer);
         }
     }
 }
@@ -678,16 +779,19 @@ fn diagnostics_allowed(host: &dyn ServerHost, pos: Pos) -> bool {
 }
 
 /// A controller's readout: its network, its channels and every connector side.
-fn controller_info(host: &mut dyn ServerHost, keys: &Keys, level: LevelRef, pos: Pos) {
+fn controller_info(
+    host: &mut dyn ServerHost,
+    keys: &Keys,
+    level: LevelRef,
+    pos: Pos,
+    controllers: &Mutex<Controllers>,
+) {
     let Some(controller) = controller_at(host, keys, level, pos) else {
         feedback(host, "XNet: no controller there.");
         return;
     };
     let network = controller_network(host, keys, level, pos).unwrap_or_default();
-    let enabled = controller
-        .channels()
-        .filter(|(_, channel)| channel.kind() != ChannelType::None)
-        .count();
+    let enabled = enabled_channels(&controller);
     feedback(
         host,
         &format!(
@@ -696,6 +800,22 @@ fn controller_info(host: &mut dyn ServerHost, keys: &Keys, level: LevelRef, pos:
             pos[1],
             pos[2],
             members(&network)
+        ),
+    );
+    // The buffer as one consistent snapshot with the session's paid-attempt
+    // count and the level tick: the exact-delta readout (one enabled
+    // channel drops 1 FE a tick plus 2 FE a paid attempt).
+    let operations = controllers
+        .lock()
+        .expect("the operations lock is held for one read")
+        .operations(level, pos);
+    let tick = level.game_time(host).unwrap_or(0);
+    let held = energy_at(host, keys, level, pos);
+    feedback(
+        host,
+        &format!(
+            "XNet controller at {},{},{}: energy {held}/{CONTROLLER_CAPACITY_FE} FE, {operations} operation(s), tick {tick}",
+            pos[0], pos[1], pos[2]
         ),
     );
     for (index, channel) in controller.channels() {
@@ -801,6 +921,7 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet amount <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet count <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <count:word>",
         "xnet mode <pos:block_pos> <channel:integer> <mode:word>",
+        "xnet charge <pos:block_pos> <amount:integer>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
         "xnet unfilter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
@@ -892,6 +1013,31 @@ fn reset_offset(controllers: &Mutex<Controllers>, level: LevelRef, pos: Pos, ind
         .remember_offset(level, pos, index, 0);
 }
 
+/// Push up to `amount` FE into the controller at `pos` through its `ENERGY`
+/// capability, one capped insert at a time in one transaction (the surface a
+/// generator or an energy channel fills), and read back what it holds.
+/// Returns how much went in.
+fn charge_controller(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u32) -> u32 {
+    host.transaction(|host, tx| -> Result<u32, ()> {
+        let Some(handler) = level.capability(host, &ENERGY, pos, Some(Direction::Up)) else {
+            return Ok(0);
+        };
+        let mut moved: u32 = 0;
+        let mut remaining = amount;
+        while remaining > 0 {
+            let chunk = remaining.min(CONTROLLER_MAX_RECEIVE_FE);
+            let went = handler.insert(host, tx, chunk);
+            if went == 0 {
+                break;
+            }
+            moved += went;
+            remaining -= went;
+        }
+        Ok(moved)
+    })
+    .unwrap_or(0)
+}
+
 /// Run one `/xnet` command: the readout and the settings path that stands in for
 /// the controller screen.
 pub(crate) fn run_command(
@@ -922,7 +1068,7 @@ pub(crate) fn run_command(
             let block = keys(host).zip(level.block(host, pos));
             match block {
                 Some((keys, block)) if block == keys.controller => {
-                    controller_info(host, &keys, level, pos);
+                    controller_info(host, &keys, level, pos, controllers);
                 }
                 Some((keys, block)) if block == keys.connector => {
                     connector_info(host, &keys, level, pos, controllers);
@@ -1357,6 +1503,35 @@ pub(crate) fn run_command(
                 ),
                 Err(message) => feedback(host, message),
             }
+            Flow::Cancel
+        }
+        ["xnet", "charge"] => {
+            let (Some(pos), Some(amount)) = (arg_pos(command, "pos"), arg_int(command, "amount"))
+            else {
+                feedback(host, "Usage: /xnet charge <x> <y> <z> <fe>");
+                return Flow::Cancel;
+            };
+            let Some(amount) = u32::try_from(amount).ok() else {
+                feedback(host, "XNet: the charge is a whole number of FE.");
+                return Flow::Cancel;
+            };
+            let Some(keys) = keys(host) else {
+                feedback(host, "XNet: the blocks are not registered.");
+                return Flow::Cancel;
+            };
+            if level.block(host, pos) != Some(keys.controller) {
+                feedback(host, "XNet: no controller there.");
+                return Flow::Cancel;
+            }
+            let moved = charge_controller(host, level, pos, amount);
+            let stored = energy_at(host, &keys, level, pos);
+            feedback(
+                host,
+                &format!(
+                    "XNet: charged {},{},{} with {moved} FE ({stored} FE stored)",
+                    pos[0], pos[1], pos[2]
+                ),
+            );
             Flow::Cancel
         }
         ["xnet", "blacklist"] => {
