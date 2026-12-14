@@ -1,9 +1,11 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.4** — the controller's FE buffer and the jar's power
-> cost gate the item channels (exact buffer drops in game); see
-> [`## Energychannel`](#energychannel--the-controllers-fe-buffer-and-cost-024) at the end.
-> 0.2.3 (the recut at pin `11cd443`) is below it.
+> **Current package: 0.2.5** — an energy channel moves FE between two
+> `ENERGY`-answering blocks at exact parsed deltas (gate named the sibling
+> source surface; see
+> [`## Energytransport`](#energytransport--moving-fe-on-a-channel-025) at the end).
+> 0.2.4 (the controller's FE buffer and cost) is below it, and 0.2.3 (the
+> recut at pin `11cd443`) below that.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -106,8 +108,9 @@ relaunch; one `.hnmod` that installs both halves.
 
 Not implemented (planned slices):
 
-1. **Energy, fluid and logic channels** (moving FE/fluids/signals on a channel). The controller's
-   own buffer and RF cost landed in 0.2.4 (`## Energychannel`); channel transport stays open.
+1. **Fluid and logic channels** (moving fluids/signals on a channel). The controller's
+   own buffer and RF cost landed in 0.2.4 (`## Energychannel`) and energy-channel
+   transport in 0.2.5 (`## Energytransport`); fluid/logic transport stays open.
 2. **The advanced connector** (faster interval list from 5 ticks, 500,000 FE).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
 4. **The other four cable colours** and the routing colour with routers and wireless routers.
@@ -669,7 +672,8 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
 | item channel: stack mode, count mode, stock/keep, round robin | `tested` (F1–F5, D) |
 | item channel persistence | `tested` (D) |
 | controller FE buffer + RF cost (1 FE/tick per enabled channel + 2 FE per paid attempt, drain-to-0 stop, recharge) | `tested` (G, G2, G3; buffer persists across the D relaunch) |
-| energy / fluid / logic channels (transport on a channel) | `not ported` (gap 1 remainder) |
+| energy channel: FE transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per energy tick, drain stop, capability recharge; receive-only controller extracts nothing) | `tested` (H, H0, H2; kind/sides/rates persist across the D relaunch) |
+| fluid / logic channels (transport on a channel) | `not ported` (gap 1 remainder) |
 | advanced connector | `not ported` (gap 2) |
 | controller and connector screens | `not ported` (gap 3) |
 | the other four cable colours, routers, wireless routers | `not ported` (gap 4) |
@@ -935,28 +939,194 @@ no packed `Cargo.lock`; packaged `src/runtime.rs` byte-identical to the tree.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Energytransport — moving FE on a channel (0.2.5)
+
+*Gap line closed*, from the coverage table:
+`energy / fluid / logic channels (transport on a channel) — not ported
+(gap 1 remainder)` — the **energy** part of it. Fluid and logic channels
+stay gap 1's remainder. Full gate log:
+`ports/_shared/evidence/xnet-energytransport/gate.log`. Slot status
+first: 5/5 running, ~20 waiting, no orphan xnet lease. Siblings
+read-only throughout, sha logged per run in the e2e log: `rftoolsbase`
+0.2.7 `9512263f…` (78,162 B) and `fluxnetworks` (188,574 B, sha256
+`65bfdad0…4271`).
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+
+### The gate (upstream cost shape, then named pin surfaces)
+
+Upstream at the analysed commit `559b1d9` (shallow clone read for this
+gate, then deleted; file and line verified there):
+
+| Rule | Upstream | Here |
+|---|---|---|
+| operation cost | `EnergyChannelSettings.tick:84-86`: `checkAndConsumeRF(controllerOperationRFT)` is the tick's first act — **2 FE paid once per energy-channel tick**, before distribution, spent whether or not a producer holds FE; unaffordable returns | paid in `run_energy_channel` before any transfer; the paid tick bumps the session counter `/xnet info` reports, so one enabled energy channel still reads `drop = ticks*1 + ops*2` (G formula), with `ops` = paid energy ticks |
+| channel cost | `TileEntityController.tickServer:290-300`: 1 FE per enabled channel before its tick (0.2.4) | unchanged; an `energy` channel is enabled like `item` (`enabled_channels` counts every non-`none` kind) |
+| rates | per-connector `rate` or `Config.maxRfRateNormal` = **10,000 FE/tick** (`Config.java:104-106`; `EnergyChannelSettings.java:288-296`); producers offer `min(rate, held)`, consumers take `min(rate, remaining)` (`:135,192`), producers debited only what consumers took (`:157-168`): FE is conserved per tick | `EnergySettings{mode, priority, rate = 10,000}`; one `move_energy` per extractor→inserter pair bounded by both rates, atomic in one transaction |
+| settings | `EnergyConnectorSettings.java:38-42`: mode INS/EXT, priority (default 0), rate nullable, minmax nullable | mode/priority/rate kept; **minmax (stock level) stays a gap**, as the brief's minimum allows |
+
+Pin surfaces, all present at `11cd443`: the `ENERGY` capability handler
+(`amount/capacity/insert/extract`, sdk `energy_capability.rs:12-24`) and
+`move_energy` (`:84-104`, one transaction) — the fluxnetworks precedent
+(`ports/fluxnetworks/src/lib.rs:2744-2754`). **Source surface named:**
+a fluxnetworks `basic_flux_storage` declares insert **and extract**
+(`max_extract` 20,000/call, all faces; `buffer_of` lib.rs:144-157,
+sizes runtime.rs:22-23), is set to a known FE by its operator command
+`/fluxnetworks energy <amount> <pos>` (exact, clamped, lib.rs:3030-3046)
+and read back parsed by `/fluxnetworks info` (`buffer/capacity FE … t=`,
+lib.rs:1093-1107). The empty sink is a second storage (its own network,
+its cycle inert with no plug placed: `plan_cycle` runtime.rs:185-243).
+This package's own controller stays **receive-only** (`max_extract: 0`,
+lib.rs:54) and rftoolsbase's machine buffer likewise — no extract is
+invented on either; the e2e re-verifies the refusal in game (H0).
+`/xnet charge` now also charges any `ENERGY`-answering block through its
+capability (the recharge leg), its controller wording unchanged.
+
+**Deviation (recorded):** upstream fills each extractor connector's own
+buffer through its receive-only, allowance-gated handler
+(`ConnectorTileEntity.java:263-294`, its `extractEnergy` returns 0 at
+`:355`) — a source must *push* into the connector, and nothing in the
+repo extracts from a source. The port pulls directly through the
+`ENERGY` capability `extract`, per the gate's named surface. The
+observable difference is only for pull-only sources (a passive storage
+moves FE here and not upstream); rates, costs and conservation match.
+
+### Red → green
+
+Tests first for the missing surface (forwarded): **27 compile errors**
+(`ChannelType::Energy`, `EnergySettings`, `EnergyEntry`, the order and
+offer rules did not exist), exit 101 — `red-test.log`. Green after the
+implementation: **32 passed** (`test.log`, forwarded). One stale
+assertion in the older name test (`named("energy")` was `None`) was
+updated to the landed truth in the same step. Clippy `-D warnings` exit
+0 (`clippy.log`); fmt exit 0 forwarded after applying the forwarded
+check's hunks locally — the forwarded fmt step does not sync source
+back (verified: the local file was unchanged after the remote apply),
+so the same rustfmt ran locally and the forwarded `--check` re-passed
+(`fmt.log`). All compile steps forwarded-first (`BUILD_LOCAL` unset);
+the e2e legs are scoped-local after a logged forwarded failure at the
+exact e2e step (EXIT:1, `e2e-forwarded.log`: the remote has no `GAME` —
+the energychannel slice precedent verbatim). Two harness artefacts were
+found in game and preserved: the first PASS attempt failed F1
+transiently (attempt 2, `e2e-energytransport-retry1.log`, passed with
+no source change; attempt 3 is the clean PASS), and attempt 2's
+pre-window sink (49,200 FE) included setup ticks at the
+fresh-connector default rate before `/xnet rate` ran; the harness now
+sets the extractor's rate before the inserter exists, and the clean
+run's pre-window numbers are exact too (below).
+
+### In game (phase H, quoted from `e2e-energytransport.log`, EXIT:0)
+
+Two-native game: xnet 0.2.5 + fluxnetworks 0.2.15 launcher exports
+merged (`native-mods.json` mods `[xnet 0.2.5, fluxnetworks 0.2.15]`,
+identical `horizon-client`), rftoolsbase content as `--dev-mod` for P.
+Sibling shas logged at the head of the run (`PARENT … 9512263f…`,
+`FLUX … 65bfdad0…`).
+
+```
+  extractor on the charged controller: sink 0 FE, source controller 100000 FE
+  source known FE: 100000 (parsed), sink 0
+  frozen: source 80800 FE, sink 19200 FE, 198 paid operation(s), buffer 0
+  window: 50 paid energy tick(s) at 100 FE/tick: source lost 5000 FE, sink gained 5000 FE, expected 5000; buffer 0 + 150 charge - (1+2)*50 = 0 (held 0)
+  drained window: source 250 -> 0 FE, sink gained 250 FE
+  sink stopped at 24450 FE with the source drained
+  recharged window: source 250 -> 0 FE, sink gained 250 FE
+```
+
+The frozen snapshots are taken at a drained-to-0 controller buffer,
+where no readout can move, so the window arithmetic is exact by
+construction: the 600 FE burn is 198 paid ticks × 100 FE/tick = 19,200
+FE in the sink (the last 6 FE pay channel-only ticks at the tail), the
+150 FE window pays exactly 50 ticks (150 = 50×(1+2)) moving 5,000 FE
+source→sink with the buffer ending at 0, the 250 FE drain moves
+100+100+50 and stops, and the capability recharge (`/xnet charge` on
+the storage: `charged 43,100,8 with 250 FE (250 FE stored)`) resumes
+exactly 250 FE. H0 re-verifies the gate in game: an extractor facing a
+charged 100,000 FE xnet controller moves 0 FE and leaves its buffer at
+100,000. Counterfactuals, each its own leased run:
+`SELFTEST=energychannel` →
+`FAIL: SELFTEST: the energy channel moved 5000 FE into the sink (source
+lost 5000 FE) in 50 paid ticks at 100 FE/tick, so the check is alive` +
+`EXIT:1` (`e2e-energytransport-selftest.log`); unmodded control →
+`FAIL: the connector at 1,100,0 did not register: minecraft:air`,
+`EXIT:1` (`e2e-energytransport-control.log`). Legacy legs A–C2, F1–F6,
+G–G3 (the 251 FE drop), D (including the energy channel's kind, sides
+and rates across the D relaunch), P (controller craft on
+`rftoolsbase:machine_frame`, blue place) and E are green in the same
+run. Sight: the harness is headless `--offscreen` with no screenshot
+asserted for this slice, so no visual check is claimed; every number
+above is a parsed chat/`ctl` value.
+
+### Ladder (0.2.5)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 27 compile errors, exit 101 — `evidence/xnet-energytransport/red-test.log` |
+| runtime GREEN | **32 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` forwarded — `clippy.log`, `fmt.log` |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`), 77,338 B — `build.log` (forwarded) |
+| check | `xnet 0.2.5 (native-mod, format native-1/11cd443…/e59da90…, for 26.3)`, `CHECK_EXIT:0` — `check.log` (forwarded) |
+| fits | `11cd443 made for`, `FITS_EXIT:0` — `fits.log` (forwarded; `HORIZON_SDK_BASE` exported inside the command, after one logged attempt without it exited 2) |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 — `verify-package.log` |
+| launcher | `native-11cd443-7b3bcc55f3ab` (xnet 0.2.5) + `native-11cd443-6b6ad2a8cbe7` (fluxnetworks 0.2.15), merged export `xnet-energytransport` — `launcher-build-*.log` |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, H0, H, H2, D, P, E in one run — `evidence/xnet-e2e/e2e-energytransport.log` |
+| selftest (energychannel) | `FAIL: SELFTEST: the energy channel moved 5000 FE…`, `EXIT:1` — `e2e-energytransport-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-energytransport-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (17 ok); `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.5**, **77,338 B**, sha256
+`cd61d2dbdec71784ec26bed3d809691530d3fe4b37168d8590334f96b92d4d0a`, 54
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR); no registry
+entry touched.
+
+### Changelog (0.2.5, for the registry record)
+
+> **0.2.5 — energy channels move FE.** A channel of kind `energy` now
+> carries FE from the block behind an extractor connector to the block
+> behind an inserter, at each side's rate in FE per tick (default
+> 10,000, the jar's `maxRfRateNormal`; `/xnet rate` sets it), highest
+> priority first. The controller pays the jar's energy-channel cost —
+> 1 FE per tick for the enabled channel plus 2 FE once per energy tick
+> before distribution — so an empty source stops the flow while the
+> cost still runs, and `/xnet info`'s paid-operation count stays exact.
+> `/xnet charge` fills any energy-answering block through its
+> capability, the surface a generator uses. Fluid and logic channels
+> are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-review
+
 ## Next slice
 
-- **Family:** energy channel — moving FE on a channel (coverage row
-  `energy / fluid / logic channels (transport on a channel) — not ported
-  (gap 1 remainder)`; slice-boundary gap 1).
+- **Family:** fluid channel — moving fluid on a channel (coverage row
+  `fluid / logic channels (transport on a channel) — not ported
+  (gap 1 remainder)`; slice-boundary gap 1). Energy transport landed in
+  0.2.5 with the same connector/side entry shape.
 - **Why it fits the tier:** `machines` — it is the same controller tick and
-  connector/side entries as the item channel, now carrying FE between two
-  `ENERGY`-answering blocks; the buffer, cost ledger and capability surfaces
-  landed in 0.2.4, so no new block, item or screen is needed.
-- **Gate first (per part):** upstream `EnergyChannelSettings` (operation cost
-  paid per transfer at `apiimpl/energy/EnergyChannelSettings.java:84`, tick
-  shape), and at the pin: a charged source block answering `ENERGY` extract
-  and an empty sink answering insert reachable in a two-package game (this
-  package's own controller is receive-only, so the gate must name the source
-  surface or stop `blocked(<symbol>)`).
-- **In-game assertion that proves it:** charge a source block to a known FE
-  (`/xnet info`-style parsed readout or its capability amount), enable one
-  energy channel extractor-on-source / inserter-on-sink, wait N ticks and
-  assert the sink gained and the source lost by the same parsed delta minus
-  the controller's exact tick/operation costs (reusing the G window
-  arithmetic), the controller buffer itself unchanged by the transport;
-  drain the source to 0 and assert the sink stops gaining; recharge the
-  source via its capability and assert movement resumes. Counterfactual:
-  `SELFTEST=energychannel` inverts the moved-FE assertion so the run fails
-  naming the observed delta.
+  connector/side entries, now carrying fluid between two blocks answering
+  the pin's fluid capability; the cost ledger (1 FE/tick per enabled
+  channel + 2 FE per channel tick, verified for energy at
+  `EnergyChannelSettings.java:84`) and the frozen-snapshot window harness
+  carry over, so no new block, item or screen is needed.
+- **Gate first (per part):** upstream `FluidChannelSettings` (operation
+  cost shape and per-tick transfer semantics, cited file+line; the jar's
+  normal-connector fluid rate default is `Config.maxFluidRateNormal` =
+  1,000 mB — verify its tick shape at the gate), and at the pin: a tank
+  block answering fluid extract with a known parsed amount and an empty
+  tank answering insert reachable in a two-package game — neither this
+  package nor rftoolsbase/fluxnetworks ships a fluid tank surface yet
+  known, so the gate must name the source surface (a sibling tank block
+  and its capability/readout, read-only) or stop `blocked(<symbol>)`.
+  Do not invent a tank in this package that the jar does not carry.
+- **In-game assertion that proves it:** fill the source tank to a known
+  mB (parsed readout or capability amount), enable one fluid channel
+  extractor-on-source / inserter-on-sink at a set mB/tick rate, wait N
+  ticks and assert the sink gained and the source lost by the same
+  parsed delta, the controller buffer dropping only by the exact
+  cost formula over the paid ticks (reusing the H frozen-window
+  arithmetic); drain the source to 0 mB and assert the sink stops
+  gaining; refill the source via its capability and assert movement
+  resumes. Counterfactual: `SELFTEST=fluidchannel` inverts the
+  moved-fluid assertion so the run fails naming the observed delta.

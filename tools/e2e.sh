@@ -31,6 +31,18 @@
 #     (`Config.java:128-133`, `TileEntityController.java:297-301,316-326`,
 #     `ItemChannelSettings.java:304-316`); drained to 0 the channel stops
 #     and the source keeps its stone; a 500 FE recharge resumes movement.
+#  H  the energy channel (0.2.5): a charged fluxnetworks storage (the
+#     sibling's ENERGY-extract surface, read-only) beside an extractor
+#     connector and an empty storage behind an inserter, in the two-native
+#     game (xnet + fluxnetworks compiled together; rftoolsbase content as
+#     --dev-mod for P). At 100 FE/tick both ends, a 150 FE controller
+#     window pays exactly 50 energy ticks (1 channel + 2 operation per
+#     tick, `EnergyChannelSettings.java:84`), the source loses and the
+#     sink gains exactly 100 FE per paid tick, and the controller buffer
+#     moves only by its costs (the G formula). Drained to 0 the sink
+#     stops; recharging the source through its ENERGY capability resumes
+#     movement. H0 is the gate in game: an extractor on a charged xnet
+#     controller (receive-only, `max_extract` 0) moves nothing.
 #  D  a relaunch keeps the channel, its sides, its rate, its stack mode and its
 #     distribution mode with the controller.
 #  F  how much one operation carries and where it goes (slice 2, `StackMode` +
@@ -73,7 +85,8 @@
 # controller craft leg requiring that nothing crafts, so it must FAIL naming the
 # observed `xnet:controller` result: the counterfactual for the recut slice.
 # SELFTEST=energy inverts G's exact buffer-drop assertion, so it must FAIL
-# naming the observed drop.
+# naming the observed drop. SELFTEST=energychannel inverts H's moved-FE
+# assertion, so it must FAIL naming the observed delta.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -142,6 +155,19 @@ else
     echo "PARENT package missing: $PARENT_PKG (the controller recipe leg will fail its gate)"
 fi
 
+# The energy leg's sibling: fluxnetworks is READ-ONLY. Its storage blocks
+# (declared ENERGY buffers with extract, ports/fluxnetworks/src/lib.rs
+# buffer_of) are the charged source and empty sink in game H; the game
+# must be the two-native build carrying both packages (see the launcher
+# exports merged by the slice). Its sha is logged once per run so a
+# mid-slice sibling change is visible, as the parent's is.
+FLUX_PKG=$CLONE/ports/fluxnetworks/fluxnetworks.hmod
+if [ -f "$FLUX_PKG" ]; then
+    echo "FLUX sibling package: $FLUX_PKG ($(stat -c%s "$FLUX_PKG") bytes, sha256=$(sha256sum "$FLUX_PKG" | cut -d' ' -f1))"
+else
+    echo "FLUX sibling package missing: $FLUX_PKG (the energy channel leg will fail its gate)"
+fi
+
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
 say() { ctl chat "/$1" >/dev/null; }
 fail() { echo "FAIL: $*" >&2; ctl logs --lines 8 >&2 || true; exit 1; }
@@ -198,6 +224,43 @@ snap_energy() { # X Y Z
         ''|*[!0-9]*) fail "could not parse the energy readout at $1,$2,$3: $snap" ;;
     esac
     echo "$snap"
+}
+
+# The fluxnetworks readout at X,Y,Z as "AMOUNT TICK": its status line
+# carries the buffer and the game time (`lib.rs status_line`), so the
+# largest tick wins over stale chat history, as snap_energy does.
+flux_energy() { # X Y Z
+    say "fluxnetworks info $1 $2 $3"
+    ctl wait 3 >/dev/null
+    ctl messages 40 | jq -r '.chat[]' | grep "at $1,$2,$3:" \
+        | sed -E 's/.*: ([0-9]+)\/[0-9]+ FE.*t=([0-9]+).*/\1 \2/' \
+        | sort -k2,2nr | head -1
+}
+
+# flux_energy, failing clearly when the readout did not parse.
+snap_flux() { # X Y Z
+    local snap
+    snap=$(flux_energy "$1" "$2" "$3")
+    local amount tick
+    read -r amount tick <<< "$snap"
+    case "${amount:-}" in
+        ''|*[!0-9]*) fail "could not parse the flux readout at $1,$2,$3: $snap" ;;
+    esac
+    echo "$snap"
+}
+
+# Wait until the controller at X,Y,Z is frozen at a 0 FE buffer: with no
+# enabled channel able to pay its tick cost, every readout (its own, and
+# the source/sink amounts its channels move) is static, so snapshots read
+# at slightly different ticks still describe one state.
+drain_frozen() { # X Y Z
+    local held ops tick
+    for _ in $(seq 1 120); do
+        read -r held ops tick <<< "$(snap_energy "$1" "$2" "$3")"
+        [ "$held" = 0 ] && return 0
+        ctl wait 10 >/dev/null
+    done
+    fail "the controller at $1,$2,$3 never drained to 0 (still $held FE)"
 }
 
 # Move COUNT stone into the source chest and wait for the transfer to finish.
@@ -260,8 +323,8 @@ arena() {
         fi
     done
     [ "$loaded" = true ] || fail "the End arena chunk never loaded"
-    ctl command "execute in minecraft:the_end run fill -8 99 -8 48 99 8 minecraft:stone"
-    ctl command "execute in minecraft:the_end run fill -8 100 -8 48 108 8 minecraft:air"
+    ctl command "execute in minecraft:the_end run fill -8 99 -8 56 99 12 minecraft:stone"
+    ctl command "execute in minecraft:the_end run fill -8 100 -8 56 108 12 minecraft:air"
     ctl command "execute in minecraft:the_end run kill @e[type=!player]"
     ctl wait 20
 }
@@ -724,6 +787,153 @@ echo "  recharged 500 FE: destination $dest_drained -> $dest2, buffer $held1 FE,
 [ "$held1" -gt 0 ] || fail "the recharged buffer is already empty"
 [ "$held1" -lt 500 ] || fail "the recharged buffer did not pay for the resumed movement ($held1 FE)"
 
+echo "== H0: an extractor on a charged xnet controller moves nothing (receive-only) =="
+# controllerB(49,8) - connector(50,8) - cable(51,8) - connector(52,8) -
+# flux storage(53,8); controllerA(50,9) touches connector (50,8). A's
+# energy channel extracts west from B and inserts east into the storage.
+block_at 49 8 xnet:controller
+block_at 50 8 xnet:connector
+block_at 51 8 xnet:netcable
+block_at 52 8 xnet:connector
+block_at 53 8 fluxnetworks:basic_flux_storage
+block_at 50 9 xnet:controller
+ctl wait 8
+state=$(ctl block 53 100 8 | jq -r '.state // .name // "unknown"')
+echo "  sink block at 53,100,8: $state"
+case "$state" in fluxnetworks:basic_flux_storage*) ;; *) fail "the flux storage did not register in the two-native game: $state" ;; esac
+say "fluxnetworks network 20 53 100 8"
+ctl wait 2 >/dev/null
+say "fluxnetworks energy 0 53 100 8"
+ctl wait 2 >/dev/null
+charge_xnet 49 100 8 100000
+charge_xnet 50 100 9 100000
+say "xnet channel 50 100 9 0 energy"
+ctl wait 2 >/dev/null
+say "xnet connector 50 100 9 0 50 100 8 west ext"
+ctl wait 2 >/dev/null
+say "xnet connector 50 100 9 0 52 100 8 east ins"
+ctl wait 3 >/dev/null
+expect_info 50 100 9 "channel 0 energy, 2 connector(s)"
+expect_info 50 100 9 "50,100,8 west extract, 10000 FE/tick, priority 0"
+ctl wait 30 >/dev/null
+read -r sink_amt sink_tick <<< "$(snap_flux 53 100 8)"
+read -r b_held b_ops b_tick <<< "$(snap_energy 49 100 8)"
+echo "  extractor on the charged controller: sink $sink_amt FE, source controller $b_held FE"
+[ "$sink_amt" = 0 ] || fail "the energy channel extracted $sink_amt FE from a receive-only controller"
+[ "$b_held" = 100000 ] || fail "the receive-only controller's buffer moved to $b_held FE"
+
+echo "== H: the energy channel moves exact FE, minus the exact G costs =="
+# flux storage(43,8) - connector(44,8) - cable(45,8) - cable(46,8) -
+# connector(47,8) - flux storage(48,8); controller(44,9) on connector (44,8).
+block_at 43 8 fluxnetworks:basic_flux_storage
+block_at 44 8 xnet:connector
+block_at 45 8 xnet:netcable
+block_at 46 8 xnet:netcable
+block_at 47 8 xnet:connector
+block_at 48 8 fluxnetworks:basic_flux_storage
+block_at 44 9 xnet:controller
+ctl wait 8
+for pos in "44 8" "47 8"; do
+    set -- $pos
+    state=$(ctl block "$1" 100 "$2" | jq -r '.state // .name // "unknown"')
+    case "$state" in xnet:connector*) ;; *) fail "the connector at $1,100,$2 did not register: $state" ;; esac
+done
+state=$(ctl block 43 100 8 | jq -r '.state // .name // "unknown"')
+case "$state" in fluxnetworks:basic_flux_storage*) ;; *) fail "the source storage did not register: $state" ;; esac
+say "fluxnetworks network 10 43 100 8"
+ctl wait 2 >/dev/null
+say "fluxnetworks network 20 48 100 8"
+ctl wait 2 >/dev/null
+say "fluxnetworks energy 100000 43 100 8"
+ctl wait 3 >/dev/null
+say "fluxnetworks energy 0 48 100 8"
+ctl wait 2 >/dev/null
+read -r src0 src_t0 <<< "$(snap_flux 43 100 8)"
+read -r sink0 sink_t0 <<< "$(snap_flux 48 100 8)"
+echo "  source known FE: $src0 (parsed), sink $sink0"
+[ "$src0" = 100000 ] || fail "the source did not hold the known 100000 FE ($src0)"
+[ "$sink0" = 0 ] || fail "the sink was not empty ($sink0 FE)"
+charge_xnet 44 100 9 600
+say "xnet channel 44 100 9 0 energy"
+ctl wait 2 >/dev/null
+say "xnet connector 44 100 9 0 44 100 8 west ext"
+ctl wait 2 >/dev/null
+# Set the extractor's 100 FE/tick rate before the inserter exists, so no
+# setup tick moves at the fresh-connector default rate (10,000 FE/tick).
+say "xnet rate 44 100 9 0 44 100 8 west 100"
+ctl wait 2 >/dev/null
+say "xnet connector 44 100 9 0 47 100 8 east ins"
+ctl wait 2 >/dev/null
+say "xnet rate 44 100 9 0 47 100 8 east 100"
+ctl wait 3 >/dev/null
+expect_info 44 100 9 "channel 0 energy, 2 connector(s)"
+expect_info 44 100 9 "44,100,8 west extract, 100 FE/tick, priority 0"
+expect_info 44 100 9 "47,100,8 east insert, 100 FE/tick, priority 0"
+expect_info 44 100 8 "channel 0 44,100,8 west extract, 100 FE/tick"
+# Burn the 600 FE budget to a frozen 0 (200 paid ticks), then snapshot the
+# frozen state: source, sink and the paid-operation counter all static.
+drain_frozen 44 100 9
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 44 100 9)"
+read -r s_amt0 s_t0 <<< "$(snap_flux 43 100 8)"
+read -r k_amt0 k_t0 <<< "$(snap_flux 48 100 8)"
+[ "$c_held0" = 0 ] || fail "the frozen snapshot was not at 0 FE ($c_held0)"
+echo "  frozen: source $s_amt0 FE, sink $k_amt0 FE, $c_ops0 paid operation(s), buffer 0"
+# A 150 FE window at 1 (channel) + 2 (operation) per tick is exactly 50
+# paid energy ticks; at 100 FE/tick both ends it moves exactly 5000 FE.
+charge_xnet 44 100 9 150
+drain_frozen 44 100 9
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 44 100 9)"
+read -r s_amt1 s_t1 <<< "$(snap_flux 43 100 8)"
+read -r k_amt1 k_t1 <<< "$(snap_flux 48 100 8)"
+ops_delta=$(( c_ops1 - c_ops0 ))
+moved_src=$(( s_amt0 - s_amt1 ))
+moved_sink=$(( k_amt1 - k_amt0 ))
+expected_moved=$(( 100 * ops_delta ))
+echo "  window: $ops_delta paid energy tick(s) at 100 FE/tick: source lost $moved_src FE, sink gained $moved_sink FE, expected $expected_moved; buffer 0 + 150 charge - (1+2)*$ops_delta = $(( 150 - 3 * ops_delta )) (held $c_held1)"
+if [ "$SELFTEST" = energychannel ]; then
+    fail "SELFTEST: the energy channel moved $moved_sink FE into the sink (source lost $moved_src FE) in $ops_delta paid ticks at 100 FE/tick, so the check is alive"
+fi
+[ "$ops_delta" = 50 ] || fail "the 150 FE window paid $ops_delta energy ticks, expected exactly 50"
+[ "$moved_src" = "$expected_moved" ] || fail "the source lost $moved_src FE in $ops_delta paid ticks at 100 FE/tick, expected $expected_moved"
+[ "$moved_sink" = "$expected_moved" ] || fail "the sink gained $moved_sink FE in $ops_delta paid ticks at 100 FE/tick, expected $expected_moved"
+[ "$moved_src" = "$moved_sink" ] || fail "transport was not conserved: source lost $moved_src FE, sink gained $moved_sink FE"
+[ "$c_held1" = 0 ] || fail "the controller buffer did not end the window at 0 FE ($c_held1)"
+
+echo "== H2: a drained source stops the sink; a capability recharge resumes =="
+# Frozen at buffer 0: set the source to exactly 250 FE and let a 300 FE
+# window (100 paid ticks) drain it: 100 + 100 + 50, then the sink stops.
+say "fluxnetworks energy 250 43 100 8"
+ctl wait 3 >/dev/null
+read -r s_amt0 s_t0 <<< "$(snap_flux 43 100 8)"
+read -r k_amt0 k_t0 <<< "$(snap_flux 48 100 8)"
+[ "$s_amt0" = 250 ] || fail "the source was not set to the known 250 FE ($s_amt0)"
+charge_xnet 44 100 9 300
+drain_frozen 44 100 9
+read -r s_amt1 s_t1 <<< "$(snap_flux 43 100 8)"
+read -r k_amt1 k_t1 <<< "$(snap_flux 48 100 8)"
+echo "  drained window: source $s_amt0 -> $s_amt1 FE, sink gained $(( k_amt1 - k_amt0 )) FE"
+[ "$s_amt1" = 0 ] || fail "the source did not drain to 0 FE ($s_amt1)"
+[ $(( k_amt1 - k_amt0 )) = 250 ] || fail "the sink gained $(( k_amt1 - k_amt0 )) FE from a 250 FE source, expected exactly 250"
+ctl wait 20 >/dev/null
+read -r k_amt2 k_t2 <<< "$(snap_flux 48 100 8)"
+[ "$k_amt2" = "$k_amt1" ] || fail "the sink kept gaining at a drained source ($k_amt1 -> $k_amt2 FE)"
+echo "  sink stopped at $k_amt2 FE with the source drained"
+# Recharge the source through its ENERGY capability (the harness charge
+# surface a generator would use) and watch movement resume exactly.
+say "xnet charge 43 100 8 250"
+ctl wait 3 >/dev/null
+expect_chat "charged 43,100,8 with 250 FE (250 FE stored)"
+read -r s_amt0 s_t0 <<< "$(snap_flux 43 100 8)"
+read -r k_amt0 k_t0 <<< "$(snap_flux 48 100 8)"
+[ "$s_amt0" = 250 ] || fail "the capability recharge did not store 250 FE in the source ($s_amt0)"
+charge_xnet 44 100 9 150
+drain_frozen 44 100 9
+read -r s_amt1 s_t1 <<< "$(snap_flux 43 100 8)"
+read -r k_amt1 k_t1 <<< "$(snap_flux 48 100 8)"
+echo "  recharged window: source $s_amt0 -> $s_amt1 FE, sink gained $(( k_amt1 - k_amt0 )) FE"
+[ "$s_amt1" = 0 ] || fail "the recharged source did not drain again ($s_amt1 FE left)"
+[ $(( k_amt1 - k_amt0 )) = 250 ] || fail "movement did not resume exactly after the recharge (sink gained $(( k_amt1 - k_amt0 )) FE)"
+
 echo "== D: the channel, its sides and its interval survive a relaunch =="
 ctl quit >/dev/null
 sleep 2
@@ -752,6 +962,11 @@ done
 after=$(( $(count 41 100 0 minecraft:stone) + $(count 38 100 2 minecraft:stone) ))
 echo "  after the relaunch the count-mode channel moved $(( after - before )) (expected 4)"
 [ "$after" = $(( before + 4 )) ] || fail "the count-mode channel did not keep working across the relaunch"
+
+# The energy channel's kind, sides and rates survive the same relaunch.
+expect_info 44 100 9 "channel 0 energy, 2 connector(s)"
+expect_info 44 100 9 "44,100,8 west extract, 100 FE/tick, priority 0"
+expect_info 44 100 9 "47,100,8 east insert, 100 FE/tick, priority 0"
 
 echo "== P: the carried ids, recipes, loot and tags (the parity rule) =="
 echo "  every carried item is give-able and reads back"
@@ -914,4 +1129,4 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"

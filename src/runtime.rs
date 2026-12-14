@@ -92,8 +92,9 @@ pub fn face_named(name: &str) -> Option<Face> {
     FACE_NAMES.iter().position(|known| *known == name)
 }
 
-/// What a channel carries. Upstream's `IChannelType` registry, reduced to the
-/// two kinds this slice knows: `none` (an unused channel) and `item`.
+/// What a channel carries. Upstream's `IChannelType` registry, reduced to
+/// the kinds this slice knows: `none` (an unused channel), `item` and
+/// `energy`. Fluid and logic channels stay gaps (slice-boundary gap 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ChannelType {
     /// `noneChannelType`: the channel is unused.
@@ -101,6 +102,8 @@ pub enum ChannelType {
     None,
     /// `xnet.item`: items move through it.
     Item,
+    /// `xnet.energy`: FE moves through it.
+    Energy,
 }
 
 impl ChannelType {
@@ -109,6 +112,7 @@ impl ChannelType {
         match name {
             "none" => Some(Self::None),
             "item" => Some(Self::Item),
+            "energy" => Some(Self::Energy),
             _ => None,
         }
     }
@@ -118,6 +122,7 @@ impl ChannelType {
         match self {
             Self::None => "none",
             Self::Item => "item",
+            Self::Energy => "energy",
         }
     }
 }
@@ -452,6 +457,115 @@ impl ItemSettings {
     }
 }
 
+/// `Config.maxRfRateNormal`: FE per tick a connector with no GUI rate
+/// inputs or outputs (`setup/Config.java:104-106`; `getRateOrMax` in
+/// `EnergyChannelSettings.java:288-296`).
+pub const DEFAULT_ENERGY_RATE_FE: u32 = 10_000;
+
+/// One connector side's energy settings: upstream `EnergyConnectorSettings`,
+/// of which this slice keeps the mode, the priority and the rate (FE per
+/// tick). The `minmax` stock level stays a gap, as the item channel's
+/// redstone gates do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnergySettings {
+    mode: TransferMode,
+    priority: i32,
+    rate: u32,
+}
+
+impl EnergySettings {
+    /// Fresh settings for one connector side, with upstream's defaults:
+    /// priority 0 and no GUI rate, so the connector rate is
+    /// [`DEFAULT_ENERGY_RATE_FE`].
+    pub fn new(mode: TransferMode) -> Self {
+        EnergySettings {
+            mode,
+            priority: DEFAULT_PRIORITY,
+            rate: DEFAULT_ENERGY_RATE_FE,
+        }
+    }
+
+    /// The same settings at another priority.
+    pub fn with_priority(self, priority: i32) -> Self {
+        EnergySettings { priority, ..self }
+    }
+
+    /// The same settings at another rate in FE per tick; zero moves nothing.
+    pub fn with_rate(self, rate: u32) -> Self {
+        EnergySettings { rate, ..self }
+    }
+
+    pub const fn mode(&self) -> TransferMode {
+        self.mode
+    }
+
+    pub const fn priority(&self) -> i32 {
+        self.priority
+    }
+
+    /// The FE per tick this side inputs or outputs.
+    pub const fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    /// This side's settings as one comma-separated field list (see
+    /// [`Channel::save`]): mode, priority, rate.
+    fn save(&self) -> String {
+        format!("{},{},{}", self.mode.name(), self.priority, self.rate)
+    }
+
+    /// The settings a saved field list wrote, or `None` when it is damaged.
+    fn load(fields: &[&str]) -> Option<Self> {
+        let [mode, priority, rate] = fields else {
+            return None;
+        };
+        Some(EnergySettings {
+            mode: TransferMode::named(mode)?,
+            priority: priority.parse().ok()?,
+            rate: rate.parse().ok()?,
+        })
+    }
+}
+
+/// One connector side on an energy channel: upstream's `SidedConsumer` and
+/// its `EnergyConnectorSettings` — the side is the face that looks at the
+/// energy block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnergyEntry {
+    pub connector: Pos,
+    pub side: Face,
+    pub settings: EnergySettings,
+}
+
+impl EnergyEntry {
+    /// The connector/side this entry serves, which is how a channel keys it.
+    const fn key(&self) -> (Pos, Face) {
+        (self.connector, self.side)
+    }
+
+    fn save(&self) -> String {
+        format!(
+            "{},{},{},{},{}",
+            self.connector[0],
+            self.connector[1],
+            self.connector[2],
+            FACE_NAMES[self.side],
+            self.settings.save()
+        )
+    }
+
+    fn load(fields: &[&str]) -> Option<Self> {
+        let [x, y, z, side, settings @ ..] = fields else {
+            return None;
+        };
+        Some(EnergyEntry {
+            connector: [x.parse().ok()?, y.parse().ok()?, z.parse().ok()?],
+            side: face_named(side)?,
+            settings: EnergySettings::load(settings)?,
+        })
+    }
+}
+
 /// One connector side on a channel: upstream's `SidedConsumer` and its
 /// `IConnectorSettings` — the side is the face that looks at the inventory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -491,12 +605,15 @@ impl Entry {
 }
 
 /// One controller channel: its kind, its distribution mode and its connector
-/// sides. Upstream's `ChannelInfo`.
+/// sides. Upstream's `ChannelInfo`. Item sides and energy sides are kept in
+/// separate lists: a channel carries one kind, and [`Channel::save`] writes
+/// the list its kind reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Channel {
     kind: ChannelType,
     mode: ChannelMode,
     entries: Vec<Entry>,
+    energy_entries: Vec<EnergyEntry>,
 }
 
 impl Channel {
@@ -506,6 +623,7 @@ impl Channel {
             kind,
             mode: ChannelMode::Priority,
             entries: Vec::new(),
+            energy_entries: Vec::new(),
         }
     }
 
@@ -525,9 +643,22 @@ impl Channel {
         Channel { mode, ..self }
     }
 
-    /// The connector sides on this channel, in the order they were added.
+    /// The item connector sides on this channel, in the order they were added.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
+    }
+
+    /// The energy connector sides on this channel, in the order they were added.
+    pub fn energy_entries(&self) -> &[EnergyEntry] {
+        &self.energy_entries
+    }
+
+    /// The energy settings of one connector side, if it is on this channel.
+    pub fn energy_entry(&self, connector: Pos, side: Face) -> Option<&EnergySettings> {
+        self.energy_entries
+            .iter()
+            .find(|entry| entry.key() == (connector, side))
+            .map(|entry| &entry.settings)
     }
 
     /// The settings of one connector side, if it is on this channel.
@@ -559,9 +690,33 @@ impl Channel {
         self
     }
 
-    /// Whether no connector side is on this channel.
+    /// The channel with `entry` added, or with its settings replaced when that
+    /// connector side is already on this energy channel.
+    pub fn with_energy_entry(mut self, entry: EnergyEntry) -> Self {
+        match self
+            .energy_entries
+            .iter_mut()
+            .find(|known| known.key() == entry.key())
+        {
+            Some(known) => *known = entry,
+            None => self.energy_entries.push(entry),
+        }
+        self
+    }
+
+    /// The channel without that energy connector side.
+    pub fn without_energy_entry(mut self, connector: Pos, side: Face) -> Self {
+        self.energy_entries
+            .retain(|entry| entry.key() != (connector, side));
+        self
+    }
+
+    /// Whether no connector side of this channel's kind is on it.
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        match self.kind {
+            ChannelType::Energy => self.energy_entries.is_empty(),
+            _ => self.entries.is_empty(),
+        }
     }
 
     /// The channel's connector sides as one saved string: entries separated by
@@ -569,6 +724,14 @@ impl Channel {
     /// resource id holds none of those characters, so the format cannot be
     /// ambiguous.
     pub fn save(&self) -> String {
+        if self.kind == ChannelType::Energy {
+            return self
+                .energy_entries
+                .iter()
+                .map(EnergyEntry::save)
+                .collect::<Vec<String>>()
+                .join(";");
+        }
         self.entries
             .iter()
             .map(Entry::save)
@@ -580,6 +743,22 @@ impl Channel {
     /// rather than read as something else, so a hand-edited or older save loads
     /// what it can and never panics.
     pub fn load(kind: ChannelType, saved: &str) -> Self {
+        if kind == ChannelType::Energy {
+            let energy_entries = saved
+                .split(';')
+                .filter(|entry| !entry.is_empty())
+                .filter_map(|entry| {
+                    let fields: Vec<&str> = entry.split(',').collect();
+                    EnergyEntry::load(&fields)
+                })
+                .collect();
+            return Channel {
+                kind,
+                mode: ChannelMode::Priority,
+                entries: Vec::new(),
+                energy_entries,
+            };
+        }
         let entries = saved
             .split(';')
             .filter(|entry| !entry.is_empty())
@@ -592,6 +771,7 @@ impl Channel {
             kind,
             mode: ChannelMode::Priority,
             entries,
+            energy_entries: Vec::new(),
         }
     }
 }
@@ -754,6 +934,58 @@ pub const fn next_offset(offset: usize, destinations: usize, used: usize) -> usi
     } else {
         offset.saturating_add(used) % destinations
     }
+}
+
+/// How much FE one transfer between an extractor and an inserter moves in a
+/// tick: the smaller of the two rates. Upstream offers each consumer
+/// `min(rate, remaining)` (`EnergyChannelSettings.java:192`) from producers
+/// offering at most their rate (`:135`), and debits a producer only what a
+/// consumer actually took (`:157-168`), so a tick conserves FE exactly.
+#[must_use]
+pub fn energy_offer(extractor_rate: u32, inserter_rate: u32) -> u32 {
+    extractor_rate.min(inserter_rate)
+}
+
+/// The order an energy tick drains its extractors in: extract mode,
+/// highest priority first, then block position and side so the same channel
+/// always gives the same order (`EnergyChannelSettings.updateCache:262`).
+#[must_use]
+pub fn energy_extractors(entries: &[EnergyEntry]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..entries.len())
+        .filter(|&index| entries[index].settings.mode() == TransferMode::Extract)
+        .collect();
+    order.sort_by(|&left, &right| {
+        let (left, right) = (&entries[left], &entries[right]);
+        right
+            .settings
+            .priority()
+            .cmp(&left.settings.priority())
+            .then_with(|| left.key().cmp(&right.key()))
+    });
+    order
+}
+
+/// The order one extractor's FE is offered to the channel's inserters:
+/// insert mode, highest priority first, then block position and side, and
+/// never the extracting side itself (`EnergyChannelSettings.java:173,263`;
+/// `updateCache` sorts consumers the same way).
+#[must_use]
+pub fn energy_inserters(entries: &[EnergyEntry], source: &EnergyEntry) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..entries.len())
+        .filter(|&index| {
+            entries[index].settings.mode() == TransferMode::Insert
+                && entries[index].key() != source.key()
+        })
+        .collect();
+    order.sort_by(|&left, &right| {
+        let (left, right) = (&entries[left], &entries[right]);
+        right
+            .settings
+            .priority()
+            .cmp(&left.settings.priority())
+            .then_with(|| left.key().cmp(&right.key()))
+    });
+    order
 }
 
 /// One cable walk's visit budget: the most cells a single traversal reads. A cable network is/// player-built, so its size is not ours to trust; the walk stops at the budget and the caller
@@ -1189,9 +1421,12 @@ mod tests {
     fn channel_and_mode_names_round_trip() {
         assert_eq!(ChannelType::named("item"), Some(ChannelType::Item));
         assert_eq!(ChannelType::named("none"), Some(ChannelType::None));
-        assert_eq!(ChannelType::named("energy"), None);
+        // `energy` landed in 0.2.5; `fluid` and `logic` stay unnamed gaps.
+        assert_eq!(ChannelType::named("energy"), Some(ChannelType::Energy));
+        assert_eq!(ChannelType::named("fluid"), None);
         assert_eq!(ChannelType::Item.name(), "item");
         assert_eq!(ChannelType::None.name(), "none");
+        assert_eq!(ChannelType::Energy.name(), "energy");
         assert_eq!(TransferMode::named("ins"), Some(TransferMode::Insert));
         assert_eq!(TransferMode::named("ext"), Some(TransferMode::Extract));
         assert_eq!(TransferMode::named("insert"), None);
@@ -1624,5 +1859,101 @@ mod tests {
             "only the room left is taken"
         );
         assert_eq!(charge_accepted(CONTROLLER_CAPACITY_FE, 500), 0);
+    }
+
+    // Energytransport slice (0.2.5) — the energy channel, moving FE on a
+    // channel (`EnergyChannelSettings.java`, `EnergyConnectorSettings.java`).
+
+    #[test]
+    fn an_energy_channel_is_named_and_enabled_like_the_jars() {
+        assert_eq!(ChannelType::named("energy"), Some(ChannelType::Energy));
+        assert_eq!(ChannelType::Energy.name(), "energy");
+        assert_eq!(ChannelType::named("fluid"), None, "fluid stays a gap");
+        // Enabled unless none, entries or not (as upstream `ChannelInfo`).
+        let controller = Controller::new().with_channel(2, Channel::new(ChannelType::Energy));
+        assert_eq!(enabled_channels(&controller), 1);
+    }
+
+    #[test]
+    fn a_fresh_energy_connector_uses_the_jars_default_rate() {
+        // `Config.maxRfRateNormal` = 10,000 FE/tick is the rate a connector
+        // with no GUI rate (`getRateOrMax`, EnergyChannelSettings.java:288-296).
+        assert_eq!(DEFAULT_ENERGY_RATE_FE, 10_000);
+        let settings = EnergySettings::new(TransferMode::Extract);
+        assert_eq!(settings.rate(), DEFAULT_ENERGY_RATE_FE);
+        assert_eq!(settings.priority(), DEFAULT_PRIORITY);
+        assert_eq!(settings.mode(), TransferMode::Extract);
+        // A GUI rate replaces the default; zero moves nothing.
+        assert_eq!(settings.clone().with_rate(250).rate(), 250);
+        assert_eq!(settings.clone().with_rate(0).rate(), 0);
+        assert_eq!(settings.with_priority(-3).priority(), -3);
+    }
+
+    #[test]
+    fn one_transfer_is_the_smaller_of_the_two_rates() {
+        // `insertEnergy` offers each consumer min(rate, remaining) and a
+        // producer is debited only what was inserted: the move is bounded
+        // by both ends (EnergyChannelSettings.java:135,192).
+        assert_eq!(energy_offer(10_000, 250), 250);
+        assert_eq!(energy_offer(250, 10_000), 250);
+        assert_eq!(energy_offer(0, 10_000), 0);
+        assert_eq!(energy_offer(10_000, 0), 0);
+    }
+
+    #[test]
+    fn energy_entries_order_by_priority_like_the_jars() {
+        // Extractors and consumers are both sorted highest priority first
+        // (`EnergyChannelSettings.updateCache:262-263`).
+        let entries = [
+            EnergyEntry {
+                connector: [1, 100, 0],
+                side: WEST,
+                settings: EnergySettings::new(TransferMode::Extract).with_priority(1),
+            },
+            EnergyEntry {
+                connector: [4, 100, 0],
+                side: EAST,
+                settings: EnergySettings::new(TransferMode::Insert).with_priority(0),
+            },
+            EnergyEntry {
+                connector: [7, 100, 0],
+                side: EAST,
+                settings: EnergySettings::new(TransferMode::Insert).with_priority(9),
+            },
+            EnergyEntry {
+                connector: [9, 100, 0],
+                side: WEST,
+                settings: EnergySettings::new(TransferMode::Extract).with_priority(5),
+            },
+        ];
+        assert_eq!(energy_extractors(&entries), [3, 0]);
+        // The extracting side itself is never its own destination.
+        assert_eq!(energy_inserters(&entries, &entries[0]), [2, 1]);
+    }
+
+    #[test]
+    fn the_energy_settings_round_trip_and_damaged_ones_drop() {
+        let channel = Channel::new(ChannelType::Energy).with_energy_entry(EnergyEntry {
+            connector: [44, 100, 6],
+            side: WEST,
+            settings: EnergySettings::new(TransferMode::Extract)
+                .with_priority(3)
+                .with_rate(250),
+        });
+        let saved = channel.save();
+        let loaded = Channel::load(ChannelType::Energy, &saved);
+        assert_eq!(loaded, channel);
+        let settings = loaded
+            .energy_entry([44, 100, 6], WEST)
+            .expect("the energy entry loads");
+        assert_eq!(settings.rate(), 250);
+        assert_eq!(settings.priority(), 3);
+        // An energy save cannot be read as item settings, and a damaged
+        // energy entry is dropped rather than read as something else.
+        assert!(Channel::load(ChannelType::Item, &saved).is_empty());
+        assert!(Channel::load(ChannelType::Energy, "44,100,6,west,ext,nope,1,2").is_empty());
+        // Removing the side leaves the channel empty (its tick-cost rule
+        // still counts it enabled, as upstream's type-based rule does).
+        assert!(channel.without_energy_entry([44, 100, 6], WEST).is_empty());
     }
 }

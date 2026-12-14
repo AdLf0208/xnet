@@ -16,15 +16,16 @@ use mod_api::{
     BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart, Capability,
     Command, CommandArgumentValue, CommandInvocation, Compound, Direction, ENERGY, Flow, Host,
     HostTransaction, ITEMS, ItemResource, LevelRef, RegisterCommandsEvent, ResourceHandler,
-    ServerHost, Tag, Text,
+    ServerHost, Tag, Text, move_energy,
 };
 
 use crate::runtime::{
     CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE, Channel,
-    ChannelMode, ChannelType, Controller, Entry, FACE_COUNT, FACE_NAMES, ItemSettings,
-    MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE,
-    Pos, SINGLE_AMOUNT, StackMode, TransferMode, consume, destination_plan, diagnostics_permitted,
-    enabled_channels, face_named, is_operation_tick, next_offset, on_network, opposite, phase_of,
+    ChannelMode, ChannelType, Controller, EnergyEntry, EnergySettings, Entry, FACE_COUNT,
+    FACE_NAMES, ItemSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS,
+    OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, StackMode, TransferMode, consume,
+    destination_plan, diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters,
+    energy_offer, face_named, is_operation_tick, next_offset, on_network, opposite, phase_of,
     prune_known, step, walk_network,
 };
 
@@ -584,6 +585,68 @@ fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Ch
     }
 }
 
+/// Run one tick of one energy channel: pay the operation cost once
+/// (`EnergyChannelSettings.java:84-86` — before any distribution, spent
+/// whether or not a producer holds FE), then move FE from its extractors to
+/// its inserters, each transfer bounded by both ends' rates and atomic in
+/// one transaction (`move_energy`), so a source loses exactly what a sink
+/// gains. A side whose block answers no `ENERGY` handler, or a connector
+/// off the live network, is skipped, as upstream's cache requires an
+/// energy block entity behind the connector (`:107-109,180`).
+fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
+    let entries = channel.energy_entries();
+    if entries.is_empty() {
+        return;
+    }
+    match consume(*run.energy, OPERATION_COST_FE) {
+        Some(rest) => *run.energy = rest,
+        None => return,
+    }
+    run.controllers
+        .lock()
+        .expect("the operations lock is held for one write")
+        .note_operations(run.level, run.controller, 1);
+    // What each inserter may still take this tick (its rate), by entry index.
+    let mut budgets: Vec<u32> = entries.iter().map(|entry| entry.settings.rate()).collect();
+    for &source_index in &energy_extractors(entries) {
+        let source = &entries[source_index];
+        if !on_network(run.network, source.connector) {
+            continue;
+        }
+        let from = step(source.connector, source.side);
+        let from_face = Direction::ALL[opposite(source.side)];
+        let Some(source_cap) = run.level.capability(host, &ENERGY, from, Some(from_face)) else {
+            continue;
+        };
+        let mut offered = source.settings.rate();
+        for &target_index in &energy_inserters(entries, source) {
+            if offered == 0 {
+                break;
+            }
+            let target = &entries[target_index];
+            if !on_network(run.network, target.connector) {
+                continue;
+            }
+            let want = energy_offer(offered, budgets[target_index]);
+            if want == 0 {
+                continue;
+            }
+            let to = step(target.connector, target.side);
+            let to_face = Direction::ALL[opposite(target.side)];
+            let Some(target_cap) = run.level.capability(host, &ENERGY, to, Some(to_face)) else {
+                continue;
+            };
+            let moved = host
+                .transaction(|host, tx| {
+                    move_energy(host, &source_cap, &target_cap, want, tx).map_err(|_| ())
+                })
+                .unwrap_or(0);
+            offered -= moved;
+            budgets[target_index] -= moved;
+        }
+    }
+}
+
 /// After the level's tick: run every item channel of every controller queued
 /// this tick.
 pub(crate) fn run_controllers(
@@ -622,7 +685,7 @@ pub(crate) fn run_controllers(
             }
             if let Some(rest) = consume(buffer, CHANNEL_COST_FE_PER_TICK) {
                 buffer = rest;
-                if channel.kind() == ChannelType::Item {
+                if channel.kind() != ChannelType::None {
                     runnable.push((index, channel.clone()));
                 }
             }
@@ -632,19 +695,19 @@ pub(crate) fn run_controllers(
         {
             let network: BTreeSet<Pos> = network.into_iter().collect();
             for (index, channel) in runnable {
-                run_channel(
-                    host,
-                    &mut ChannelRun {
-                        level,
-                        network: &network,
-                        controller: controller_pos,
-                        index,
-                        controllers,
-                        game_time,
-                        energy: &mut buffer,
-                    },
-                    &channel,
-                );
+                let mut run = ChannelRun {
+                    level,
+                    network: &network,
+                    controller: controller_pos,
+                    index,
+                    controllers,
+                    game_time,
+                    energy: &mut buffer,
+                };
+                match channel.kind() {
+                    ChannelType::Energy => run_energy_channel(host, &mut run, &channel),
+                    _ => run_channel(host, &mut run, &channel),
+                }
             }
         }
         // One merge for the tick's whole spend (tick costs and operation
@@ -712,6 +775,21 @@ fn settings_line(entry: &Entry) -> String {
         interval = entry.settings.interval(),
         priority = entry.settings.priority(),
         stock = stock_phrase(entry),
+    )
+}
+
+/// An energy connector side's settings as one readout line: side, mode,
+/// rate in FE per tick, and priority.
+fn energy_settings_line(entry: &EnergyEntry) -> String {
+    format!(
+        "{x},{y},{z} {side} {mode}, {rate} FE/tick, priority {priority}",
+        x = entry.connector[0],
+        y = entry.connector[1],
+        z = entry.connector[2],
+        side = FACE_NAMES[entry.side],
+        mode = mode_word(entry.settings.mode()),
+        rate = entry.settings.rate(),
+        priority = entry.settings.priority(),
     )
 }
 
@@ -822,6 +900,11 @@ fn controller_info(
         if channel.kind() == ChannelType::None {
             continue;
         }
+        let sides = if channel.kind() == ChannelType::Energy {
+            channel.energy_entries().len()
+        } else {
+            channel.entries().len()
+        };
         feedback(
             host,
             &format!(
@@ -830,7 +913,7 @@ fn controller_info(
                 pos[1],
                 pos[2],
                 channel.kind().name(),
-                channel.entries().len(),
+                sides,
                 channel.mode().name()
             ),
         );
@@ -843,6 +926,18 @@ fn controller_info(
                     pos[1],
                     pos[2],
                     settings_line(entry)
+                ),
+            );
+        }
+        for entry in channel.energy_entries() {
+            feedback(
+                host,
+                &format!(
+                    "XNet controller at {},{},{}: channel {index} {}",
+                    pos[0],
+                    pos[1],
+                    pos[2],
+                    energy_settings_line(entry)
                 ),
             );
         }
@@ -890,6 +985,22 @@ fn connector_info(
                     ),
                 );
             }
+            for entry in channel.energy_entries() {
+                if entry.connector != pos {
+                    continue;
+                }
+                listed += 1;
+                feedback(
+                    host,
+                    &format!(
+                        "XNet connector at {},{},{}: channel {index} {}",
+                        pos[0],
+                        pos[1],
+                        pos[2],
+                        energy_settings_line(entry)
+                    ),
+                );
+            }
         }
     }
     if listed == 0 {
@@ -921,6 +1032,7 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet amount <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet count <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <count:word>",
         "xnet mode <pos:block_pos> <channel:integer> <mode:word>",
+        "xnet rate <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <fe:integer>",
         "xnet charge <pos:block_pos> <amount:integer>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
@@ -1013,11 +1125,12 @@ fn reset_offset(controllers: &Mutex<Controllers>, level: LevelRef, pos: Pos, ind
         .remember_offset(level, pos, index, 0);
 }
 
-/// Push up to `amount` FE into the controller at `pos` through its `ENERGY`
+/// Push up to `amount` FE into the block at `pos` through its `ENERGY`
 /// capability, one capped insert at a time in one transaction (the surface a
-/// generator or an energy channel fills), and read back what it holds.
-/// Returns how much went in.
-fn charge_controller(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u32) -> u32 {
+/// generator or an energy channel fills: the controller, or any block
+/// answering `ENERGY`, such as a sibling mod's storage). Returns how much
+/// went in.
+fn charge_at(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u32) -> u32 {
     host.transaction(|host, tx| -> Result<u32, ()> {
         let Some(handler) = level.capability(host, &ENERGY, pos, Some(Direction::Up)) else {
             return Ok(0);
@@ -1085,7 +1198,7 @@ pub(crate) fn run_command(
             ) else {
                 feedback(
                     host,
-                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item>",
+                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy>",
                 );
                 return Flow::Cancel;
             };
@@ -1094,7 +1207,7 @@ pub(crate) fn run_command(
                 return Flow::Cancel;
             };
             let Some(kind) = ChannelType::named(kind) else {
-                feedback(host, "XNet: the channel kind is none or item.");
+                feedback(host, "XNet: the channel kind is none, item or energy.");
                 return Flow::Cancel;
             };
             // Changing the kind replaces the channel's settings, as the channel
@@ -1131,13 +1244,20 @@ pub(crate) fn run_command(
                 feedback(host, "XNet: the mode is ins or ext.");
                 return Flow::Cancel;
             };
-            let entry = Entry {
-                connector,
-                side,
-                settings: ItemSettings::new(mode),
-            };
             let edited = edit_channel(host, level, pos, index, |channel| {
-                Some(channel.with_entry(entry))
+                if channel.kind() == ChannelType::Energy {
+                    Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings: EnergySettings::new(mode),
+                    }))
+                } else {
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings: ItemSettings::new(mode),
+                    }))
+                }
             });
             match edited {
                 Ok(_) => feedback(
@@ -1164,8 +1284,13 @@ pub(crate) fn run_command(
                 return Flow::Cancel;
             };
             let edited = edit_channel(host, level, pos, index, |channel| {
-                channel.entry(connector, side)?;
-                Some(channel.without(connector, side))
+                if channel.kind() == ChannelType::Energy {
+                    channel.energy_entry(connector, side)?;
+                    Some(channel.without_energy_entry(connector, side))
+                } else {
+                    channel.entry(connector, side)?;
+                    Some(channel.without(connector, side))
+                }
             });
             match edited {
                 Ok(_) => feedback(
@@ -1230,15 +1355,27 @@ pub(crate) fn run_command(
                 return Flow::Cancel;
             };
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = channel
-                    .entry(connector, side)?
-                    .clone()
-                    .with_priority(priority);
-                Some(channel.with_entry(Entry {
-                    connector,
-                    side,
-                    settings,
-                }))
+                if channel.kind() == ChannelType::Energy {
+                    let settings = channel
+                        .energy_entry(connector, side)?
+                        .clone()
+                        .with_priority(priority);
+                    Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                } else {
+                    let settings = channel
+                        .entry(connector, side)?
+                        .clone()
+                        .with_priority(priority);
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
             });
             match edited {
                 Ok(_) => feedback(
@@ -1505,6 +1642,51 @@ pub(crate) fn run_command(
             }
             Flow::Cancel
         }
+        ["xnet", "rate"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet rate <x> <y> <z> <channel> <cx> <cy> <cz> <side> <fe>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(fe) = arg_int(command, "fe").and_then(|fe| u32::try_from(fe).ok()) else {
+                feedback(host, "XNet: the rate is a whole number of FE per tick.");
+                return Flow::Cancel;
+            };
+            let is_energy = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).map(|channel| channel.kind()))
+                == Some(ChannelType::Energy);
+            if !is_energy {
+                feedback(host, "XNet: that channel is not an energy channel.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel.energy_entry(connector, side)?.clone().with_rate(fe);
+                Some(channel.with_energy_entry(EnergyEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(channel) => {
+                    let shown = channel
+                        .energy_entry(connector, side)
+                        .map_or(0, EnergySettings::rate);
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet: {},{},{} {} moves {shown} FE/tick",
+                            connector[0], connector[1], connector[2], FACE_NAMES[side]
+                        ),
+                    );
+                }
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
         ["xnet", "charge"] => {
             let (Some(pos), Some(amount)) = (arg_pos(command, "pos"), arg_int(command, "amount"))
             else {
@@ -1519,12 +1701,21 @@ pub(crate) fn run_command(
                 feedback(host, "XNet: the blocks are not registered.");
                 return Flow::Cancel;
             };
-            if level.block(host, pos) != Some(keys.controller) {
-                feedback(host, "XNet: no controller there.");
+            let is_controller = level.block(host, pos) == Some(keys.controller);
+            // Any block answering `ENERGY` may be charged the same way (the
+            // harness surface a generator would use); a block with neither a
+            // controller nor an energy handler is refused.
+            let handler = level.capability(host, &ENERGY, pos, Some(Direction::Up));
+            if !is_controller && handler.is_none() {
+                feedback(host, "XNet: no controller or energy buffer there.");
                 return Flow::Cancel;
             }
-            let moved = charge_controller(host, level, pos, amount);
-            let stored = energy_at(host, &keys, level, pos);
+            let moved = charge_at(host, level, pos, amount);
+            let stored = if is_controller {
+                energy_at(host, &keys, level, pos)
+            } else {
+                handler.as_ref().map_or(0, |handler| handler.amount(host))
+            };
             feedback(
                 host,
                 &format!(
