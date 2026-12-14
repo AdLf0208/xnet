@@ -229,6 +229,43 @@ def main() -> int:
         ],
     )
 
+    # advanced_connector_blue: C o / d r (a normal connector upgraded with a
+    # diamond and an ender pearl). The differential swaps the connector for
+    # stone and must craft nothing.
+    check(
+        "advanced connector: connector + ender pearl + diamond + redstone",
+        [
+            ("xnet:connector_blue", 1),
+            ("minecraft:ender_pearl", 1),
+            ("minecraft:diamond", 1),
+            ("minecraft:redstone", 1),
+        ],
+        [
+            ("xnet:connector_blue", [100]),
+            ("minecraft:ender_pearl", [101]),
+            ("minecraft:diamond", [103]),
+            ("minecraft:redstone", [104]),
+        ],
+        "xnet:advanced_connector_blue",
+        1,
+        ["xnet:connector_blue", "minecraft:ender_pearl", "minecraft:diamond", "minecraft:redstone"],
+    )
+    empty_control(
+        "advanced connector with stone instead of a connector -> nothing",
+        [
+            ("minecraft:stone", 1),
+            ("minecraft:ender_pearl", 1),
+            ("minecraft:diamond", 1),
+            ("minecraft:redstone", 1),
+        ],
+        [
+            ("minecraft:stone", [100]),
+            ("minecraft:ender_pearl", [101]),
+            ("minecraft:diamond", [103]),
+            ("minecraft:redstone", [104]),
+        ],
+    )
+
     # The controller recipe (ICI/rFr/igi) centres on rftoolsbase:machine_frame,
     # which the parent package carries and `tools/e2e.sh` loads as a second
     # --dev-mod: in this two-package game it crafts x1 with every ingredient

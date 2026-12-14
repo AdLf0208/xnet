@@ -23,8 +23,10 @@ use mod_api::{
     Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
 };
 
-use crate::network::{ConnectorSignal, ControllerEntity, Controllers};
-use crate::runtime::{CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE};
+use crate::network::{AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers};
+use crate::runtime::{
+    ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
+};
 
 /// The mod's session state: the controllers its block entities ticked.
 #[derive(Default)]
@@ -72,6 +74,33 @@ impl Hooks for Mod {
         let connector = registrar.block_key("xnet:connector");
         registrar.attach_block_part(
             connector,
+            "connector_signal",
+            Arc::new(ConnectorSignal::new(Arc::clone(&self.controllers))),
+        );
+        // The advanced connector (`AdvancedConnectorBlock` extends
+        // `ConnectorBlock` upstream): same signal part, its own block
+        // entity type, and the FE buffer only its tile entity overrides
+        // (`getMaxEnergy`, `Config.maxRfAdvancedConnector` = 500,000 FE).
+        // Receive-only like the controller's: upstream's connector energy
+        // handler accepts allowance-gated inserts and extracts nothing.
+        let advanced = registrar.block_key("xnet:advanced_connector");
+        registrar.block_energy(
+            &advanced,
+            ModEnergyBuffer {
+                capacity: i32::try_from(ADVANCED_CONNECTOR_CAPACITY_FE).unwrap_or(i32::MAX),
+                max_insert: i32::try_from(CONTROLLER_MAX_RECEIVE_FE).unwrap_or(i32::MAX),
+                max_extract: 0,
+                insert_faces: [true; 6],
+                extract_faces: [false; 6],
+            },
+        );
+        let advanced_kind = registrar
+            .block_entity_type("advanced_connector")
+            .blocks(&["advanced_connector"])
+            .build();
+        let _ = registrar.block_entity_part(&advanced_kind, AdvancedConnectorEntity);
+        registrar.attach_block_part(
+            advanced,
             "connector_signal",
             Arc::new(ConnectorSignal::new(Arc::clone(&self.controllers))),
         );

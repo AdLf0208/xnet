@@ -21,21 +21,23 @@ use mod_api::{
 };
 
 use crate::runtime::{
-    CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE, Channel,
-    ChannelMode, ChannelType, Controller, EnergyEntry, EnergySettings, Entry, FACE_COUNT,
-    FACE_NAMES, FluidEntry, FluidSettings, ItemSettings, LogicEntry, LogicRole, LogicSettings,
-    MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE,
-    Pos, SINGLE_AMOUNT, SensorOperator, StackMode, TransferMode, channel_logic_bit, consume,
-    destination_plan, diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters,
-    energy_offer, face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval,
-    fluid_offer, is_operation_tick, next_offset, on_network, opposite, phase_of, prune_known, step,
-    walk_network,
+    ADVANCED_CONNECTOR_CAPACITY_FE, CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE,
+    CONTROLLER_MAX_RECEIVE_FE, Channel, ChannelMode, ChannelType, Controller, EnergyEntry,
+    EnergySettings, Entry, FACE_COUNT, FACE_NAMES, FluidEntry, FluidSettings, ItemSettings,
+    LogicEntry, LogicRole, LogicSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS, MAX_NETWORK_VISITS,
+    OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, SensorOperator, StackMode,
+    TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan, diagnostics_permitted,
+    enabled_channels, energy_extractors, energy_inserters, energy_offer, face_named, face_normal,
+    fluid_extractors, fluid_inserters, fluid_interval, fluid_offer, is_operation_tick, next_offset,
+    on_network, opposite, phase_of, prune_known, step, walk_network,
 };
 
 /// The controller block (and its item).
 pub(crate) const CONTROLLER: &str = "xnet:controller";
 /// The connector block; its item is `xnet:connector_blue`.
 pub(crate) const CONNECTOR: &str = "xnet:connector";
+/// The advanced connector block; its item is `xnet:advanced_connector_blue`.
+pub(crate) const ADVANCED_CONNECTOR: &str = "xnet:advanced_connector";
 /// The cable block; its item is `xnet:netcable_blue`.
 pub(crate) const CABLE: &str = "xnet:netcable";
 
@@ -44,6 +46,7 @@ pub(crate) const CABLE: &str = "xnet:netcable";
 struct Keys {
     controller: BlockKey,
     connector: BlockKey,
+    advanced_connector: BlockKey,
     cable: BlockKey,
 }
 
@@ -52,6 +55,7 @@ fn keys(host: &dyn Host) -> Option<Keys> {
     Some(Keys {
         controller: host.block_key(CONTROLLER)?,
         connector: host.block_key(CONNECTOR)?,
+        advanced_connector: host.block_key(ADVANCED_CONNECTOR)?,
         cable: host.block_key(CABLE)?,
     })
 }
@@ -207,6 +211,19 @@ impl ControllerEntity {
 
 #[mod_api::horizon_part]
 impl BlockPart for ControllerEntity {}
+
+/// The part attached to the advanced connector's block entity type: it never
+/// ticks (the connector's FE buffer is passive storage, as upstream's
+/// `energy` int is), it only makes the entity exist so the declared energy
+/// buffer has its saved compound to live in — the fluxnetworks buffer
+/// precedent of a part per declared buffer block.
+pub(crate) struct AdvancedConnectorEntity;
+
+#[mod_api::horizon_part]
+impl BlockPart for AdvancedConnectorEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for AdvancedConnectorEntity {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for ControllerEntity {
@@ -398,7 +415,7 @@ fn write_energy(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u3
 /// Whether `pos` holds a cable or a connector, the two blocks a network is made
 /// of (upstream's blob holds both; the controller is the network's provider).
 fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
-    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.connector)
+    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.connector || block == keys.advanced_connector)
 }
 
 /// The contiguous run of cables and connectors `start` belongs to, in a stable order, read
@@ -423,7 +440,9 @@ fn controller_network(
 ) -> Option<Vec<Pos>> {
     let mut connectors: Vec<Pos> = (0..FACE_COUNT)
         .map(|face| step(controller, face))
-        .filter(|&beside| level.block(host, beside) == Some(keys.connector))
+        .filter(|&beside| {
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.advanced_connector)
+        })
         .collect();
     connectors.sort_unstable();
     let start = connectors.first().copied()?;
@@ -1338,6 +1357,21 @@ fn connector_info(
             }
         ),
     );
+    // An advanced connector's own FE buffer (upstream's `energy` store,
+    // `ConnectorTileEntity.java:186,200`, capacity `Config.java:101-103`),
+    // read through its declared ENERGY buffer: the parsed capacity proof.
+    if level.block(host, pos) == Some(keys.advanced_connector) {
+        let held = level
+            .capability(host, &ENERGY, pos, Some(Direction::Up))
+            .map_or(0, |handler| handler.amount(host));
+        feedback(
+            host,
+            &format!(
+                "XNet connector at {},{},{}: energy {held}/{ADVANCED_CONNECTOR_CAPACITY_FE} FE",
+                pos[0], pos[1], pos[2]
+            ),
+        );
+    }
     let mut listed = 0;
     for controller_pos in known_controllers(host, keys, level, controllers) {
         let Some(controller) = controller_at(host, keys, level, controller_pos) else {
@@ -1593,7 +1627,9 @@ pub(crate) fn run_command(
                 Some((keys, block)) if block == keys.controller => {
                     controller_info(host, &keys, level, pos, controllers);
                 }
-                Some((keys, block)) if block == keys.connector => {
+                Some((keys, block))
+                    if block == keys.connector || block == keys.advanced_connector =>
+                {
                     connector_info(host, &keys, level, pos, controllers);
                 }
                 _ => feedback(host, "XNet: no controller or connector at that position."),
@@ -1781,9 +1817,16 @@ pub(crate) fn run_command(
             };
             let Some(ticks) = arg_int(command, "ticks").and_then(|ticks| u32::try_from(ticks).ok())
             else {
-                feedback(host, "XNet: the interval is 5 to 200 ticks.");
+                feedback(host, "XNet: the interval is a whole number of ticks.");
                 return Flow::Cancel;
             };
+            // The speed list depends on the connector kind: an advanced
+            // connector floors at 5 ticks, a normal one at 10 (upstream
+            // `Constants.SPEEDS`/`ADVANCED_SPEEDS`), judged by the block
+            // actually standing at the connector position.
+            let advanced = keys(host)
+                .is_some_and(|keys| level.block(host, connector) == Some(keys.advanced_connector));
+            let ticks = clamp_speed(ticks, advanced);
             let edited = edit_channel(host, level, pos, index, |channel| {
                 let settings = channel.entry(connector, side)?.clone().with_interval(ticks);
                 Some(channel.with_entry(Entry {

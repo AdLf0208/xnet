@@ -1,7 +1,9 @@
 {
+  "block.xnet.advanced_connector": "Advanced Connector",
   "block.xnet.connector": "Connector",
   "block.xnet.controller": "Controller",
   "block.xnet.netcable": "Network Cable",
+  "item.xnet.advanced_connector_blue": "Blue Advanced Connector",
   "item.xnet.connector_blue": "Blue Connector",
   "item.xnet.controller": "Controller",
   "item.xnet.netcable_blue": "Blue Network Cable",

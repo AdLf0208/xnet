@@ -1,14 +1,19 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.7** — a logic channel thresholds a boolean on a
-> channel: an RS sensor over a gt 5 threshold drives a DIRECT output to its
-> configured `redstoneOut` exactly (sink parsed 7 from a source at 12), at
-> 1 FE/tick and no operation cost (re-scoped gate named the
-> integrateddynamics writer→reader pair; see
-> [`## Logicchannel2`](#logicchannel2--moving-a-boolean-on-a-channel-027) at
-> the end). 0.2.6 (fluid-channel transport) is below it, 0.2.5
-> (energy-channel transport) below that, 0.2.4 (the controller's FE buffer
-> and cost) below that, and 0.2.3 (the recut at pin `11cd443`) below that.
+> **Current package: 0.2.8** — recut at pin `7ec3f5b` (the 0.2.7 package
+> above was built at `11cd443`), plus the advanced connector: an advanced
+> extractor at the 5-tick floor moves exactly 20 stone in a 100-tick
+> window where a normal connector at its 10-tick floor moves 10, and its
+> own FE buffer holds exactly 500,000/500,000 FE (see
+> [`## Advancedconnector`](#advancedconnector--recut-at-7ec3f5b-and-the-advanced-connector-028)
+> at the end). The energy (H) and fluid (Q) pair legs are
+> `blocked(parent-pin)` at `7ec3f5b` in that run — fluxnetworks and
+> industrialforegoing still pin `11cd443` — while the logic pair leg
+> (integrateddynamics at `7ec3f5b`) is green. 0.2.7 (logic channel, pin
+> `11cd443`) is below it, 0.2.6 (fluid-channel transport) below that,
+> 0.2.5 (energy-channel transport) below that, 0.2.4 (the controller's FE
+> buffer and cost) below that, and 0.2.3 (the recut at pin `11cd443`)
+> below that.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -118,7 +123,9 @@ Not implemented (planned slices):
    (`## Energytransport`), fluid-channel transport in 0.2.6
    (`## Fluidchannel2`) and logic-channel transport in 0.2.7
    (`## Logicchannel2`) — all four channel kinds now move their payload.
-2. **The advanced connector** (faster interval list from 5 ticks, 500,000 FE).
+2. **The advanced connector's remaining surfaces** (its energy/fluid rate
+   caps and the advanced access-side rule). The block, item, FE buffer and
+   5-tick floor landed in 0.2.8 (`## Advancedconnector`).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
 4. **The other four cable colours** and the routing colour with routers and wireless routers.
 5. **Antennas, facades and the redstone proxy** (the jar's `antenna`, `antenna_base`,
@@ -1630,31 +1637,178 @@ after verification; delivered package in the port root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Advancedconnector — recut at `7ec3f5b` and the advanced connector (0.2.8)
+
+*Gap lines closed/addressed*: the recut of the 0.2.7 package
+(88,590 B, sha256 `1015ee636fa463990cbc1edb24717acb6f8078a3af3450d31ce08a10b79e121e`
+at pin `11cd443`) to the campaign pin `7ec3f5b`, and gap 2, `the advanced
+connector (faster interval list from 5 ticks, 500,000 FE)` — the block,
+its item, its FE buffer and the 5-tick floor. Full logs:
+`ports/_shared/evidence/xnet-advancedconnector/` (`recut-gate.log`,
+`gate.log`). Queue checked first: local 5/5 running, 14 waiting — every
+compile step forwarded; no orphan xnet lease. Siblings read-only, sha
+logged per run: `rftoolsbase` content `9f8ddb07…` (38,320 B),
+`fluxnetworks` 0.2.15 (`35faaf79…`, 193,422 B), `industrialforegoing`
+0.2.38 (`95a5f795…`, 760,256 B), `integrateddynamics` 0.2.9
+(`9a0958bc…`, 85,225 B at pin `7ec3f5b`).
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged). The repin's
+breaking subset (`var/migration/repin-7ec3f5b.md` §3) touches no surface
+this port uses; the recut needed **zero code adaptations** — 42 runtime
+tests green at the new pin before any advanced edit (`recut-test.log`),
+and the package build/check/fits followed on the same sources.
+
+### The recut + parent gate (executed FIRST, logged)
+
+Manifests moved `11cd443` → `7ec3f5b` (version stays 0.2.7 for the recut
+proof; the landed advanced work bumps to 0.2.8 below). Parent pins
+measured read-only: **integrateddynamics 0.2.9 @7ec3f5b agrees** — the
+logic pair legs (R) ran at the new pin. **fluxnetworks 0.2.15 and
+industrialforegoing 0.2.38 still pin `11cd443`** — their pair legs are
+`blocked(parent-pin)` at `7ec3f5b`, stated in the run itself
+(`BLOCKED(parent-pin): energy legs H0/H/H2 skipped…` /
+`BLOCKED(parent-pin): fluid legs Q/Q2 skipped…`, e2e log) and gated in
+the harness by sibling registration, so the legs re-enable unchanged
+when those siblings recut. Order deviation, recorded: the local
+launcher-export queue was ~17 deep, so the advanced implementation
+proceeded while the scoped-local launcher builds queued; the recut
+behavioral legs are therefore proven on the final 0.2.8 bytes (a superset
+run: A–G, R, V, D, P, E all green at `7ec3f5b`), with the recut runtime
+green (42 tests) recorded before any advanced edit.
+
+### The advanced gate (upstream measured, file+line in gate.log)
+
+Cloned `McJtyMods/XNet` branch `1.21_neo` shallow for the gate (tip
+`4873d52`, version 1.21-7.0.10; every cited value identical in the pack
+jar's 7.0.7 findings), then deleted:
+
+| Rule | Upstream | Here |
+|---|---|---|
+| capacity | `AdvancedConnectorTileEntity.getMaxEnergy()` → `Config.maxRfAdvancedConnector` = **500,000** (`AdvancedConnectorTileEntity.java:12-15`, `Config.java:101-103`); normal connector 50,000 (`:98-100`) | declared `block_energy` buffer (500,000, receive-only) + BE type + minimal non-ticking BE part (fluxnetworks buffer precedent); `/xnet info` reads it back parsed |
+| speed list | `ADVANCED_SPEEDS` 5..200 step 5 vs `SPEEDS` 10..200 step 10 (`Constants.java:6-14`); GUI picks by connector kind (`ItemConnectorSettings.java:181-182`) | `speed_floor`/`clamp_speed` (normal floor 10, advanced 5); `/xnet speed` clamps by the block standing at the connector |
+| rates (gap) | `maxRfRateAdvanced` 100,000, `maxFluidRateAdvanced` 5,000 (`Config.java:107-115`) | not carried: energy/fluid entries keep normal rates on advanced connectors (recorded gap) |
+| access side (gap) | advanced uses `settings.getFacing()` as access side (`ItemChannelSettings.java:548-554`) | sided access kept for all connectors (observable only on side-sensitive containers) |
+| recipe/loot | blue: connector + diamond + `c:ender_pearls` + redstone; loot drops the colour item | mirrored (one colour, unconditional drop) |
+
+### Red → green
+
+Tests first (forwarded): **15 compile errors** (`ADVANCED_CONNECTOR_CAPACITY_FE`,
+`speed_floor`, `clamp_speed` missing), `TEST_EXIT:101` — `red-test.log`.
+Green: **44 passed** (`test.log`, forwarded; re-run after the BE-part
+addition). Clippy exit 0 forwarded; fmt exit 0 forwarded (hunks applied
+locally). Content mirrored from the connector: block/item JSON,
+blockstate (same core/arm models), recipe, loot, `#xnet:advanced_connectors`
+tag, `cable_connects` membership, lang lines — regenerated text, zero
+jar-derived bytes.
+
+### In game (phase V/V2, quoted from `e2e-advancedconnector.log`, EXIT:0)
+
+Two-native game at `7ec3f5b`: xnet 0.2.8 + integrateddynamics 0.2.9
+launcher exports merged (`native-mods.json` mods `[xnet 0.2.8,
+integrateddynamics 0.2.9]`, identical `horizon-client` sha
+`93cfa1e7…`), rftoolsbase content as `--dev-mod` for P; exports built
+scoped-local with the pinbuilt launcher override (forwarded attempts
+logged: shared launcher refuses pin `11cd443` data on the remote;
+`launcher-build-xnet.log`), merged locally and rsynced far-side;
+prepared resources rsynced far-side; legs forwarded. Sibling shas
+logged at the head of the run (`PARENT … 9f8ddb07…`, `FLUX …
+35faaf79…`, `IF … 95a5f795…`, `ID … 9a0958bc…`).
+
+```
+  advanced window: 20 stone moved in 20 paid operation(s) at 5 ticks each (buffer 0 FE)
+  normal window (differential): 10 stone moved in 10 paid operation(s) at the 10-tick floor (buffer 0 FE)
+  advanced buffer: 500000/500000 FE parsed, overcharge refused
+```
+
+Frozen windows are exact by construction: a 140 FE charge is 100 paid
+ticks × 1 FE + 20 due operations × 2 FE at the 5-tick floor; the
+normal net's 120 FE is the same 100 ticks at its 10-tick floor (its
+request for 5 clamped to 10 in the parsed readout before the window).
+The buffer leg charges 600,000 FE through the connector's ENERGY
+capability: exactly 500,000 stored (parsed reply + `info` line
+`energy 500000/500000 FE`), one more FE refused (0 moved). Both survive
+the D relaunch in the same run. Counterfactuals: `SELFTEST=advanced` →
+`FAIL: SELFTEST: the advanced extractor moved 20 stone in 20 paid
+operations at the 5-tick floor, so the check is alive`, `EXIT:1`
+(`e2e-advancedconnector-selftest.log`); unmodded control →
+`FAIL: the connector at 1,100,0 did not register: minecraft:air`,
+`EXIT:1` (`e2e-advancedconnector-control.log`). Legacy legs A–C2, F,
+G–G3, R, R2, D, P (advanced item give/place, recipe craft, loot drop,
+tag match all green), E green in the same run; H/Q print their
+BLOCKED(parent-pin) lines above. Sight: `--offscreen`, no screenshot
+asserted; every number is a parsed value.
+
+### Ladder (0.2.8)
+
+| Step | Result |
+|---|---|
+| recut runtime @7ec3f5b | **42 passed**, `TEST_EXIT:0` — `recut-test.log` (forwarded, zero adaptations) |
+| runtime RED (advanced tests first) | 15 compile errors, `TEST_EXIT:101` — `red-test.log` |
+| runtime GREEN | **44 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` forwarded |
+| build ×2 | byte-identical (`BUILD2_IDENTICAL`), 92,073 B |
+| check | `xnet 0.2.8 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 44 passed / clippy 0) |
+| launcher | xnet `native-7ec3f5b-87202aba64e2` + integrateddynamics `native-7ec3f5b-e5af723233e5` (scoped-local, pinbuilt override; forwarded attempts logged), merged export `xnet-advancedconnector` (mods `[xnet 0.2.8, integrateddynamics 0.2.9]`, `horizon-client` sha `93cfa1e7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–C2, F, G–G3, R, R2, V, V2, D, P, E in one run; H0/H/H2 and Q/Q2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-advancedconnector.log` |
+| selftest (advanced) | `FAIL: SELFTEST: the advanced extractor moved 20 stone…`, `EXIT:1` — `e2e-advancedconnector-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-advancedconnector-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.8**, **92,073 B**, sha256
+`1d8f6d4b8e14e5f3024ee71412f092f42d5cd2594927b107f1c0636153fa047c`, 60
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator appends
+the bump via the publisher onto the retained MR; 0.2.7 stands on PR
+#2130 at the old pin); no registry entry touched. Own `target/` and
+`.horizon` cleaned after verification; delivered package in the port
+root.
+
+### Changelog (0.2.8, for the registry record)
+
+> **0.2.8 — recut at the new pin, and the advanced connector.** The
+> package is rebuilt against Horizon `7ec3f5b` (launcher 0.2.109); the
+> item, energy and logic channels behave as in 0.2.7. New: the advanced
+> connector block and blue item, with its own 500,000 FE buffer
+> (receive-only, read back parsed by `/xnet info`) and the advanced speed
+> list — an extractor on an advanced connector runs at the 5-tick floor
+> where a normal connector floors at 10 ticks (`/xnet speed` clamps each
+> connector kind to its own list). Proven in game: exactly 20 stone
+> moved in a 100-tick window at the advanced floor against 10 on the
+> normal differential, and the buffer holding exactly 500,000/500,000 FE
+> with an overcharge refused. Still to come: the advanced energy/fluid
+> rate caps, the other cable colours, routers and the screens.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** the advanced connector (gap list item 2: "faster interval
-  list from 5 ticks, 500,000 FE"). All four channel kinds now move their
-  payload (`## Logicchannel2` closed the logic kind); the advanced
-  connector is the next unported block family in the jar.
-- **Why it fits the tier:** `machines` — it is a connector variant on the
-  same controller/network: a block entity with its own FE buffer, the
-  advanced speed list (intervals from 5 ticks where the normal connector
-  starts at 10), and entries that behave exactly like the normal
-  connector's on every channel kind.
-- **Gate first:** measure upstream's advanced connector from the jar
-  citations in `FINDINGS.md` (capacity, speed list, cost shape) and the
-  pin surfaces it needs (a second block entity type on a second block,
-  its energy buffer declaration, how an entry names normal vs advanced
-  connectors), or stay blocked with the missing symbol named. Do not
-  fold it into the normal connector silently: upstream ships it as its
-  own block/item.
-- **In-game assertion that proves it:** place an advanced connector in
-  an item network, set its extractor to the advanced minimum interval
-  (5 ticks) and assert parsed movement of one item per 5 ticks against
-  the normal connector's 10-tick floor in the same run (differential),
-  with the controller buffer dropping by the exact jar formula for the
-  paid operations; assert the advanced connector's own FE buffer reads
-  back parsed (`/xnet info`) and refuses/accepts charge at its declared
-  capacity. Counterfactual: `SELFTEST=advanced` fails naming the
-  observed moved count, `EXIT:1`, with the energy H, fluid Q, logic R
-  legs, controller craft and blue place green in the same run.
+- **Family:** the other cable colours and the red routing cable (gap list
+  item 4, first half: "the other four cable colours and the routing
+  colour", routers and wireless routers excluded). The port ships one
+  blue network today (`netcable_blue`/`connector_blue`); upstream ships
+  five colours plus routing, and colours never join across colours.
+- **Why it fits the tier:** `machines` — same controller, entries and
+  transfers; what changes is network identity: a controller inherits its
+  colour from a touched connector (upstream `findNeighbourConnector`),
+  and the walk stays within one colour. Content: four more cable and
+  connector colour pairs (blocks are colourless upstream, items carry
+  the colour), recipes and loot per colour.
+- **Gate first:** measure upstream's colour model from the jar
+  (`CableColor`, `findNeighbourConnector`, the blob's colour rule) and
+  the pin surfaces it needs (per-colour block items, a colour state or
+  per-colour blocks, the walk's colour key), or stay blocked with the
+  missing symbol named. Do not merge colours into one network: the
+  separation is the behaviour.
+- **In-game assertion that proves it:** build a red item network and a
+  blue item network whose cables touch each other; run the red channel
+  and assert parsed movement only in the red source/destination with the
+  blue inventories untouched (the differential), then the blue channel
+  likewise; assert a controller touching only a red connector owns only
+  the red run (`/xnet info` network line parsed). Counterfactual:
+  `SELFTEST=colours` fails naming the observed count in the wrong
+  colour's chest, `EXIT:1`, with the advanced V, logic R, controller
+  craft and blue place legs green in the same run (H/Q rejoin when
+  fluxnetworks/industrialforegoing recut to `7ec3f5b`).

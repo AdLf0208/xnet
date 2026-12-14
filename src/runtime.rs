@@ -41,6 +41,30 @@ pub const MIN_INTERVAL: u32 = 5;
 /// The slowest operation the screen offers.
 pub const MAX_INTERVAL: u32 = 200;
 
+/// `Config.maxRfAdvancedConnector`: FE the advanced connector stores
+/// (`Config.java:101-103`). The normal connector stores 50,000
+/// (`:98-100`), a tenth as much; this port declares a buffer only on the
+/// advanced connector (the normal connector's buffer stays a gap).
+pub const ADVANCED_CONNECTOR_CAPACITY_FE: u32 = 500_000;
+
+/// The head of the speed list a connector kind offers: the normal
+/// connector's `Constants.SPEEDS` starts at 10, the advanced connector's
+/// `ADVANCED_SPEEDS` at 5 (`Constants.java:6-14`).
+#[must_use]
+pub const fn speed_floor(advanced: bool) -> u32 {
+    if advanced { MIN_INTERVAL } else { 10 }
+}
+
+/// Clamp a requested tick interval to the speed list of a connector kind:
+/// rounded down to a multiple of five, never below the list head (see
+/// [`speed_floor`]), never above [`MAX_INTERVAL`].
+#[must_use]
+pub fn clamp_speed(ticks: u32, advanced: bool) -> u32 {
+    let floor = speed_floor(advanced);
+    let rounded = ticks - ticks % INTERVAL_STEP;
+    rounded.clamp(floor, MAX_INTERVAL)
+}
+
 /// `ItemConnectorSettings.speed = 2` with the screen's `speed * 5`: a fresh
 /// connector moves one item every ten ticks.
 pub const DEFAULT_INTERVAL: u32 = 10;
@@ -2852,5 +2876,39 @@ mod tests {
                 .map(LogicSettings::redstone_out),
             Some(3)
         );
+    }
+
+    // Advancedconnector slice (0.2.8) — the advanced connector: upstream's
+    // second connector block (`AdvancedConnectorTileEntity.java:12-15`
+    // overrides only the energy capacity) with the advanced speed list
+    // (`Constants.ADVANCED_SPEEDS`, `Constants.java:11-14`: 5..200 in fives,
+    // against the normal list's 10..200 in tens, `SPEEDS:6-9`).
+
+    #[test]
+    fn an_advanced_connector_stores_five_hundred_thousand_fe() {
+        // `Config.maxRfAdvancedConnector` defaults to 500000
+        // (`Config.java:101-103`); the normal connector stores 50000
+        // (`:98-100`), ten times less.
+        assert_eq!(ADVANCED_CONNECTOR_CAPACITY_FE, 500_000);
+    }
+
+    #[test]
+    fn the_advanced_speed_list_starts_at_five_the_normal_at_ten() {
+        assert_eq!(speed_floor(true), 5);
+        assert_eq!(speed_floor(false), 10);
+        // Both lists are multiples of five up to 200; anything else rounds
+        // down to the list entry below it, and the floor is the list head.
+        assert_eq!(clamp_speed(5, true), 5);
+        assert_eq!(clamp_speed(5, false), 10);
+        assert_eq!(clamp_speed(7, true), 5);
+        assert_eq!(clamp_speed(7, false), 10);
+        assert_eq!(clamp_speed(0, true), 5);
+        assert_eq!(clamp_speed(0, false), 10);
+        assert_eq!(clamp_speed(3, true), 5);
+        assert_eq!(clamp_speed(12, true), 10);
+        assert_eq!(clamp_speed(12, false), 10);
+        assert_eq!(clamp_speed(200, true), 200);
+        assert_eq!(clamp_speed(201, true), 200);
+        assert_eq!(clamp_speed(999, false), 200);
     }
 }

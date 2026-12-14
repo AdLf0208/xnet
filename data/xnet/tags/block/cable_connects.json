@@ -2,6 +2,7 @@
   "values": [
     "xnet:netcable",
     "xnet:connector",
+    "xnet:advanced_connector",
     "xnet:controller"
   ]
 }
