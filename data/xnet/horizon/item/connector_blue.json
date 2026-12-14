@@ -1,3 +1,4 @@
 {
-  "template": "minecraft:paper"
+  "template": "minecraft:paper",
+  "block": "xnet:connector"
 }

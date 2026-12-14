@@ -1,12 +1,13 @@
 # XNet — validation evidence
 
-Current package: **0.2.2** (slice 2, the item channel's amount and destination policy). Pin
-**Horizon `0a875da91dbb0fdcb7ba8c42c11341aa229af51a`** + mixins
-**`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`** (Nightly 2026-11-20); the SDK is fetched into
-`.horizon/sdk/` by every `cargo horizon-mod` command and is never packed. Logs for the current
-version are in [`../_shared/evidence/xnet/`](../../_shared/evidence/xnet/) (`slice2-*.log`,
-`sdk-test.log`) and [`../_shared/evidence/xnet-e2e/`](../../_shared/evidence/xnet-e2e/)
-(`e2e-slice2*.log`).
+Current package: **0.2.3** (recut at pin `11cd443`: the controller recipe crafts in a
+two-package game and the blue items place their blocks; see `notes.md` →
+`## Recut to 11cd443`). Pin **Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`** + mixins
+**`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`**; the SDK is fetched into `.horizon/sdk/` by
+every `cargo horizon-mod` command and is never packed. The 0.2.3 ladder and legs are in
+[`../_shared/evidence/xnet/repin-11cd443/`](../../_shared/evidence/xnet/repin-11cd443/)
+(`recut-*.log`) and [`../_shared/evidence/xnet-e2e/`](../../_shared/evidence/xnet-e2e/)
+(`e2e-recut*.log`); the 0.2.2 record below is kept as history.
 
 ## Ladder (0.2.2), cheapest first
 
@@ -67,9 +68,12 @@ byte-identical, and the packaged `src/runtime.rs` is byte-identical to the tree'
 
 - **The controller's RF cost** (energy channels) is not implemented: the pin offers no way to charge
   another block entity in a test, so the item channel runs unpowered (recorded deviation).
-- **`xnet:netcable_blue` and `xnet:connector_blue` do not place their blocks.** A content item
-  cannot be given a block link at this pin (`Item.block` is a native declaration), so the items are
-  plain items and the blocks are placed by `/setblock` or the creative tab. The next slice.
+- **`xnet:netcable_blue` and `xnet:connector_blue` place their blocks at pin `11cd443`**
+  (the item JSONs name `"block"`), with one template deviation: the cable/connector blocks'
+  `chorus_plant` survival rule accepts only `minecraft:supports_chorus_plant` (end-stone
+  family) supports for survival placement — proved in game on end-stone supports, plain paper
+  placing nothing. `blocked(no content-block survival override for content blocks at 11cd443)`;
+  see `notes.md` → `## Recut to 11cd443`.
 - **The controller and connector screens** are absent; the `/xnet …` commands stand in for them.
 - **The models** are simple (a 4-pixel cable core and arms, a 6-pixel connector core, a cube
   controller); no screenshot leg checks them.

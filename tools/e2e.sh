@@ -39,12 +39,19 @@
 #     F6 an unknown stack mode is refused and changes nothing.
 #  P  the carried content, as the parity rule (2026-11-20) requires: every id is
 #     give-able and the block items place, every recipe crafts with its declared id
-#     and count in a real crafting table with its ingredients consumed (and the
-#     controller's, which needs rftoolsbase, crafts nothing), every loot table drops
-#     what it declares, and the vanilla block tag matches at runtime.
+#     and count in a real crafting table with its ingredients consumed, every loot
+#     table drops what it declares, and the vanilla block tag matches at runtime.
+#     The controller recipe centres on `rftoolsbase:machine_frame`, so this leg runs
+#     in a two-package game: the parent package's content half (a scratch copy with
+#     `[native]` stripped; the rftoolsbase tree is read-only) loads as a second
+#     `--dev-mod` on every launch, and the controller crafts x1 with every
+#     ingredient consumed, while the same pattern with a stone centre crafts
+#     nothing. The blue items place their blocks at pin 11cd443 (the item names
+#     its `block`; a plain paper item places nothing as the differential).
 #  E  one package: the delivered `xnet.hmod` (the SDK format) carries the content
-#     under `assets/` and `data/` and the code under `src/`, and the run installed
-#     it as the one mod of the game — there is no second content file to load.
+#     under `assets/` and `data/` and the code under `src/`, and the launcher built
+#     it into the game — xnet itself needs no second content file (the parent
+#     content copy above is the harness's, not the package's).
 #
 # The SDK format: a native package is compiled into the client by the launcher
 # (`horizon-launcher native-build <port> --instance <i> --trust-native-code`), so
@@ -55,7 +62,9 @@
 # SELFTEST=1 flips A's first assertion (the target must still be empty), so the
 # scenario must FAIL; that proves the check can fail. SELFTEST=amount runs F1 with
 # the stack mode left at its default, so its assertion must FAIL too: that is the
-# counterfactual for slice 2's in-game assertion.
+# counterfactual for slice 2's in-game assertion. SELFTEST=controller runs the
+# controller craft leg requiring that nothing crafts, so it must FAIL naming the
+# observed `xnet:controller` result: the counterfactual for the recut slice.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -67,11 +76,12 @@ export LC_ALL=C
 
 CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
 PORT=$CLONE/ports/xnet
-CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-1d63e0a5/horizon-ctl}
+CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-11cd443/horizon-ctl}
 GAME=${GAME:-}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
 SOCK=${SOCK:-/tmp/opencode/xnet-e2e.sock}
 SELFTEST=${SELFTEST:-0}
+export SELFTEST
 KEEP=${KEEP:-0}
 WORLD=XNetE2E
 
@@ -94,9 +104,38 @@ export HORIZON_NO_AUDIO=1
 mkdir -p "$(dirname "$SOCK")" "$XDG_CONFIG_HOME"
 rm -f "$SOCK"
 
+# Two-package game: the parent package's CONTENT half loads as a second
+# --dev-mod on every launch. The shipped rftoolsbase.hmod is a native package,
+# so unpack a scratch copy holding only assets/+data/ with the [native] table
+# stripped from the copy's manifest (the rftoolsbase tree is read-only and never
+# edited; the shipped .hmod itself is refused as a dev-mod — the rftoolspower
+# slice 18 precedent). rftoolsbase:machine_frame is a plain data item, so its
+# content registration is the surface the controller recipe binds to. The
+# parent sha is logged here once per run so a mid-slice parent change is visible.
+PARENT_PKG=$CLONE/ports/rftoolsbase/rftoolsbase.hmod
+PARENT_HMOD=$SCRATCH/rftoolsbase-content.hmod
+if [ -f "$PARENT_PKG" ]; then
+    python3 - "$PARENT_PKG" "$PARENT_HMOD" <<'PY'
+import re, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+zin = zipfile.ZipFile(src)
+man = zin.read("horizon-mod.toml").decode()
+man = re.sub(r"(?ms)^\[native\].*?(?=^\[|\Z)", "", man)
+assert not re.search(r"(?m)^\[native\]", man), "parent manifest strip failed"
+with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+    zout.writestr("horizon-mod.toml", man)
+    for n in zin.namelist():
+        if n.startswith(("assets/", "data/")):
+            zout.writestr(n, zin.read(n))
+PY
+    echo "PARENT content copy: $PARENT_HMOD ($(stat -c%s "$PARENT_HMOD") bytes, from $PARENT_PKG sha256=$(sha256sum "$PARENT_PKG" | cut -d' ' -f1))"
+else
+    echo "PARENT package missing: $PARENT_PKG (the controller recipe leg will fail its gate)"
+fi
+
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
 say() { ctl chat "/$1" >/dev/null; }
-fail() { echo "FAIL: $*" >&2; ctl logs --lines 80 >&2 || true; exit 1; }
+fail() { echo "FAIL: $*" >&2; ctl logs --lines 8 >&2 || true; exit 1; }
 
 # count X Y Z ITEM: how many of ITEM the container at X,Y,Z holds.
 count() {
@@ -154,7 +193,8 @@ launch() { # launch [extra args]
     cd "$SCRATCH"
     local args=(--game "$GAME" --world "$WORLD" --seed 20261105 --creative
                 --offscreen --wait --resources "$RES")
-    echo "  launch: no --dev-mod; the launcher built the game with the package in it" >&2
+    [ -f "$PARENT_HMOD" ] && args+=(--dev-mod "$PARENT_HMOD")
+    echo "  launch: the launcher built the game with the xnet package in it; the parent rftoolsbase content copy is the only --dev-mod" >&2
     "$CTL" --socket "$SOCK" launch "${args[@]}" "$@" >/dev/null
     ctl wait-ready 120 >/dev/null
     ctl wait 40
@@ -624,17 +664,43 @@ ctl wait 3
 state=$(ctl block 44 100 0 | jq -r '.state // .name // "unknown"')
 echo "  placed xnet:controller: $state"
 case "$state" in xnet:controller*) ;; *) fail "the controller item placed $state" ;; esac
-# Recorded gap (the next slice): the cable and connector items are plain items,
-# so they do not place their block. Printed, not asserted, so the gap is visible
-# in the log without pinning a defect as expected behaviour.
-ctl command "clear @s" >/dev/null
-ctl give xnet:connector_blue 1 >/dev/null
+# At pin 11cd443 the blue items name their block (`"block"` in the item JSONs,
+# upstream's BaseBlockItem colour items), so each places its block; a plain
+# paper item (their template) places nothing, as the differential. The cable
+# and connector blocks use the chorus_plant template, whose survival rule
+# (pin `block_survival.rs`, Rule::ChorusPlant) requires a
+# `minecraft:supports_chorus_plant` support below (end stone family), so the
+# two cells get end-stone supports — the template artefact recorded in
+# notes.md, not the item link under test. The player stands clear of the
+# target cells (z=5) so no placement lands in the player's own cell.
+ctl command "execute in minecraft:the_end run tp @s 44.5 100 5.5" >/dev/null
+ctl command "execute in minecraft:the_end run setblock 44 99 2 minecraft:end_stone" >/dev/null
+ctl command "execute in minecraft:the_end run setblock 44 99 3 minecraft:end_stone" >/dev/null
 ctl wait 3
-if ctl place 44 100 2 --item xnet:connector_blue >/dev/null 2>&1; then
-    echo "  GAP CLOSED: xnet:connector_blue places the connector block"
-else
-    echo "  gap: xnet:connector_blue does not place the connector (the block-item link is the next slice)"
+for spec in "connector_blue:xnet:connector:2" "netcable_blue:xnet:netcable:3"; do
+    item=xnet:${spec%%:*}
+    rest=${spec#*:}
+    block=${rest%%:*}
+    z=${rest##*:}
+    ctl command "clear @s" >/dev/null
+    ctl give "$item" 1 >/dev/null || fail "give $item failed"
+    ctl wait 3
+    ctl place 44 100 "$z" --item "$item" >/dev/null || fail "cannot place $item"
+    ctl wait 3
+    state=$(ctl block 44 100 "$z" | jq -r '.state // .name // "unknown"')
+    echo "  placed $item: $state"
+    case "$state" in "$block"*) ;; *) fail "the $item item placed $state, expected $block" ;; esac
+done
+ctl command "clear @s" >/dev/null
+ctl give minecraft:paper 1 >/dev/null || fail "give minecraft:paper failed"
+ctl wait 3
+if ctl place 44 100 4 --item minecraft:paper >/dev/null 2>&1; then
+    echo "  plain paper placed something at 44,100,4 (read back below)"
 fi
+ctl wait 3
+state=$(ctl block 44 100 4 | jq -r '.state // .name // "unknown"')
+echo "  plain paper at 44,100,4: $state"
+case "$state" in minecraft:air*) ;; *) fail "a plain paper item placed $state where air was expected" ;; esac
 
 echo "  the block and item tags match at runtime, with negatives"
 ctl command "clear @s" >/dev/null
@@ -704,7 +770,10 @@ required = (
     "data/c/tags/item/dyes/blue.json",
     "data/c/tags/item/chests.json",
     "data/c/tags/item/ingots/gold.json",
+    "data/c/tags/item/ingots/iron.json",
     "data/c/tags/item/nuggets/gold.json",
+    "data/xnet/horizon/item/connector_blue.json",
+    "data/xnet/horizon/item/netcable_blue.json",
 )
 with zipfile.ZipFile(package) as archive:
     names = archive.namelist()
@@ -718,4 +787,4 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the channel and its stack and distribution modes survived a relaunch, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed while the controller's stayed blocked on rftoolsbase, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the channel and its stack and distribution modes survived a relaunch, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"

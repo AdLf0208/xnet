@@ -12,19 +12,25 @@ as 200 (`ctl screen`). For each recipe this:
 5. shift-clicks the result into the inventory and asserts it arrived;
 6. asserts the grid is empty and the distinctive ingredients were consumed.
 
-The controller's recipe needs `rftoolsbase:machine_frame`, which this package
-does not ship (upstream declares it a mandatory dependency too), so that one is
-checked the other way round: with every other ingredient in place and a stick in
-the frame's slot the table must craft nothing. A table that crafts whatever it
-is handed fails that control.
+The controller's recipe needs `rftoolsbase:machine_frame`, which the parent
+package ships (upstream declares it a mandatory dependency too): `tools/e2e.sh`
+loads the parent's content half as a second `--dev-mod`, so here the controller
+crafts x1 `xnet:controller` with every ingredient consumed to zero, parsed
+exact. The differentials are the same pattern with a stone centre and with a
+stick centre, which must craft nothing. With `SELFTEST=controller` the
+controller leg is inverted: it demands that nothing crafts, so the observed
+`xnet:controller x1` result makes it FAIL naming that result, proving the
+assertion can fail.
 
     python3 tools/craft_check.py SOCK CTL X Y Z
 """
 import json
+import os
 import subprocess
 import sys
 
 RESULT = 200
+SELFTEST = os.environ.get("SELFTEST", "0")
 
 
 def main() -> int:
@@ -223,33 +229,70 @@ def main() -> int:
         ],
     )
 
-    # The controller needs rftoolsbase:machine_frame, which is not in this
-    # package: with a stick in its slot the table must craft nothing.
-    empty_control(
-        "controller without its machine frame -> nothing",
-        [
-            ("minecraft:repeater", 2),
-            ("minecraft:comparator", 1),
-            ("minecraft:redstone", 2),
-            ("minecraft:iron_ingot", 2),
-            ("minecraft:gold_ingot", 1),
-            ("minecraft:stick", 1),
-        ],
-        [
-            ("minecraft:repeater", [100, 102]),
-            ("minecraft:comparator", [101]),
-            ("minecraft:redstone", [103, 105]),
-            ("minecraft:iron_ingot", [106, 108]),
-            ("minecraft:gold_ingot", [107]),
-            ("minecraft:stick", [104]),
-        ],
-    )
+    # The controller recipe (ICI/rFr/igi) centres on rftoolsbase:machine_frame,
+    # which the parent package carries and `tools/e2e.sh` loads as a second
+    # --dev-mod: in this two-package game it crafts x1 with every ingredient
+    # consumed to zero, parsed exact.
+    controller_ingredients = [
+        ("minecraft:repeater", 2),
+        ("minecraft:comparator", 1),
+        ("minecraft:redstone", 2),
+        ("minecraft:iron_ingot", 2),
+        ("minecraft:gold_ingot", 1),
+    ]
+    controller_placements = [
+        ("minecraft:repeater", [100, 102]),
+        ("minecraft:comparator", [101]),
+        ("minecraft:redstone", [103, 105]),
+        ("minecraft:iron_ingot", [106, 108]),
+        ("minecraft:gold_ingot", [107]),
+    ]
+    if SELFTEST == "controller":
+        # Inverted: demand that nothing crafts, so the real result fails the
+        # check by name. SELFTEST's own pass (nothing crafted) appends nothing.
+        setup(controller_ingredients + [("rftoolsbase:machine_frame", 1)])
+        for item, targets in controller_placements + [("rftoolsbase:machine_frame", [104])]:
+            place(item, targets)
+        got = result()
+        print(f"  SELFTEST=controller -> {json.dumps(got)}")
+        if got is not None:
+            failures.append(
+                f"SELFTEST: the controller crafted {got.get('item')} x{got.get('count')} "
+                "where the inverted check demanded nothing, so the check is alive"
+            )
+        run("command", "clear @s")
+        wait(2)
+    else:
+        check(
+            "controller: 2 repeaters + comparator + 2 redstone + rftoolsbase:machine_frame "
+            "+ 2 iron ingots + gold ingot",
+            controller_ingredients + [("rftoolsbase:machine_frame", 1)],
+            controller_placements + [("rftoolsbase:machine_frame", [104])],
+            "xnet:controller",
+            1,
+            [
+                "minecraft:repeater",
+                "minecraft:comparator",
+                "minecraft:redstone",
+                "rftoolsbase:machine_frame",
+                "minecraft:iron_ingot",
+                "minecraft:gold_ingot",
+            ],
+        )
+
+    # Differentials: a stone (or a stick) where the frame belongs crafts nothing.
+    for centre in ("minecraft:stone", "minecraft:stick"):
+        empty_control(
+            f"controller with {centre} instead of rftoolsbase:machine_frame -> nothing",
+            controller_ingredients + [(centre, 1)],
+            controller_placements + [(centre, [104])],
+        )
 
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}", file=sys.stderr)
         return 1
-    print("  every carried recipe crafts as declared; the controller is blocked on rftoolsbase")
+    print("  every carried recipe crafts as declared, the controller included (two-package game)")
     return 0
 
 

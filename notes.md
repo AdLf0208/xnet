@@ -1,7 +1,9 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.2** — slice 2, the item channel's amount and destination policy; see
-> [`## Slice 2`](#slice-2--the-item-channels-amount-and-destination-policy-022) at the end.
+> **Current package: 0.2.3** — the recut at pin `11cd443` (controller recipe in a two-package
+> game, blue items place their blocks); see
+> [`## Recut to 11cd443`](#recut-to-11cd443--controller-recipe-and-blue-place-023) at the end.
+> Slice 2 (0.2.2) is below it.
 >
 > **Format: the SDK package (2026-11-18), version 0.2.0.** This port was migrated from the
 > retired `.hnmod` container to one flat `.hmod` (content and code together) after Horizon's
@@ -653,14 +655,14 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
 |---|---|
 | `xnet:controller` block + item | `tested` (P: give, place, loot; the readout in A/F) |
 | `xnet:netcable`, `xnet:connector` blocks | `tested` (A/B/C setblock and read-back; P: both refuse an item id, as their files declare; loot drops the blue item) |
-| `xnet:netcable_blue`, `xnet:connector_blue` items | `tested` (P: give and read back, craft, loot) — **they do not place their block**: `blocked(no block-item link for a content item at this pin; upstream's colour item is a BaseBlockItem)`, next slice |
+| `xnet:netcable_blue`, `xnet:connector_blue` items | `tested` (P: give and read back, craft, loot, and place — `connector_blue` places `xnet:connector` and `netcable_blue` places `xnet:netcable` on end-stone supports, a plain paper places nothing; the chorus_plant survival deviation is in the recut section) |
 | recipe `netcable_blue` (16) | `tested` (P: crafted, id + count + string and gold nugget consumed; red dye control) |
 | recipe `connector_blue` (1) | `tested` (P: crafted with a chest and with a trapped chest, chest consumed; stone and red-dye controls) |
-| recipe `controller` | `blocked(rftoolsbase:machine_frame)` — the control proves it crafts nothing without its parent |
+| recipe `controller` | `tested` (P, two-package game: crafts x1 `xnet:controller` with every ingredient, `rftoolsbase:machine_frame` included, consumed to 0; a stone or stick centre crafts nothing; `SELFTEST=controller` fails naming the observed x1) |
 | loot tables (`netcable`, `connector`, `controller`) | `tested` (P: `loot give` each, the declared item arrives) |
 | tags `xnet:cables`, `xnet:connectors` | `tested` (P: `execute if items … #tag` with a dirt negative) |
 | tag `minecraft:mineable/pickaxe` | `tested` (P: the placed controller matches, dirt does not) |
-| tags `c:dyes/blue`, `c:chests`, `c:ingots/gold`, `c:nuggets/gold` | `tested` via the recipes (a member matches, a non-member does not) |
+| tags `c:dyes/blue`, `c:chests`, `c:ingots/gold`, `c:nuggets/gold`, `c:ingots/iron` | `tested` via the recipes (a member matches, a non-member does not; `c:ingots/iron` is declared by this package since 0.2.3) |
 | commands `/xnet info`, `channel`, `connector`, `remove`, `speed`, `priority`, `filter`, `unfilter`, `blacklist` | `tested` (A, A2, A3, C2, D) |
 | commands `/xnet stack`, `amount`, `count`, `mode` | `tested` (F1–F6) |
 | item channel: rate, filter, priority | `tested` (A, A2, A3, C2) |
@@ -688,3 +690,149 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
   `countItems(destination, getMatcher())` does.
 
 Skills: superpowers/using-superpowers,brainstorming,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Recut to 11cd443 — controller recipe and blue place (0.2.3)
+
+*Gap lines closed*, from the coverage table above: `recipe controller
+blocked(rftoolsbase:machine_frame)` and the blue items' `blocked(no block-item link…)`.
+The parent `rftoolsbase` package now carries `machine_frame`, so the slice re-gates both
+surfaces at the new pin and proves them in a two-package game. Adoption note: three
+predecessor spawns left the gate logs, the red TDD run, `tools/e2e.sh`/`craft_check.py`
+and the content changes on disk; this finish re-verified each from the logs and the
+current tree, re-ran the whole ladder fresh, and fixed one fmt hunk and one harness
+support mistake (below). Parent tree read-only throughout.
+
+**Pin.** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`. Census (gate logs
+`evidence/xnet-recut-controller/repin-gate*.log`): the move is strictly additive
+(hooks 749→819, handles 1,795→1,930, types 1,656→1,834, traits 219→231, functions
+63→68, 0 removals; the one reshaped type, `PoseOp`, is not used by this port, and all
+265 `uses` entries of 0.2.2 are present unchanged at the new pin).
+
+**Gates.** Controller **OPEN**: `rftoolsbase:machine_frame` (item + recipe) is present
+in the current parent package bytes, and this package now declares `c:ingots/iron`
+itself (see the defect note). Blue place **OPEN** at `11cd443`: a content item naming
+`"block"` places that block (pin `content-mods.md`:551–557; `bigreactors` ships the
+same shape at this pin), and the blue item JSONs carry `block` with the blocks naming
+`block_item` back. Both were then proved in game, not assumed.
+
+**Parent bytes per leg.** The gate read parent 0.2.6 (`28fbc835…`, 74,391 B). The
+parent was rebuilt mid-slice by its owner: every in-game leg below loaded parent
+content from 0.2.7 (`9512263f…`, 78,162 B), whose sha the scenario logs once per run
+(`PARENT content copy: … sha256=9512263f…`). `machine_frame` is present in both.
+
+### Red → green
+
+Adopted red (`evidence/xnet/repin-11cd443/red-test.log`): 19 passed, **4 failed** —
+`the_controller_recipe_centres_on_the_parent_frame`,
+`a_stone_centre_crafts_no_controller`, `xnet_declares_the_iron_ingot_tag_its_controller_recipe_names`,
+`the_blue_items_place_their_blocks_at_the_new_pin` — against the pre-fix tree. Green
+after the fix (content + `runtime.rs` rules): **23 passed** (`recut-test.log`,
+forwarded). One fmt hunk in the new test (a collapsed `assert_eq!`) was fixed and
+re-checked (`recut-fmt.log`, `FMT_EXIT:0`); no other source byte changed.
+
+### Upstream defect fixed (this slice)
+
+4. **`c:ingots/iron` was declared by no mod at this pin.** The controller recipe names
+   `#c:ingots/iron` (and `#c:ingots/gold`, already declared here); under NeoForge the
+   loader supplies the `c:` tags, here nothing did — the parent declaration was the
+   only reason the pattern could match at all. Fixed by declaring
+   `data/c/tags/item/ingots/iron.json` (`minecraft:iron_ingot`) in this package, as
+   slice 2 did for the other four tags. A user crafting the controller now needs only
+   the parent's `machine_frame`, not the parent's tag file.
+
+### Deviation found in game: cable placement support
+
+The first in-game run failed at `FAIL: cannot place xnet:connector_blue` (`EXIT:1`,
+preserved as `evidence/xnet-e2e/e2e-recut-blueplace-fail.log`). Root cause, from the
+pin source (not a guess): the cable/connector blocks use the `chorus_plant` template,
+whose survival rule (`horizon-world/src/block_survival.rs`, `Rule::ChorusPlant`)
+requires a `minecraft:supports_chorus_plant` support below (end-stone family) — the
+item-link placement honours survival rules (pin `content-mods.md`:557), so on the
+arena's stone floor the placement is refused. Upstream's `BaseBlockItem` places
+against any face, so this is a template artefact, and no per-block survival override
+for content blocks exists at this pin (`blocked(no content-block survival override
+for content blocks at 11cd443)`). The harness therefore gives the two placement cells
+end-stone supports with the player clear of the target cells; the item→block link
+itself is what the leg asserts, and it passes (below). In a survival world a player
+can currently place cables only on end-stone-family supports; creative/`setblock`
+placement and the network logic are unaffected.
+
+### Ladder (0.2.3)
+
+Every compile step forwarded-first (`BUILD_LOCAL` unset; unit/clippy/fmt/build/check
+all ran on the remote runner). The e2e legs are scoped-local: the forwarded attempt
+failed `EXIT:127` (the remote cwd has no `ports/xnet/tools/e2e.sh`, and the script
+launches `--offscreen` for its crafting phase, which the far box cannot render), so
+each leg ran `BUILD_LOCAL=1 build-slot.sh e2e` in a local slot, as the runner
+prescribes for offscreen scripts.
+
+| Step | Command | Result |
+|---|---|---|
+| runtime RED (adopted) | `cargo test` pre-fix | 19 passed, **4 failed** — `evidence/xnet/repin-11cd443/red-test.log` |
+| runtime GREEN | `cargo test --locked --offline` (forwarded) | **23 passed**, 0 failed; `TEST_EXIT:0` — `recut-test.log` |
+| lints | `cargo clippy --all-targets --locked --offline -- -D warnings` (forwarded) | `CLIPPY_EXIT:0` — `recut-clippy.log` |
+| formatting | `rustfmt --check --config skip_children=true --edition 2024 src/{lib,network,runtime}.rs` (forwarded) | `FMT_EXIT:0` after the one-hunk fix — `recut-fmt.log` |
+| package | `rm -f Cargo.lock; cargo horizon-mod build` ×2 (forwarded) | **byte-identical**, 69,785 B (`cmp` clean) — `recut-build.log` |
+| check + fits | `cargo horizon-mod check xnet.hmod`; `fits --build 11cd443` with `HORIZON_SDK_BASE` (forwarded) | `xnet 0.2.3 (native-mod, format native-1/11cd443…/e59da90…, for 26.3)`, 69,785 B, `CHECK_EXIT:0`; `11cd443 made for`, `FITS_EXIT:0` — `recut-check.log` |
+| package audit | `python3 ports/tools/verify-sdk-package.py xnet` | **1/1** — `recut-verify-package.log` |
+| launcher | `launcher-game.sh build xnet` | `native-11cd443-aeaabcf9060f`; `xnet 0.2.3` compiled in — `recut-launcher-build.log` |
+| in game (PASS) | `GAME=<launcher game> tools/e2e.sh` (local slot) | **PASS + `EXIT:0`** — `evidence/xnet-e2e/e2e-recut.log` |
+| in game (first blue attempt) | same, before the support fix | `FAIL: cannot place xnet:connector_blue`, `EXIT:1` — `e2e-recut-blueplace-fail.log` |
+| selftest (controller) | `SELFTEST=controller` | `FAIL: SELFTEST: the controller crafted xnet:controller x1 where the inverted check demanded nothing`, `EXIT:1` — `e2e-recut-selftest-controller.log` |
+| control | `GAME=$CONTROL_GAME` (unmodded) | `FAIL: the connector at 1,100,0 did not register: minecraft:air` (`Unknown block type 'xnet:connector'`), `EXIT:1` — `e2e-recut-control.log` |
+
+**Package.** `ports/xnet/xnet.hmod` **69,785 B**, sha256
+`2b6da41cf0b3082c7ddbeb5d53effed458957b082512ff71df119e0f6560c6f7`, 54 entries, no
+packed `Cargo.lock`; the packaged `src/runtime.rs` is byte-identical to the tree's.
+
+### In game (quoted from `e2e-recut.log`)
+
+```
+PARENT content copy: …/rftoolsbase-content.hmod (38377 bytes, from …/rftoolsbase.hmod sha256=9512263f71b7daba167d7388817f8b015abd9eeaca1ea553d563549624617f3b)
+  placed xnet:connector_blue: xnet:connector[down=false,east=false,north=false,south=false,up=false,west=false]
+  placed xnet:netcable_blue: xnet:netcable[down=false,east=false,north=true,south=false,up=false,west=false]
+  plain paper at 44,100,4: minecraft:air
+  16 cables: 4 string + blue dye + gold nugget + 3 redstone -> {"count": 16, "item": "xnet:netcable_blue", "slot": 200}
+  connector: 4 blue dye + chest + gold ingot + 3 redstone -> {"count": 1, "item": "xnet:connector_blue", "slot": 200}
+  controller: 2 repeaters + comparator + 2 redstone + rftoolsbase:machine_frame + 2 iron ingots + gold ingot -> {"count": 1, "item": "xnet:controller", "slot": 200}
+  controller with minecraft:stone instead of rftoolsbase:machine_frame -> nothing -> null
+  controller with minecraft:stick instead of rftoolsbase:machine_frame -> nothing -> null
+  every carried recipe crafts as declared, the controller included (two-package game)
+```
+
+Prior legs A, A2, A3, B, B2, C, C2, F1–F6 and D are green in the same run (the full
+transcript is the log). The craft leg asserts the result id/count parsed from the
+result slot and that every ingredient — `rftoolsbase:machine_frame` included — was
+consumed to 0 in the inventory after the shift-click.
+
+### Changelog (0.2.3, for the registry record)
+
+> **0.2.3 — recut at Horizon 11cd443, and the controller recipe crafts.** The package
+> is rebuilt against pin 11cd443 (mixins e59da90, api 0.2); behaviour of the item
+> channel is unchanged. The controller recipe now crafts in a game that also loads
+> the rftoolsbase package: from 2 repeaters, a comparator, 2 redstone, one
+> rftoolsbase:machine_frame, 2 iron ingots and a gold ingot it makes one
+> xnet:controller, consuming every ingredient (a stone or stick centre crafts
+> nothing). The package also declares the c:ingots/iron tag its recipe names. At this
+> pin the blue cable and connector items place their blocks (use them against a
+> block; the cable blocks' chorus-plant template currently accepts only
+> end-stone-family supports for survival placement).
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** energy channel (coverage row `energy / fluid / logic channels, the
+  controller's RF cost — not ported (gap 1)`; slice-boundary gap 1).
+- **Why it fits the tier:** `machines` — it is the controller's own saved buffer and
+  tick cost plus the `block_entity_energy` capability the pin already ships; no new
+  block, item or screen is needed to prove the gate.
+- **In-game assertion that proves it:** place a controller with a known FE buffer
+  (`/xnet info` reports it), enable one item channel, count stone moved over N ticks
+  and assert the buffer dropped by exactly the jar's cost (1 RF/t per enabled channel
+  + 2 RF per operation, `Config.java:141-147`, `TileEntityController.tickServer:290-300`);
+  drain the buffer to 0 and assert the channel stops moving items while the source
+  keeps them; recharge via the energy capability and assert movement resumes.
+  Counterfactual: `SELFTEST=energy` inverts the buffer-delta assertion so the run
+  fails naming the observed delta.

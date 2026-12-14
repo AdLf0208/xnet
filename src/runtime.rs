@@ -790,6 +790,64 @@ pub fn diagnostics_permitted(permission: Option<u8>, distance: Option<f64>) -> b
     }
 }
 
+/// The parent item at the centre of the controller recipe (jar
+/// `data/xnet/recipe/controller.json`: the `rFr` row, `F` =
+/// `rftoolsbase:machine_frame`). It is carried by the `rftoolsbase` package, so
+/// the recipe crafts only in a game that also loads that package.
+pub const CONTROLLER_PARENT_FRAME: &str = "rftoolsbase:machine_frame";
+
+/// The carried controller recipe: its result and the exact ingredient counts
+/// its shaped pattern consumes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ControllerRecipe {
+    /// The result item id (`result.id`).
+    pub result_id: &'static str,
+    /// How many controllers one craft makes (`result.count`, 1 in the jar).
+    pub result_count: u32,
+    /// `(item, count)` consumed per craft, aggregated per ingredient.
+    pub ingredients: &'static [(&'static str, u32)],
+}
+
+/// The controller recipe, centred on [`CONTROLLER_PARENT_FRAME`].
+#[must_use]
+pub fn controller_recipe() -> ControllerRecipe {
+    ControllerRecipe {
+        result_id: "xnet:controller",
+        result_count: 1,
+        // ICI / rFr / igi in the jar's recipe.
+        ingredients: &[
+            ("minecraft:repeater", 2),
+            ("minecraft:comparator", 1),
+            ("minecraft:redstone", 2),
+            (CONTROLLER_PARENT_FRAME, 1),
+            ("#c:ingots/iron", 2),
+            ("#c:ingots/gold", 1),
+        ],
+    }
+}
+
+/// Whether `centre_item` in the pattern's centre cell completes the controller
+/// recipe: it centres on [`CONTROLLER_PARENT_FRAME`], so any other item (the
+/// stone differential) crafts nothing.
+#[must_use]
+pub fn controller_recipe_crafts(centre_item: &str) -> bool {
+    centre_item == CONTROLLER_PARENT_FRAME
+}
+
+/// The block a blue cable item places, by item id: upstream's colour item is a
+/// `BaseBlockItem`, so `xnet:connector_blue` places `xnet:connector` and
+/// `xnet:netcable_blue` places `xnet:netcable`. At pin `11cd443` a content item
+/// names the block it places with `"block"` (the item JSONs carry it, and the
+/// blocks name the item back with `"block_item"`).
+#[must_use]
+pub fn blue_item_block(item: &str) -> Option<&'static str> {
+    match item {
+        "xnet:connector_blue" => Some("xnet:connector"),
+        "xnet:netcable_blue" => Some("xnet:netcable"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1374,6 +1432,96 @@ mod tests {
         assert!(
             !diagnostics_permitted(Some(0), Some(f64::NAN)),
             "not a distance"
+        );
+    }
+
+    // Recut slice (0.2.3, pin 11cd443) — the controller recipe in a two-package
+    // game (jar `data/xnet/recipe/controller.json`).
+
+    #[test]
+    fn the_controller_recipe_centres_on_the_parent_frame() {
+        let recipe = controller_recipe();
+        assert_eq!(recipe.result_id, "xnet:controller");
+        assert_eq!(recipe.result_count, 1, "one controller per craft");
+        assert_eq!(
+            recipe.ingredients,
+            [
+                ("minecraft:repeater", 2),
+                ("minecraft:comparator", 1),
+                ("minecraft:redstone", 2),
+                (CONTROLLER_PARENT_FRAME, 1),
+                ("#c:ingots/iron", 2),
+                ("#c:ingots/gold", 1),
+            ],
+            "ICI/rFr/igi: 2 repeaters, 1 comparator, 2 redstone, 1 machine \
+             frame, 2 iron ingots (tag), 1 gold ingot (tag)"
+        );
+    }
+
+    #[test]
+    fn a_stone_centre_crafts_no_controller() {
+        assert!(
+            controller_recipe_crafts(CONTROLLER_PARENT_FRAME),
+            "the controller crafts with the parent frame in the centre"
+        );
+        assert!(
+            !controller_recipe_crafts("minecraft:stone"),
+            "a stone centre is the differential: nothing crafts"
+        );
+        assert!(
+            !controller_recipe_crafts("minecraft:stick"),
+            "a stick in the frame's cell crafts nothing (the old control)"
+        );
+    }
+
+    #[test]
+    fn the_controller_recipe_json_says_the_same_pattern() {
+        let json = include_str!("../data/xnet/recipe/controller.json");
+        for needle in [
+            "\"ICI\"",
+            "\"rFr\"",
+            "\"igi\"",
+            CONTROLLER_PARENT_FRAME,
+            "\"#c:ingots/iron\"",
+            "\"#c:ingots/gold\"",
+            "\"xnet:controller\"",
+        ] {
+            assert!(json.contains(needle), "controller.json names {needle}");
+        }
+    }
+
+    #[test]
+    fn xnet_declares_the_iron_ingot_tag_its_controller_recipe_names() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/c/tags/item/ingots/iron.json"
+        );
+        let tag = std::fs::read_to_string(path)
+            .expect("xnet declares c:ingots/iron, as it declares c:ingots/gold");
+        assert!(
+            tag.contains("minecraft:iron_ingot"),
+            "c:ingots/iron holds the iron ingot: {tag}"
+        );
+    }
+
+    #[test]
+    fn the_blue_items_place_their_blocks_at_the_new_pin() {
+        assert_eq!(
+            blue_item_block("xnet:connector_blue"),
+            Some("xnet:connector")
+        );
+        assert_eq!(blue_item_block("xnet:netcable_blue"), Some("xnet:netcable"));
+        assert_eq!(blue_item_block("xnet:controller"), None);
+        assert_eq!(blue_item_block("minecraft:paper"), None);
+        let connector = include_str!("../data/xnet/horizon/item/connector_blue.json");
+        assert!(
+            connector.contains("\"block\": \"xnet:connector\""),
+            "connector_blue names its block: {connector}"
+        );
+        let cable = include_str!("../data/xnet/horizon/item/netcable_blue.json");
+        assert!(
+            cable.contains("\"block\": \"xnet:netcable\""),
+            "netcable_blue names its block: {cable}"
         );
     }
 }

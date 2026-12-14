@@ -1,4 +1,5 @@
 {
+  "block_item": "xnet:netcable_blue",
   "connects_to": "#xnet:cable_connects",
   "item": false,
   "properties": {
