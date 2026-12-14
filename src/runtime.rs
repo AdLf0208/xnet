@@ -3030,4 +3030,87 @@ mod tests {
         owned.sort();
         assert_eq!(owned, vec![[2, 100, 0], [3, 100, 0]]);
     }
+
+    // Colours2 slice (0.2.10) — yellow, green and routing pairs: the jar's
+    // shaped recipes (`data/xnet/recipe/netcable_yellow.json` and kin at
+    // the analysed tip) and walks that stay inside the new colours.
+
+    #[test]
+    fn the_yellow_green_and_routing_recipes_say_the_jars_patterns() {
+        let recipe = |name: &str| {
+            let path = format!(
+                "{}/data/xnet/recipe/{name}.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{name} recipe is carried: {e}"))
+        };
+        for (file, dye, id) in [
+            ("netcable_yellow", "#c:dyes/yellow", "xnet:netcable_yellow"),
+            ("connector_yellow", "#c:dyes/yellow", "xnet:connector_yellow"),
+            ("netcable_green", "#c:dyes/green", "xnet:netcable_green"),
+            ("connector_green", "#c:dyes/green", "xnet:connector_green"),
+        ] {
+            let json = recipe(file);
+            assert!(json.contains(dye), "{file} names {dye}: {json}");
+            assert!(json.contains(id), "{file} crafts {id}: {json}");
+            assert!(json.contains("\"s1s\"") || json.contains("\"1C1\""), "{file} pattern: {json}");
+        }
+        let cable = recipe("netcable_yellow");
+        assert!(cable.contains("\"count\": 16"), "yellow cable x16: {cable}");
+        let routing_cable = recipe("netcable_routing");
+        assert!(
+            routing_cable.contains("#c:dyes/black"),
+            "routing cable takes black dye: {routing_cable}"
+        );
+        assert!(
+            routing_cable.contains("\"count\": 32"),
+            "routing cable crafts x32: {routing_cable}"
+        );
+        assert!(
+            routing_cable.contains("xnet:netcable_routing"),
+            "routing cable id: {routing_cable}"
+        );
+        let routing_connector = recipe("connector_routing");
+        assert!(
+            routing_connector.contains("#xnet:connectors"),
+            "routing connector upgrades any connector: {routing_connector}"
+        );
+        assert!(
+            routing_connector.contains("\"rrr\"") && routing_connector.contains("\"gCg\""),
+            "routing connector pattern: {routing_connector}"
+        );
+    }
+
+    #[test]
+    fn yellow_and_green_walks_stay_inside_their_colour() {
+        // Two touching rows: yellow west of blue on z=0, green west of
+        // red on z=1. Every colour's walk owns only its own pair, across
+        // both the in-row touch and the between-row adjacency.
+        let colour_at = |pos: Pos| match (pos[2], pos[0]) {
+            (0, 0 | 1) => CableColor::Yellow,
+            (0, _) => CableColor::Blue,
+            (1, 0 | 1) => CableColor::Green,
+            (2, 0 | 1) => CableColor::Routing,
+            _ => CableColor::Red,
+        };
+        let is_wire = |pos: Pos| {
+            pos[1] == 100
+                && ((matches!(pos[2], 0 | 1) && (0..=3).contains(&pos[0]))
+                    || (pos[2] == 2 && (0..=1).contains(&pos[0])))
+        };
+        for (start, own, want) in [
+            ([0, 100, 0], CableColor::Yellow, vec![[0, 100, 0], [1, 100, 0]]),
+            ([2, 100, 0], CableColor::Blue, vec![[2, 100, 0], [3, 100, 0]]),
+            ([0, 100, 1], CableColor::Green, vec![[0, 100, 1], [1, 100, 1]]),
+            ([2, 100, 1], CableColor::Red, vec![[2, 100, 1], [3, 100, 1]]),
+            ([0, 100, 2], CableColor::Routing, vec![[0, 100, 2], [1, 100, 2]]),
+        ] {
+            let walk =
+                |pos: Pos| is_wire(pos) && same_network_colour(colour_at(pos), own);
+            let mut owned = walk_network(start, MAX_NETWORK_VISITS, walk);
+            owned.sort();
+            assert_eq!(owned, want, "{own:?} walk from {start:?}");
+        }
+    }
 }

@@ -45,6 +45,18 @@ pub(crate) const CABLE: &str = "xnet:netcable";
 pub(crate) const CABLE_RED: &str = "xnet:netcable_red";
 /// The red connector block; its item is `xnet:connector_red`.
 pub(crate) const CONNECTOR_RED: &str = "xnet:connector_red";
+/// The yellow cable block; its item is `xnet:netcable_yellow`.
+pub(crate) const CABLE_YELLOW: &str = "xnet:netcable_yellow";
+/// The yellow connector block; its item is `xnet:connector_yellow`.
+pub(crate) const CONNECTOR_YELLOW: &str = "xnet:connector_yellow";
+/// The green cable block; its item is `xnet:netcable_green`.
+pub(crate) const CABLE_GREEN: &str = "xnet:netcable_green";
+/// The green connector block; its item is `xnet:connector_green`.
+pub(crate) const CONNECTOR_GREEN: &str = "xnet:connector_green";
+/// The routing cable block; its item is `xnet:netcable_routing`.
+pub(crate) const CABLE_ROUTING: &str = "xnet:netcable_routing";
+/// The routing connector block; its item is `xnet:connector_routing`.
+pub(crate) const CONNECTOR_ROUTING: &str = "xnet:connector_routing";
 
 /// The engine's block identities, resolved once per pass (`BlockKey` is the
 /// engine's own identity: comparing it costs no string).
@@ -52,9 +64,15 @@ struct Keys {
     controller: BlockKey,
     connector: BlockKey,
     connector_red: BlockKey,
+    connector_yellow: BlockKey,
+    connector_green: BlockKey,
+    connector_routing: BlockKey,
     advanced_connector: BlockKey,
     cable: BlockKey,
     cable_red: BlockKey,
+    cable_yellow: BlockKey,
+    cable_green: BlockKey,
+    cable_routing: BlockKey,
 }
 
 /// The blocks this mod is about, or `None` while the game has not registered them.
@@ -63,9 +81,15 @@ fn keys(host: &dyn Host) -> Option<Keys> {
         controller: host.block_key(CONTROLLER)?,
         connector: host.block_key(CONNECTOR)?,
         connector_red: host.block_key(CONNECTOR_RED)?,
+        connector_yellow: host.block_key(CONNECTOR_YELLOW)?,
+        connector_green: host.block_key(CONNECTOR_GREEN)?,
+        connector_routing: host.block_key(CONNECTOR_ROUTING)?,
         advanced_connector: host.block_key(ADVANCED_CONNECTOR)?,
         cable: host.block_key(CABLE)?,
         cable_red: host.block_key(CABLE_RED)?,
+        cable_yellow: host.block_key(CABLE_YELLOW)?,
+        cable_green: host.block_key(CABLE_GREEN)?,
+        cable_routing: host.block_key(CABLE_ROUTING)?,
     })
 }
 
@@ -424,7 +448,7 @@ fn write_energy(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u3
 /// Whether `pos` holds a cable or a connector, the two blocks a network is made
 /// of (upstream's blob holds both; the controller is the network's provider).
 fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
-    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.connector || block == keys.connector_red || block == keys.advanced_connector)
+    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.cable_yellow || block == keys.cable_green || block == keys.cable_routing || block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.advanced_connector)
 }
 
 /// The colour of the wire at `pos`, read off its block identity (upstream
@@ -434,6 +458,15 @@ fn colour_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<
     match level.block(host, pos) {
         Some(block) if block == keys.cable_red || block == keys.connector_red => {
             Some(CableColor::Red)
+        }
+        Some(block) if block == keys.cable_yellow || block == keys.connector_yellow => {
+            Some(CableColor::Yellow)
+        }
+        Some(block) if block == keys.cable_green || block == keys.connector_green => {
+            Some(CableColor::Green)
+        }
+        Some(block) if block == keys.cable_routing || block == keys.connector_routing => {
+            Some(CableColor::Routing)
         }
         Some(block)
             if block == keys.cable
@@ -475,7 +508,7 @@ fn controller_colour(
     let mut connectors: Vec<Pos> = (0..FACE_COUNT)
         .map(|face| step(controller, face))
         .filter(|&beside| {
-            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.advanced_connector)
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.advanced_connector)
         })
         .collect();
     connectors.sort_unstable();
@@ -497,7 +530,7 @@ fn controller_network(
     let mut connectors: Vec<Pos> = (0..FACE_COUNT)
         .map(|face| step(controller, face))
         .filter(|&beside| {
-            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.advanced_connector)
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.advanced_connector)
         })
         .collect();
     connectors.sort_unstable();

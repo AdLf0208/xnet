@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "1": "#c:dyes/yellow",
+    "g": "#c:nuggets/gold",
+    "r": "minecraft:redstone",
+    "s": "minecraft:string"
+  },
+  "pattern": [
+    "s1s",
+    "rgr",
+    "srs"
+  ],
+  "result": {
+    "count": 16,
+    "id": "xnet:netcable_yellow"
+  }
+}

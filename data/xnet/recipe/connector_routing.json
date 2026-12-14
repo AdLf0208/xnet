@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "#xnet:connectors",
+    "g": "#c:nuggets/gold",
+    "r": "minecraft:redstone"
+  },
+  "pattern": [
+    "rrr",
+    "gCg",
+    "rrr"
+  ],
+  "result": {
+    "count": 1,
+    "id": "xnet:connector_routing"
+  }
+}

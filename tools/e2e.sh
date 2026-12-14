@@ -82,6 +82,11 @@
 #     joins only equal colours, `ChunkBlob.java:260`); each controller
 #     inherits its colour from the connector it touches. Frozen windows
 #     move exactly 10 stone in each colour's own sink and none across.
+#  X  the remaining colours (0.2.10): yellow touches blue and green
+#     touches red with the same frozen-window exactness, and a routing
+#     run touching blue inherits only `colour routing` (its network line
+#     lists only routing positions; no routing movement is claimed
+#     without routers). SELFTEST=colours2 inverts the yellow window.
 #  D  a relaunch keeps the channel, its sides, its rate, its stack mode and its
 #     distribution mode with the controller.
 #  F  how much one operation carries and where it goes (slice 2, `StackMode` +
@@ -132,6 +137,8 @@
 # advanced moved-count assertion, so it must FAIL naming the observed count.
 # SELFTEST=colours inverts W's wrong-colour count assertion, so it must FAIL
 # naming the stone count observed in the blue sink during the red window.
+# SELFTEST=colours2 inverts X's yellow-window wrong-colour count, so it must
+# FAIL naming the stone count observed in the blue sink during that window.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -1483,6 +1490,113 @@ echo "  blue window: blue sink $blue_moved stone, red sink still $(count 55 100 
 [ "$(count 55 100 4 minecraft:stone)" = 10 ] || fail "the red sink changed during the blue window ($(count 55 100 4 minecraft:stone))"
 [ "$(count 50 100 5 minecraft:stone)" = 54 ] || fail "the blue source did not lose exactly 10 stone"
 
+echo "== X: yellow touches blue, green touches red, routing stands alone (colours2) =="
+# Yellow z=10 x50-55 against blue z=11 x50-55; green z=10 x57-62 against
+# red z=11 x57-62; routing z=12 x50-55 against the blue row. Controllers
+# sit above their west connectors (y=101), touching only that connector.
+# Frozen windows like W: 120 FE = 100 paid ticks + 10 ops at the default
+# 10-tick rate; exactly 10 move in the yellow, then the green, sink.
+block_at 50 10 minecraft:chest
+block_at 51 10 xnet:connector_yellow
+block_at 52 10 xnet:netcable_yellow
+block_at 53 10 xnet:netcable_yellow
+block_at 54 10 xnet:connector_yellow
+block_at 55 10 minecraft:chest
+ctl command "execute in minecraft:the_end run setblock 51 101 10 xnet:controller" >/dev/null
+block_at 50 11 minecraft:chest
+block_at 51 11 xnet:connector
+block_at 52 11 xnet:netcable
+block_at 53 11 xnet:netcable
+block_at 54 11 xnet:connector
+block_at 55 11 minecraft:chest
+ctl command "execute in minecraft:the_end run setblock 51 101 11 xnet:controller" >/dev/null
+block_at 57 10 minecraft:chest
+block_at 58 10 xnet:connector_green
+block_at 59 10 xnet:netcable_green
+block_at 60 10 xnet:netcable_green
+block_at 61 10 xnet:connector_green
+block_at 62 10 minecraft:chest
+ctl command "execute in minecraft:the_end run setblock 58 101 10 xnet:controller" >/dev/null
+block_at 57 11 minecraft:chest
+block_at 58 11 xnet:connector_red
+block_at 59 11 xnet:netcable_red
+block_at 60 11 xnet:netcable_red
+block_at 61 11 xnet:connector_red
+block_at 62 11 minecraft:chest
+ctl command "execute in minecraft:the_end run setblock 58 101 11 xnet:controller" >/dev/null
+block_at 50 12 minecraft:chest
+block_at 51 12 xnet:connector_routing
+block_at 52 12 xnet:netcable_routing
+block_at 53 12 xnet:netcable_routing
+block_at 54 12 xnet:connector_routing
+block_at 55 12 minecraft:chest
+ctl command "execute in minecraft:the_end run setblock 51 101 12 xnet:controller" >/dev/null
+ctl wait 8
+for spec in "51 10 xnet:connector_yellow" "52 10 xnet:netcable_yellow" "58 10 xnet:connector_green" "59 10 xnet:netcable_green" "51 12 xnet:connector_routing" "52 12 xnet:netcable_routing"; do
+    set -- $spec
+    state=$(ctl block "$1" 100 "$2" | jq -r '.state // .name // "unknown"')
+    case "$state" in "$3"*) ;; *) fail "the block at $1,100,$2 did not register as $3: $state" ;; esac
+done
+say "xnet info 51 101 10"; ctl wait 3 >/dev/null
+ylines=$(ctl messages 12 | jq -r '.chat[]' | grep "at 51,101,10:" | head -8)
+echo "$ylines" | sed 's/^/  /'
+echo "$ylines" | grep -q "colour yellow" || fail "the yellow controller did not inherit the yellow colour: $ylines"
+echo "$ylines" | grep -q "52,100,11" && fail "the yellow controller's network includes the touching blue cable: $ylines"
+say "xnet info 51 101 11"; ctl wait 3 >/dev/null
+blines2=$(ctl messages 12 | jq -r '.chat[]' | grep "at 51,101,11:" | head -8)
+echo "$blines2" | sed 's/^/  /'
+echo "$blines2" | grep -q "colour blue" || fail "the new blue controller did not inherit the blue colour: $blines2"
+echo "$blines2" | grep -q "52,100,10" && fail "the new blue controller's network includes the touching yellow cable: $blines2"
+say "xnet info 58 101 10"; ctl wait 3 >/dev/null
+glines=$(ctl messages 12 | jq -r '.chat[]' | grep "at 58,101,10:" | head -8)
+echo "$glines" | sed 's/^/  /'
+echo "$glines" | grep -q "colour green" || fail "the green controller did not inherit the green colour: $glines"
+echo "$glines" | grep -q "59,100,11" && fail "the green controller's network includes the touching red cable: $glines"
+say "xnet info 51 101 12"; ctl wait 3 >/dev/null
+rtlines=$(ctl messages 12 | jq -r '.chat[]' | grep "at 51,101,12:" | head -8)
+echo "$rtlines" | sed 's/^/  /'
+echo "$rtlines" | grep -q "colour routing" || fail "the routing controller did not inherit the routing colour: $rtlines"
+echo "$rtlines" | grep -q "network 51,100,12 52,100,12 53,100,12 54,100,12" || fail "the routing controller's network is not exactly the routing run: $rtlines"
+refill 50 100 10 64
+refill 50 100 11 64
+refill 57 100 10 64
+refill 57 100 11 64
+say "xnet channel 51 101 10 0 item"
+ctl wait 2 >/dev/null
+say "xnet connector 51 101 10 0 51 100 10 west ext"
+ctl wait 2 >/dev/null
+say "xnet connector 51 101 10 0 54 100 10 east ins"
+ctl wait 2 >/dev/null
+say "xnet channel 58 101 10 0 item"
+ctl wait 2 >/dev/null
+say "xnet connector 58 101 10 0 58 100 10 west ext"
+ctl wait 2 >/dev/null
+say "xnet connector 58 101 10 0 61 100 10 east ins"
+ctl wait 3 >/dev/null
+expect_info 51 101 10 "51,100,10 west extract, 1 item every 10 ticks"
+expect_info 58 101 10 "58,100,10 west extract, 1 item every 10 ticks"
+charge_xnet 51 101 10 120
+drain_frozen 51 101 10
+yellow_moved=$(count 55 100 10 minecraft:stone)
+blue2_count=$(count 55 100 11 minecraft:stone)
+echo "  yellow window: yellow sink $yellow_moved stone, blue sink $blue2_count stone (touching networks)"
+if [ "$SELFTEST" = colours2 ]; then
+    fail "SELFTEST: the yellow channel moved $yellow_moved stone into its own sink while the blue sink held $blue2_count stone in the same window, so the check is alive"
+fi
+[ "$yellow_moved" = 10 ] || fail "the yellow extractor moved $yellow_moved stone in the 100-tick window, expected exactly 10"
+[ "$blue2_count" = 0 ] || fail "the blue sink gained $blue2_count stone from the yellow channel (networks joined across colours)"
+[ "$(count 50 100 10 minecraft:stone)" = 54 ] || fail "the yellow source did not lose exactly 10 stone"
+[ "$(count 50 100 11 minecraft:stone)" = 64 ] || fail "the blue source lost stone to the yellow channel ($(count 50 100 11 minecraft:stone) left)"
+charge_xnet 58 101 10 120
+drain_frozen 58 101 10
+green_moved=$(count 62 100 10 minecraft:stone)
+red2_count=$(count 62 100 11 minecraft:stone)
+echo "  green window: green sink $green_moved stone, red sink $red2_count stone (touching networks)"
+[ "$green_moved" = 10 ] || fail "the green extractor moved $green_moved stone in the 100-tick window, expected exactly 10"
+[ "$red2_count" = 0 ] || fail "the red sink gained $red2_count stone from the green channel (networks joined across colours)"
+[ "$(count 57 100 10 minecraft:stone)" = 54 ] || fail "the green source did not lose exactly 10 stone"
+[ "$(count 57 100 11 minecraft:stone)" = 64 ] || fail "the red source lost stone to the green channel ($(count 57 100 11 minecraft:stone) left)"
+
 echo "== D: the channel, its sides and its interval survive a relaunch =="
 ctl quit >/dev/null
 sleep 2
@@ -1540,20 +1654,24 @@ expect_info 51 100 2 "energy 500000/500000 FE"
 # The two colours' controllers, networks and inheritance survive it too.
 expect_info 51 101 4 "colour red"
 expect_info 51 101 4 "channel 0 item, 2 connector(s)"
+expect_info 51 101 10 "colour yellow"
+expect_info 51 101 10 "channel 0 item, 2 connector(s)"
+expect_info 58 101 10 "colour green"
+expect_info 51 101 12 "colour routing"
 expect_info 51 100 6 "colour blue"
 expect_info 51 100 6 "channel 0 item, 2 connector(s)"
 
 echo "== P: the carried ids, recipes, loot and tags (the parity rule) =="
 echo "  every carried item is give-able and reads back"
 ctl command "clear @s" >/dev/null
-for id in xnet:controller xnet:connector_blue xnet:netcable_blue xnet:advanced_connector_blue xnet:netcable_red xnet:connector_red; do
+for id in xnet:controller xnet:connector_blue xnet:netcable_blue xnet:advanced_connector_blue xnet:netcable_red xnet:connector_red xnet:netcable_yellow xnet:connector_yellow xnet:netcable_green xnet:connector_green xnet:netcable_routing xnet:connector_routing; do
     ctl give "$id" 1 >/dev/null || fail "give $id failed"
 done
 ctl wait 4
-for id in xnet:controller xnet:connector_blue xnet:netcable_blue xnet:advanced_connector_blue xnet:netcable_red xnet:connector_red; do
+for id in xnet:controller xnet:connector_blue xnet:netcable_blue xnet:advanced_connector_blue xnet:netcable_red xnet:connector_red xnet:netcable_yellow xnet:connector_yellow xnet:netcable_green xnet:connector_green xnet:netcable_routing xnet:connector_routing; do
     [ "$(item_count "$id")" -ge 1 ] || fail "$id did not arrive in the inventory"
 done
-echo "  6/6 items give and read back"
+echo "  12/12 items give and read back"
 
 # The blue cable blocks declare no item of their own (upstream's netcable and
 # connector blocks are colourless; the blue ITEM carries the colour): a give
@@ -1634,6 +1752,31 @@ for spec in "netcable_red:xnet:netcable_red:11" "connector_red:xnet:connector_re
     echo "  placed $item: $state"
     case "$state" in "$block"*) ;; *) fail "the $item item placed $state, expected $block" ;; esac
 done
+# The yellow, green and routing pairs place their own blocks the same way,
+# one column east each (x=45 yellow, x=46 green, x=47 routing) so no cell
+# collides with the red pair at x=44 or the colours2 networks.
+for xspec in "45:yellow" "46:green" "47:routing"; do
+    xpos=${xspec%%:*}
+    cname=${xspec#*:}
+    ctl command "execute in minecraft:the_end run setblock $xpos 99 10 minecraft:end_stone" >/dev/null
+    ctl command "execute in minecraft:the_end run setblock $xpos 99 11 minecraft:end_stone" >/dev/null
+    ctl command "execute in minecraft:the_end run tp @s $xpos.5 100 12.5" >/dev/null
+    ctl wait 2
+    for spec in "netcable_$cname:xnet:netcable_$cname:11" "connector_$cname:xnet:connector_$cname:10"; do
+        item=xnet:${spec%%:*}
+        rest=${spec#*:}
+        block=${rest%%:*}
+        z=${rest##*:}
+        ctl command "clear @s" >/dev/null
+        ctl give "$item" 1 >/dev/null || fail "give $item failed"
+        ctl wait 3
+        ctl place "$xpos" 100 "$z" --item "$item" >/dev/null || fail "cannot place $item"
+        ctl wait 3
+        state=$(ctl block "$xpos" 100 "$z" | jq -r '.state // .name // "unknown"')
+        echo "  placed $item: $state"
+        case "$state" in "$block"*) ;; *) fail "the $item item placed $state, expected $block" ;; esac
+    done
+done
 ctl command "clear @s" >/dev/null
 ctl give minecraft:paper 1 >/dev/null || fail "give minecraft:paper failed"
 ctl wait 3
@@ -1651,6 +1794,12 @@ ctl give xnet:netcable_blue 1 >/dev/null
 ctl give xnet:connector_blue 1 >/dev/null
 ctl give xnet:advanced_connector_blue 1 >/dev/null
 ctl give xnet:netcable_red 1 >/dev/null
+ctl give xnet:netcable_yellow 1 >/dev/null
+ctl give xnet:connector_yellow 1 >/dev/null
+ctl give xnet:netcable_green 1 >/dev/null
+ctl give xnet:connector_green 1 >/dev/null
+ctl give xnet:netcable_routing 1 >/dev/null
+ctl give xnet:connector_routing 1 >/dev/null
 ctl wait 3
 ctl command "execute if items entity @s container.* #xnet:cables run say TAG_CABLE" >/dev/null
 ctl command "execute if items entity @s container.* #xnet:connectors run say TAG_CONNECTOR" >/dev/null
@@ -1686,7 +1835,7 @@ ctl command "clear @s" >/dev/null
 ctl wait 3
 
 echo "  every loot table drops what it declares"
-for spec in "netcable:xnet:netcable_blue" "connector:xnet:connector_blue" "controller:xnet:controller" "advanced_connector:xnet:advanced_connector_blue" "netcable_red:xnet:netcable_red" "connector_red:xnet:connector_red"; do
+for spec in "netcable:xnet:netcable_blue" "connector:xnet:connector_blue" "controller:xnet:controller" "advanced_connector:xnet:advanced_connector_blue" "netcable_red:xnet:netcable_red" "connector_red:xnet:connector_red" "netcable_yellow:xnet:netcable_yellow" "connector_yellow:xnet:connector_yellow" "netcable_green:xnet:netcable_green" "connector_green:xnet:connector_green" "netcable_routing:xnet:netcable_routing" "connector_routing:xnet:connector_routing"; do
     table=${spec%%:*}
     item=${spec#*:}
     ctl command "clear @s" >/dev/null
@@ -1694,7 +1843,7 @@ for spec in "netcable:xnet:netcable_blue" "connector:xnet:connector_blue" "contr
     ctl wait 3
     [ "$(item_count "$item")" -ge 1 ] || fail "the $table loot table dropped no $item"
 done
-echo "  6/6 loot tables drop their item"
+echo "  12/12 loot tables drop their item"
 
 echo "== E: one package — the .hmod carries the content and the code =="
 [ ! -e "$PORT/xnet.hnmod" ] || fail "the retired .hnmod is still in the port"
@@ -1734,4 +1883,4 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a logic channel drove its sink to the configured redstoneOut 7 parsed from the reader cable with the source at level 12 over a gt 5 sensor (the buffer dropping only 1 FE a tick and the paid-operation counter unmoved), fell to 0 below threshold and resumed on restore, an advanced connector extractor at the 5-tick floor moved exactly 20 stone in a 100-tick window where the normal connector at its 10-tick floor moved exactly 10 (a request for 5 on the normal side clamped to 10 in its readout), and its own FE buffer held exactly 500000/500000 FE with an overcharge refused, red and blue networks whose cables touch each other stayed separate (each controller inheriting its own colour, exactly 10 stone moved in each colour's own sink and none across), a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a logic channel drove its sink to the configured redstoneOut 7 parsed from the reader cable with the source at level 12 over a gt 5 sensor (the buffer dropping only 1 FE a tick and the paid-operation counter unmoved), fell to 0 below threshold and resumed on restore, an advanced connector extractor at the 5-tick floor moved exactly 20 stone in a 100-tick window where the normal connector at its 10-tick floor moved exactly 10 (a request for 5 on the normal side clamped to 10 in its readout), and its own FE buffer held exactly 500000/500000 FE with an overcharge refused, red and blue networks whose cables touch each other stayed separate (each controller inheriting its own colour, exactly 10 stone moved in each colour's own sink and none across), yellow touching blue and green touching red did the same with exact windows and distinct colour info lines while a routing run inherited only colour routing on its own positions, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"

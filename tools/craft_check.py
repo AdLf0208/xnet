@@ -212,20 +212,20 @@ def main() -> int:
             ("minecraft:redstone", [103, 105, 107]),
         ],
     )
-    # `c:dyes/blue` is the blue dye, not any dye; green dye crafts no cable
-    # this slice (the red-dye pattern below crafts the red cable, so it is
-    # no longer a control now that the red pair exists).
+    # `c:dyes/blue` is the blue dye, not any dye; purple dye crafts no cable
+    # (the red-, yellow- and green-dye patterns craft their own cables, and
+    # black dye crafts routing, so none of those is a control any more).
     empty_control(
-        "cable with green dye -> nothing",
+        "cable with purple dye -> nothing",
         [
             ("minecraft:string", 4),
-            ("minecraft:green_dye", 1),
+            ("minecraft:purple_dye", 1),
             ("minecraft:gold_nugget", 1),
             ("minecraft:redstone", 3),
         ],
         [
             ("minecraft:string", [100, 102, 106, 108]),
-            ("minecraft:green_dye", [101]),
+            ("minecraft:purple_dye", [101]),
             ("minecraft:gold_nugget", [104]),
             ("minecraft:redstone", [103, 105, 107]),
         ],
@@ -267,6 +267,82 @@ def main() -> int:
         "xnet:connector_red",
         1,
         ["minecraft:red_dye", "minecraft:chest", "minecraft:gold_ingot", "minecraft:redstone"],
+    )
+
+    # The yellow and green pairs mirror blue/red with their dye tags.
+    for colour, dye in [("yellow", "minecraft:yellow_dye"), ("green", "minecraft:green_dye")]:
+        check(
+            f"16 {colour} cables: 4 string + {colour} dye + gold nugget + 3 redstone",
+            [
+                ("minecraft:string", 4),
+                (dye, 1),
+                ("minecraft:gold_nugget", 1),
+                ("minecraft:redstone", 3),
+            ],
+            [
+                ("minecraft:string", [100, 102, 106, 108]),
+                (dye, [101]),
+                ("minecraft:gold_nugget", [104]),
+                ("minecraft:redstone", [103, 105, 107]),
+            ],
+            f"xnet:netcable_{colour}",
+            16,
+            ["minecraft:string", dye, "minecraft:gold_nugget", "minecraft:redstone"],
+        )
+        check(
+            f"{colour} connector: 4 {colour} dye + chest + gold ingot + 3 redstone",
+            [
+                (dye, 4),
+                ("minecraft:chest", 1),
+                ("minecraft:gold_ingot", 1),
+                ("minecraft:redstone", 3),
+            ],
+            [
+                (dye, [100, 102, 106, 108]),
+                ("minecraft:chest", [101]),
+                ("minecraft:gold_ingot", [104]),
+                ("minecraft:redstone", [103, 105, 107]),
+            ],
+            f"xnet:connector_{colour}",
+            1,
+            [dye, "minecraft:chest", "minecraft:gold_ingot", "minecraft:redstone"],
+        )
+
+    # Routing: black dye crafts 32 cables; the routing connector upgrades
+    # any connector (`#xnet:connectors`) between gold nuggets and redstone.
+    check(
+        "32 routing cables: 4 string + black dye + gold nugget + 3 redstone",
+        [
+            ("minecraft:string", 4),
+            ("minecraft:black_dye", 1),
+            ("minecraft:gold_nugget", 1),
+            ("minecraft:redstone", 3),
+        ],
+        [
+            ("minecraft:string", [100, 102, 106, 108]),
+            ("minecraft:black_dye", [101]),
+            ("minecraft:gold_nugget", [104]),
+            ("minecraft:redstone", [103, 105, 107]),
+        ],
+        "xnet:netcable_routing",
+        32,
+        ["minecraft:string", "minecraft:black_dye", "minecraft:gold_nugget", "minecraft:redstone"],
+    )
+    check(
+        "routing connector: 6 redstone + 2 gold nuggets + a blue connector",
+        [
+            ("minecraft:redstone", 6),
+            ("minecraft:gold_nugget", 2),
+            ("xnet:connector_blue", 1),
+        ],
+        [
+            ("minecraft:redstone", [100, 101, 102, 106, 107, 108]),
+            ("minecraft:gold_nugget", [103, 105]),
+            ("xnet:connector_blue", [104]),
+        ],
+        "xnet:connector_routing",
+        1,
+        ["minecraft:redstone", "minecraft:gold_nugget", "xnet:connector_blue"],
     )
 
     # advanced_connector_blue: C o / d r (a normal connector upgraded with a

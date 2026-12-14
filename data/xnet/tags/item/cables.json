@@ -1,6 +1,9 @@
 {
   "values": [
     "xnet:netcable_blue",
-    "xnet:netcable_red"
+    "xnet:netcable_red",
+    "xnet:netcable_yellow",
+    "xnet:netcable_green",
+    "xnet:netcable_routing"
   ]
 }
