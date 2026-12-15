@@ -377,6 +377,72 @@ def main() -> int:
         ],
     )
 
+    # wireless family: wireless_router oCo/rFr/oro; antenna IiI/IiI/" i "
+    # (iron bars + iron ingots); antenna_base " i "/" i "/"iIi" (iron ingots
+    # + iron block); antenna_dish III/IoI/" i " (trapdoors + pearl + iron).
+    check(
+        "wireless router: 4 ender pearls + comparator + frame + 3 redstone",
+        [
+            ("minecraft:ender_pearl", 4),
+            ("minecraft:comparator", 1),
+            ("rftoolsbase:machine_frame", 1),
+            ("minecraft:redstone", 3),
+        ],
+        [
+            ("minecraft:ender_pearl", [100, 102, 106, 108]),
+            ("minecraft:comparator", [101]),
+            ("minecraft:redstone", [103, 105, 107]),
+            ("rftoolsbase:machine_frame", [104]),
+        ],
+        "xnet:wireless_router",
+        1,
+        ["minecraft:ender_pearl", "minecraft:comparator", "rftoolsbase:machine_frame", "minecraft:redstone"],
+    )
+    check(
+        "antenna: 4 iron bars + 3 iron ingots",
+        [
+            ("minecraft:iron_bars", 4),
+            ("minecraft:iron_ingot", 3),
+        ],
+        [
+            ("minecraft:iron_bars", [100, 102, 103, 105]),
+            ("minecraft:iron_ingot", [101, 104, 107]),
+        ],
+        "xnet:antenna",
+        1,
+        ["minecraft:iron_bars", "minecraft:iron_ingot"],
+    )
+    check(
+        "antenna base: 4 iron ingots + iron block",
+        [
+            ("minecraft:iron_ingot", 4),
+            ("minecraft:iron_block", 1),
+        ],
+        [
+            ("minecraft:iron_ingot", [101, 104, 106, 108]),
+            ("minecraft:iron_block", [107]),
+        ],
+        "xnet:antenna_base",
+        1,
+        ["minecraft:iron_ingot", "minecraft:iron_block"],
+    )
+    check(
+        "antenna dish: 5 iron trapdoors + ender pearl + iron ingot",
+        [
+            ("minecraft:iron_trapdoor", 5),
+            ("minecraft:ender_pearl", 1),
+            ("minecraft:iron_ingot", 1),
+        ],
+        [
+            ("minecraft:iron_trapdoor", [100, 101, 102, 103, 105]),
+            ("minecraft:ender_pearl", [104]),
+            ("minecraft:iron_ingot", [107]),
+        ],
+        "xnet:antenna_dish",
+        1,
+        ["minecraft:iron_trapdoor", "minecraft:ender_pearl", "minecraft:iron_ingot"],
+    )
+
     # advanced_connector_blue: C o / d r (a normal connector upgraded with a
     # diamond and an ender pearl). The differential swaps the connector for
     # stone and must craft nothing.

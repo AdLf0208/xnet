@@ -25,6 +25,7 @@ use mod_api::{
 
 use crate::network::{
     AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers, RouterEntity,
+    WirelessRouterEntity,
 };
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
@@ -133,6 +134,14 @@ impl Hooks for Mod {
             .blocks(&["router"])
             .build();
         let _ = registrar.block_entity_part(&router_kind, RouterEntity);
+        // The wireless router (`TileEntityWirelessRouter` upstream):
+        // its own block-entity type with a passive part; the antenna
+        // stack above it (base, antenna/dish blocks) has no entity.
+        let wireless_kind = registrar
+            .block_entity_type("wireless_router")
+            .blocks(&["wireless_router"])
+            .build();
+        let _ = registrar.block_entity_part(&wireless_kind, WirelessRouterEntity);
     }
 
     /// After the level's tick: run every item channel of the controllers that

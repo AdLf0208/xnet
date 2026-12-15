@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "F": "rftoolsbase:machine_frame",
+    "C": "minecraft:comparator",
+    "o": "#c:ender_pearls",
+    "r": "minecraft:redstone"
+  },
+  "pattern": [
+    "oCo",
+    "rFr",
+    "oro"
+  ],
+  "result": {
+    "count": 1,
+    "id": "xnet:wireless_router"
+  }
+}

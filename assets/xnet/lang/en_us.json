@@ -33,5 +33,13 @@
   "block.xnet.advanced_connector_routing": "Routing Advanced Connector",
   "item.xnet.advanced_connector_routing": "Routing Advanced Connector",
   "block.xnet.router": "Router",
-  "item.xnet.router": "Router"
+  "item.xnet.router": "Router",
+  "block.xnet.wireless_router": "Wireless Router",
+  "item.xnet.wireless_router": "Wireless Router",
+  "block.xnet.antenna": "Antenna",
+  "item.xnet.antenna": "Antenna",
+  "block.xnet.antenna_base": "Antenna Base",
+  "item.xnet.antenna_base": "Antenna Base",
+  "block.xnet.antenna_dish": "Antenna Dish",
+  "item.xnet.antenna_dish": "Antenna Dish"
 }

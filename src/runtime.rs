@@ -237,6 +237,44 @@ pub const fn routes_through(
     own_is_routing && matches!(published, Some(colour) if colour as u8 == remote as u8)
 }
 
+/// The antenna range above a wireless router, from its stack
+/// (`TileEntityWirelessRouter.getAntennaTier`/`getAntennaRange`
+/// upstream): no base is invalid (-1); a dish second is infinite;
+/// two antennas are tier 2 (500); one antenna is tier 1 (100).
+pub const fn antenna_range(
+    has_base: bool,
+    second_is_dish: bool,
+    second_is_antenna: bool,
+    third_is_antenna: bool,
+) -> i32 {
+    if !has_base {
+        return -1;
+    }
+    if second_is_dish {
+        return i32::MAX;
+    }
+    if second_is_antenna && third_is_antenna {
+        return 500;
+    }
+    if second_is_antenna {
+        return 100;
+    }
+    -1
+}
+
+/// Whether two wireless routers reach each other (`inRange` upstream):
+/// both must support the distance; two infinite ranges always reach.
+pub fn wireless_in_range(range_a: i32, range_b: i32, dist_sq: i32) -> bool {
+    if range_a == i32::MAX && range_b == i32::MAX {
+        return true;
+    }
+    if range_a <= 0 || range_b <= 0 {
+        return false;
+    }
+    let reach = range_a.min(range_b);
+    i64::from(dist_sq) <= i64::from(reach) * i64::from(reach)
+}
+
 /// How much one operation carries: upstream's `StackMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StackMode {
@@ -3252,5 +3290,56 @@ mod tests {
             block.contains("\"block_item\": \"xnet:router\""),
             "the router block declares its item: {block}"
         );
+    }
+
+    // Wireless slice (0.2.13) — antenna tiers and range: the stack
+    // above a wireless router (`TileEntityWirelessRouter.getAntennaTier`)
+    // and the both-ways range check (`inRange`).
+
+    #[test]
+    fn antenna_tiers_follow_the_stack_above_the_router() {
+        // No base: invalid whatever sits higher.
+        assert_eq!(antenna_range(false, true, true, true), -1);
+        assert_eq!(antenna_range(false, false, false, false), -1);
+        // Base + dish: infinite range.
+        assert_eq!(antenna_range(true, true, false, false), i32::MAX);
+        // Base + antenna + antenna: tier 2.
+        assert_eq!(antenna_range(true, false, true, true), 500);
+        // Base + one antenna: tier 1.
+        assert_eq!(antenna_range(true, false, true, false), 100);
+        // Base alone: invalid.
+        assert_eq!(antenna_range(true, false, false, false), -1);
+    }
+
+    #[test]
+    fn wireless_range_needs_both_antennas_in_reach() {
+        assert!(wireless_in_range(i32::MAX, i32::MAX, i32::MAX));
+        assert!(wireless_in_range(100, 500, 100 * 100));
+        assert!(!wireless_in_range(100, 500, 100 * 100 + 1));
+        assert!(!wireless_in_range(-1, 500, 0));
+        assert!(!wireless_in_range(100, 0, 0));
+        assert!(wireless_in_range(500, 500, 0));
+    }
+
+    #[test]
+    fn the_wireless_family_recipes_say_the_jars_shapes() {
+        let recipe = |name: &str| {
+            let path = format!(
+                "{}/data/xnet/recipe/{name}.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{name} recipe is carried: {e}"))
+        };
+        let router = recipe("wireless_router");
+        for needle in ["\"oCo\"", "\"rFr\"", "\"oro\"", "rftoolsbase:machine_frame", "\"xnet:wireless_router\""] {
+            assert!(router.contains(needle), "wireless_router names {needle}: {router}");
+        }
+        let antenna = recipe("antenna");
+        assert!(antenna.contains("minecraft:iron_bars"), "antenna bars: {antenna}");
+        let base = recipe("antenna_base");
+        assert!(base.contains("minecraft:iron_block"), "antenna_base block: {base}");
+        let dish = recipe("antenna_dish");
+        assert!(dish.contains("minecraft:iron_trapdoor"), "antenna_dish trapdoor: {dish}");
     }
 }

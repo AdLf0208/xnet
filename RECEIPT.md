@@ -1,11 +1,11 @@
-# Package receipt — xnet 0.2.12
+# Package receipt — xnet 0.2.13
 
 | field | value |
 |---|---|
-| version | `0.2.12` |
+| version | `0.2.13` |
 | file | `xnet.hmod` |
-| bytes | 120,212 |
-| sha256 | `4a0c88a95e0f7e14e58e19dd9652a532679451c416b9a0071c6b30aca32d443a` |
+| bytes | 128,339 |
+| sha256 | `72e6e45910df37e3d94a0307409708ebaf31da449d29edb290d54e55ea6d006a` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` |

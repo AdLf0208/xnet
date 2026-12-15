@@ -29,8 +29,9 @@ use crate::runtime::{
     StackMode, TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan,
     diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters, energy_offer,
     face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval, fluid_offer,
-    is_operation_tick, next_offset, on_network, opposite, parse_published, phase_of, prune_known,
-    routes_through, same_network_colour, step, walk_network,
+    antenna_range, is_operation_tick, next_offset, on_network, opposite, parse_published,
+    phase_of, prune_known, routes_through, same_network_colour, step, walk_network,
+    wireless_in_range,
 };
 
 /// The controller block (and its item).
@@ -49,6 +50,14 @@ pub(crate) const ADVANCED_GREEN: &str = "xnet:advanced_connector_green";
 pub(crate) const ADVANCED_ROUTING: &str = "xnet:advanced_connector_routing";
 /// The router block; its item is `xnet:router`.
 pub(crate) const ROUTER: &str = "xnet:router";
+/// The wireless router block; its item is `xnet:wireless_router`.
+pub(crate) const WIRELESS_ROUTER: &str = "xnet:wireless_router";
+/// The antenna block above a wireless router.
+pub(crate) const ANTENNA: &str = "xnet:antenna";
+/// The antenna base block directly above a wireless router.
+pub(crate) const ANTENNA_BASE: &str = "xnet:antenna_base";
+/// The antenna dish block; second in the stack means infinite range.
+pub(crate) const ANTENNA_DISH: &str = "xnet:antenna_dish";
 /// The cable block; its item is `xnet:netcable_blue`.
 pub(crate) const CABLE: &str = "xnet:netcable";
 /// The red cable block; its item is `xnet:netcable_red`.
@@ -73,6 +82,10 @@ pub(crate) const CONNECTOR_ROUTING: &str = "xnet:connector_routing";
 struct Keys {
     controller: BlockKey,
     router: BlockKey,
+    wireless_router: BlockKey,
+    antenna: BlockKey,
+    antenna_base: BlockKey,
+    antenna_dish: BlockKey,
     connector: BlockKey,
     connector_red: BlockKey,
     connector_yellow: BlockKey,
@@ -95,6 +108,10 @@ fn keys(host: &dyn Host) -> Option<Keys> {
     Some(Keys {
         controller: host.block_key(CONTROLLER)?,
         router: host.block_key(ROUTER)?,
+        wireless_router: host.block_key(WIRELESS_ROUTER)?,
+        antenna: host.block_key(ANTENNA)?,
+        antenna_base: host.block_key(ANTENNA_BASE)?,
+        antenna_dish: host.block_key(ANTENNA_DISH)?,
         connector: host.block_key(CONNECTOR)?,
         connector_red: host.block_key(CONNECTOR_RED)?,
         connector_yellow: host.block_key(CONNECTOR_YELLOW)?,
@@ -292,6 +309,13 @@ pub(crate) struct AdvancedConnectorEntity;
 /// compound to live in — the advanced connector precedent.
 pub(crate) struct RouterEntity;
 
+/// The part attached to the wireless router's block entity type: it
+/// never ticks in this port (upstream tick-publishes into a global
+/// registry every 10 ticks paid per channel; the reduced model reads
+/// the saved published colour directly), it only makes the entity
+/// exist so that state has a compound to live in.
+pub(crate) struct WirelessRouterEntity;
+
 #[mod_api::horizon_part]
 impl BlockPart for AdvancedConnectorEntity {}
 
@@ -300,6 +324,12 @@ impl BlockPart for RouterEntity {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for RouterEntity {}
+
+#[mod_api::horizon_part]
+impl BlockPart for WirelessRouterEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for WirelessRouterEntity {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for AdvancedConnectorEntity {}
@@ -822,6 +852,56 @@ fn routers_on_network(
     routers.into_iter().collect()
 }
 
+/// The wireless routers standing next to a position of `network`
+/// (the wireless twin of [`routers_on_network`]).
+fn wireless_routers_on_network(
+    host: &dyn Host,
+    keys: &Keys,
+    level: LevelRef,
+    network: &BTreeSet<Pos>,
+) -> Vec<Pos> {
+    let mut routers = BTreeSet::new();
+    for &pos in network {
+        for face in 0..FACE_COUNT {
+            let beside = step(pos, face);
+            if level.block(host, beside) == Some(keys.wireless_router) {
+                routers.insert(beside);
+            }
+        }
+    }
+    routers.into_iter().collect()
+}
+
+/// The antenna range of the wireless router at `pos`, from the stack
+/// above it (`TileEntityWirelessRouter.getAntennaTier` upstream):
+/// base at +1, dish or antenna at +2, antenna at +3.
+fn wireless_range_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> i32 {
+    let at = |dy: i32| level.block(host, [pos[0], pos[1] + dy, pos[2]]);
+    antenna_range(
+        at(1) == Some(keys.antenna_base),
+        at(2) == Some(keys.antenna_dish),
+        at(2) == Some(keys.antenna),
+        at(3) == Some(keys.antenna),
+    )
+}
+
+/// Whether wireless routers at `a` and `b` reach each other at their
+/// antenna ranges (`inRange` upstream, same level here).
+fn wireless_reachable(
+    host: &dyn Host,
+    keys: &Keys,
+    level: LevelRef,
+    a: Pos,
+    b: Pos,
+) -> bool {
+    let dist_sq = (0..3).fold(0i64, |acc, i| acc + i64::from(a[i] - b[i]).pow(2));
+    wireless_in_range(
+        wireless_range_at(host, keys, level, a),
+        wireless_range_at(host, keys, level, b),
+        i32::try_from(dist_sq).unwrap_or(i32::MAX),
+    )
+}
+
 /// The connectors a routing network's channel reaches through its
 /// routers (upstream's `getRoutedConnectors`, reduced): for each colour
 /// a router on this routing network publishes, the same-index item
@@ -870,7 +950,42 @@ fn routed_entries(
         let remote_publishes = routers_on_network(host, run.keys, run.level, &remote_network)
             .into_iter()
             .any(|pos| routes_through(true, published_at(host, run.level, pos), remote_colour));
-        if !remote_publishes {
+        // The wireless path: a wireless router publishing the colour on
+        // the remote network, reached by a wireless router publishing
+        // the same colour on this routing network within antenna range
+        // (upstream's registry pull, reduced to the saved colours).
+        let wireless_publishes = {
+            let own_wireless: Vec<Pos> = wireless_routers_on_network(
+                host,
+                run.keys,
+                run.level,
+                run.network,
+            )
+            .into_iter()
+            .filter(|&pos| {
+                routes_through(true, published_at(host, run.level, pos), remote_colour)
+                    && wireless_range_at(host, run.keys, run.level, pos) >= 0
+            })
+            .collect();
+            let remote_wireless: Vec<Pos> = wireless_routers_on_network(
+                host,
+                run.keys,
+                run.level,
+                &remote_network,
+            )
+            .into_iter()
+            .filter(|&pos| {
+                routes_through(true, published_at(host, run.level, pos), remote_colour)
+                    && wireless_range_at(host, run.keys, run.level, pos) >= 0
+            })
+            .collect();
+            own_wireless.iter().any(|&own| {
+                remote_wireless
+                    .iter()
+                    .any(|&remote| wireless_reachable(host, run.keys, run.level, own, remote))
+            })
+        };
+        if !remote_publishes && !wireless_publishes {
             continue;
         }
         let Some(remote_controller) = controller_at(host, run.keys, run.level, remote_pos)
@@ -1907,6 +2022,24 @@ pub(crate) fn run_command(
                         ),
                     );
                 }
+                Some((keys, block)) if block == keys.wireless_router => {
+                    let word = published_at(host, level, pos).map_or("none", CableColor::name);
+                    let range = wireless_range_at(host, &keys, level, pos);
+                    let antenna = if range < 0 {
+                        "no antenna".to_string()
+                    } else if range == i32::MAX {
+                        "antenna infinite".to_string()
+                    } else {
+                        format!("antenna range {range}")
+                    };
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet wireless router at {},{},{}: published {word}, {antenna}",
+                            pos[0], pos[1], pos[2]
+                        ),
+                    );
+                }
                 _ => feedback(host, "XNet: no controller or connector at that position."),
             }
             Flow::Cancel
@@ -2697,7 +2830,9 @@ pub(crate) fn run_command(
                 feedback(host, "XNet: the blocks are not registered.");
                 return Flow::Cancel;
             };
-            if level.block(host, pos) != Some(keys.router) {
+            if level.block(host, pos) != Some(keys.router)
+                && level.block(host, pos) != Some(keys.wireless_router)
+            {
                 feedback(host, "XNet: no router there.");
                 return Flow::Cancel;
             }

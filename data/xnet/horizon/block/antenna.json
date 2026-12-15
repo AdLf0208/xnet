@@ -1,0 +1,11 @@
+{
+  "block_item": "xnet:antenna",
+  "item": false,
+  "properties": {
+    "hardness": 1.0,
+    "occludes": false,
+    "render_shape": "MODEL",
+    "sounds": "minecraft:iron_block"
+  },
+  "template": "minecraft:iron_block"
+}

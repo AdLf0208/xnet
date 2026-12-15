@@ -1,14 +1,14 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.12** — the router at pin `7ec3f5b`: a routing
-> network whose router publishes blue bridges its channel to the blue
-> sink (exactly 10 stone through routing, red sink 0), and switching
-> the published colour to red moves the next window exactly to red
-> (see [`## Routers`](#routers--publishing-a-colour-onto-a-routing-network-0212)
-> at the end). Wireless routers stay `blocked(wireless-router-subsystem)`.
-> In that run the fluid (Q) and logic (R) pair legs are green and the
-> energy (H) leg is `blocked(parent-pin)` — fluxnetworks still pins
-> `11cd443`. 0.2.11 (advanced connectors in every colour) is below it,
+> **Current package: 0.2.13** — wireless routers at pin `7ec3f5b`: blue
+> published wirelessly (tier-1 antenna stacks, no wired path) bridges
+> a routing network to exactly 10 stone into the blue sink with red 0,
+> and switching the wireless publication to red follows exactly (see
+> [`## Wireless`](#wireless--publishing-without-a-wire-0213) at the
+> end). In that run the fluid (Q) and logic (R) pair legs are green
+> and the energy (H) leg is `blocked(parent-pin)` — fluxnetworks still
+> pins `11cd443`. 0.2.12 (routers) is below it, 0.2.11 (advanced
+> connectors in every colour) below that,
 > 0.2.10 (yellow, green and routing cables) below that, 0.2.9 (the red
 > cable colour) below that, 0.2.8
 > (the advanced connector, recut at `7ec3f5b`) below that, 0.2.7 (logic
@@ -130,10 +130,11 @@ Not implemented (planned slices):
    5-tick floor landed in 0.2.8 (`## Advancedconnector`); the per-colour
    advanced pairs landed in 0.2.11 (`## Advancedcolours` below).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
-4. **Wireless routers** (the routing colour's remaining half). All five
-   cable colours landed in 0.2.9/0.2.10 and routers in 0.2.12
-   (`## Colours`, `## Colours2`, `## Routers` below); wireless routers
-   are `blocked(wireless-router-subsystem)` there.
+4. **Wireless routers' full subsystem** (owner-private pairing, the
+   global registry, antenna FE costs). All five cable colours landed
+   in 0.2.9/0.2.10, wired routers in 0.2.12 and wireless routers
+   (reduced model) in 0.2.13 (`## Colours`, `## Colours2`, `## Routers`,
+   `## Wireless` below).
 5. **Antennas, facades and the redstone proxy** (the jar's `antenna`, `antenna_base`,
    `antenna_dish`, `facade`, `redstone_proxy`, `redstone_proxy_upd`, `terminal`).
 6. **`StackMode.STACK`/`COUNT`, `extractAmount`, `count` (stock keeping), `ExtractMode.RANDOM`/`ORDER`,
@@ -2376,32 +2377,174 @@ cleaned after verification; delivered package in the port root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Wireless — publishing without a wire (0.2.13)
+
+*Gap line addressed*: gap 4 remainder, wireless routers (reduced
+model; full subsystem gaps below). Full logs:
+`ports/_shared/evidence/xnet-wireless/` (`gate.log`, `red-test.log`,
+`test.log`, `clippy.log`, `fmt.log`, `build.log`, `build2.log`,
+`check.log`, `verify-package.log`, launcher forwarded and released
+local logs) and `ports/_shared/evidence/xnet-e2e/e2e-wireless.log`.
+Queue checked first: local 5/5 running with 9 waiting — compile steps
+forwarded; no orphan xnet lease.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged from 0.2.12).
+Launcher: released **0.2.110 primary** — the forwarded attempt failed
+on the remote's missing nightly install (logged), the scoped-local
+released build succeeded with no override (build
+`native-7ec3f5b-c733b03063a2`).
+
+### The gate (upstream measured, file and line in gate.log)
+
+Shallow clone of `McJtyMods/XNet` branch `1.21_neo` at
+`4873d525d602616cb17f451bb60894bf21491dc2`, read then deleted:
+
+| Part | Upstream | Verdict |
+|---|---|---|
+| wireless router block/item/recipe | `xnet:wireless_router` (`WirelessRouterModule.java:57-62`); recipe `oCo/rFr/oro` ender pearls+comparator+frame+redstone | landed |
+| antenna family | `xnet:antenna` (iron bars `IiI/IiI/" i "`), `xnet:antenna_base` (iron block `" i "/" i "/"iIi"`), `xnet:antenna_dish` (iron trapdoor `III/IoI/" i "`) (`:64-69`, datagen recipes inverted from generated files incl. implicit iron/pearl keys) | landed (content: blocks, items, recipes, loot, lang) |
+| antenna tiers/range | stack above router: base +1 required; dish at +2 = infinite; antenna at +2 and +3 = tier 2 (500); antenna alone = tier 1 (100) (`TileEntityWirelessRouter.java:149-175`, `Config.java:138-143`); `inRange`: both ranges, same dimension, distSq ≤ min² (`:177-196`) | landed as pure rules `antenna_range`/`wireless_in_range` + stack read in glue |
+| global registry | `XNetWirelessChannels` (per-world saved data) keyed `(name, type, owner)`; ticking tile republishes every 10 ticks paid per channel (20/50/200 RF) from a 100,000 FE buffer (`:123-148`, `Config.java:81-96`) | **not modelled**: no registry store, no tick, no FE costs — the saved published colour on each wireless router BE is read directly |
+| owner public/private | `WirelessRouterData(publicAccess)`; broadcast owner = null if public else placer UUID; pull tries public then owner (`:198-258`) | not modelled: every wireless publication is effectively public |
+
+Port deviations, stated: the wired-router reduced model extends —
+published colours instead of names, channel index+type matching,
+bridge from routing networks only, item channels only. The wireless
+addition: a colour-P network with a wireless router publishing P
+(antenna tier valid) bridges to a routing network with a wireless
+router publishing P when the two wireless routers are in antenna
+range of each other. **Upstream defects found: none.**
+
+### Parents measured (read-only, per run)
+
+| Sibling | At gate | At the PASS leg | Verdict |
+|---|---|---|---|
+| integrateddynamics | 0.2.14 @`7ec3f5b`, 94,311 B `0c2bf017…` | merged export carried its 0.2.15 build; package file then 104,806 B `d786809a…` (harness head line) | agrees — R green |
+| industrialforegoing 0.2.39 | 777,537 B `7dfd74ad…` @`7ec3f5b` | same | agrees — Q green |
+| fluxnetworks 0.2.15 | 193,422 B `35faaf79…` @`11cd443` | same | H `blocked(parent-pin)`, printed in the run |
+| rftoolsbase (parent content) | — | `5d61ee20…` (harness head line) | P craft green |
+
+### Red to green
+
+Tests first (forwarded): compile errors, `TEST_EXIT:101` —
+`antenna_range`/`wireless_in_range` missing (`red-test.log`). Green:
+**57 passed** (`test.log`, forwarded). Clippy and fmt exit 0
+forwarded. Glue: wireless router BE type with passive part, antenna
+keys, stack range read, wireless bridge path in `routed_entries`,
+`/xnet publish` accepts wireless routers, `/xnet info` wireless
+readout (`published <colour>, antenna range <n>`). Versions bumped to
+0.2.13 (verified unused for xnet). One content defect fixed en route:
+antenna blocks on the chorus template popped off their stack in game
+(`e2e-wireless-fail-antenna.log`); they now use the solid iron_block
+template, package rebuilt x2 on the new bytes.
+
+### In game (phase AA, quoted from `e2e-wireless.log`, EXIT:0)
+
+Three-native game at `7ec3f5b`: xnet 0.2.13 + integrateddynamics 0.2.15
+export + industrialforegoing 0.2.39 merged (mods `[xnet 0.2.13,
+integrateddynamics 0.2.15, industrialforegoing 0.2.39]`,
+`horizon-client` sha256 `93cfa1e7…f019`), rftoolsbase content as
+`--dev-mod` for P. Blue (z=10) and red (z=12) networks have **no wired
+router**; each has a wireless router with a tier-1 stack. The routing
+network (z=11) has a wired router, a wireless router, and only the
+extractor entry. The Z-phase wired routers are unpublished first so
+their sinks cannot steal the routed pool
+(`e2e-wireless-fail-steal.log`).
+
+```
+  XNet wireless router at 28,101,10: published blue, antenna range 100
+  XNet wireless router at 29,101,11: published blue, antenna range 100
+  wireless window (blue published): blue sink 10 stone, red sink 0 stone
+  XNet wireless router at 29,101,11: published red, antenna range 100
+  wireless window (switched to red): red sink 10 stone, blue sink still 10 stone
+```
+
+Frozen windows (120 FE): blue sink exactly 10, red 0, routing source
+54, blue source untouched; switched → red exactly 10, blue still 10,
+routing source 44 (all asserted). All four wireless-family items give,
+place, craft and drop loot at 21/21 in P; wireless published colours
+and ranges survive the D relaunch. Counterfactuals:
+`SELFTEST=wireless` → `FAIL: SELFTEST: the wirelessly published blue
+bridge moved 10 stone into the blue sink while the red sink held 0
+stone in the same window, so the check is alive`, `EXIT:1`
+(`e2e-wireless-selftest.log`); unmodded control → `FAIL: the connector
+at 1,100,0 did not register: minecraft:air`, `EXIT:1`
+(`e2e-wireless-control.log`). Legacy legs A–G3, Q, Q2, R, R2, V, V2, W,
+X, Y, Z, D, P and E are green in the same run; H0/H/H2 print
+`BLOCKED(parent-pin)` above. One timing flake in legacy F1 (0 ops in
+its window under load, `e2e-wireless-fail-f1.log`) passed on rerun
+unchanged. Sight: `--offscreen`, no screenshot asserted; every number
+is parsed.
+
+### Ladder (0.2.13)
+
+| Step | Result |
+|---|---|
+| runtime RED (wireless tests first) | compile errors (`antenna_range`/`wireless_in_range` missing), `TEST_EXIT:101` — `red-test.log` |
+| runtime GREEN | **57 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (both forwarded) |
+| build x2 | byte-identical on final bytes (`BUILD2_IDENTICAL`), 128,339 B — `build2.log` (first build attempt failed exit 2 on antenna thickness, fixed) |
+| check | `xnet 0.2.13 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 57 passed / clippy 0) |
+| launcher | released **0.2.110** primary: forwarded attempt exit 7 logged (remote nightly absent); scoped-local released build `native-7ec3f5b-c733b03063a2` succeeded with **no override**; merged export `xnet-wireless` (mods `[xnet 0.2.13, integrateddynamics 0.2.15, industrialforegoing 0.2.39]`, `horizon-client` sha `93cfa1e7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V, V2, W, X, Y, Z, AA, D, P, E in one run; H0/H/H2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-wireless.log` |
+| selftest (wireless) | `FAIL: SELFTEST: the wirelessly published blue bridge moved 10 stone into the blue sink while the red sink held 0 stone…`, `EXIT:1` — `e2e-wireless-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-wireless-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.13**, **128,339 B**, sha256
+`72e6e45910df37e3d94a0307409708ebaf31da449d29edb290d54e55ea6d006a`, 149
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR; 0.2.12 stands
+published); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; delivered package in the port root.
+
+### Coverage for the wireless family
+
+| Family in the jar | State |
+|---|---|
+| wireless router block, item, recipe, loot | tested (P give/place/craft/loot) |
+| antenna, antenna base, antenna dish (blocks, items, recipes, loot) | tested (P give/place/craft/loot) |
+| antenna tiers and range (tier 1 proven in game; tier 2/infinite pure rules) | tested (`antenna_range`/`wireless_in_range` unit tests; AA info parses range 100; D relaunch) |
+| wireless publishing bridge (no wired path) + colour switch | tested (phase AA windows exact, SELFTEST=wireless) |
+| global registry, tick publishing, per-channel FE costs | not ported (saved-colour pass reads directly; no tick/FE) |
+| owner public/private pairing | not ported (all wireless publications effectively public) |
+| antenna range enforcement across dimensions / unloaded chunks | not ported (same-level distance only) |
+
+### Changelog (0.2.13, for the registry record)
+
+> **0.2.13 — wireless routers publish without a wire.** The wireless router joins with its antenna family (antenna, antenna base and antenna dish): the stack above the router sets its range (100 blocks for one antenna, 500 for two, infinite with a dish), and a routing network bridges to a same-colour network whose wireless router publishes that colour when both wireless routers are in range. Proven in game with no wired path: blue published wirelessly moves exactly 10 stone into the blue sink with red at zero, and switching the publication to red follows exactly. The global channel registry, owner-private pairing and wireless power costs are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** wireless routers and their antenna family (gap list item
-  4 remainder, `blocked(wireless-router-subsystem)` at the routers
-  gate): the wireless router block, antenna, antenna base and dish
-  blocks, and the global published-channel registry with public and
-  owner-private pairing.
-- **Why it fits the tier:** `machines` with a `deep` registry half —
-  the publishing semantics mirror the wired router just landed (same
-  published-name matching), but placement/pairing state (antennas,
-  owner UUID) and a cross-network registry are new surface. Gate first
-  must size the antenna placement rules and the registry's persistence
-  before any code shape is promised; a `blocked(<symbol>)` verdict on
-  the whole part is an acceptable gate outcome.
-- **Gate first:** measure `TileEntityWirelessRouter` tick/pairing
-  rules, the antenna blocks' placement and range rules, and
-  `XNetWirelessChannels` registry keying/persistence upstream; pin
-  surfaces per part (BE types, owner identity available to a command,
-  saved registry state). State the wireless scope split (published
-  registry only vs antennas) from that evidence.
-- **In-game assertion that proves it:** a blue network with a wireless
-  router publishing blue, and a routing network with a wired router
-  publishing blue but no wired path to blue, move exactly 10 stone in
-  a frozen window from the routing source into the blue sink with the
-  red sink at 0; switching the wireless published colour to red moves
-  the next window exactly to red. Counterfactual:
-  `SELFTEST=wireless` fails naming the wrong-sink count, `EXIT:1`,
-  with Z, X, Y, R, Q, craft and place legs green in the same run (H
-  rejoins when fluxnetworks recuts to `7ec3f5b`).
+- **Family:** facades, the redstone proxy and the terminal (gap list
+  item 5 remainder; the antenna blocks of that item landed as the
+  wireless family in 0.2.13). All cable colours, advanced colours,
+  wired and wireless routers are landed; these three blocks are the
+  jar's remaining registered blocks outside the screens.
+- **Why it fits the tier:** `machines`/`logic` — a facade is cable
+  camouflage content on an existing network, a redstone proxy is a
+  signal block entity like the logic channel's outputs, and the
+  terminal is upstream's portable controller access block. Gate first
+  decides per part: facade rendering may verdict
+  `blocked(no facade render surface)` while proxy/terminal proceed.
+- **Gate first:** measure the facade, redstone proxy (and updated
+  variant) and terminal blocks/items/recipes/BE types upstream, the
+  proxy's signal rules (levels, sides, update triggers) and the
+  terminal's channel-access semantics; pin surfaces per part (block
+  signal hooks already proven by the logic slice, BE registration,
+  any render hooks for facades).
+- **In-game assertion that proves it:** a facaded cable still belongs
+  to its colour network (frozen window moves exactly 10 with the
+  facade block parsed at its position and `/xnet info` naming the
+  colour); a redstone proxy set to a level drives a neighbour lamp's
+  parsed block state to exactly that level and to 0 when cleared,
+  with a plain stone neighbour as the dark differential. Counterfactual:
+  `SELFTEST=facades` fails naming the observed lamp level or moved
+  count, `EXIT:1`, with AA, Z, Y, R, Q, craft and place legs green in
+  the same run (H rejoins when fluxnetworks recuts to `7ec3f5b`).
