@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "F": "rftoolsbase:machine_frame",
+    "r": "minecraft:redstone"
+  },
+  "pattern": [
+    "rrr",
+    "rFr",
+    "rrr"
+  ],
+  "result": {
+    "count": 1,
+    "id": "xnet:redstone_proxy"
+  }
+}

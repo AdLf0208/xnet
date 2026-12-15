@@ -1,13 +1,16 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.13** — wireless routers at pin `7ec3f5b`: blue
-> published wirelessly (tier-1 antenna stacks, no wired path) bridges
-> a routing network to exactly 10 stone into the blue sink with red 0,
-> and switching the wireless publication to red follows exactly (see
-> [`## Wireless`](#wireless--publishing-without-a-wire-0213) at the
-> end). In that run the fluid (Q) and logic (R) pair legs are green
-> and the energy (H) leg is `blocked(parent-pin)` — fluxnetworks still
-> pins `11cd443`. 0.2.12 (routers) is below it, 0.2.11 (advanced
+> **Current package: 0.2.14** — facades and redstone proxies at pin
+> `7ec3f5b`: a facaded cable still routes exactly 10 in its colour
+> (mimic saved, rendering `blocked(no facade render surface)`), and a
+> proxy set to level 7 lights its neighbour lamp exactly while a
+> stone differential stays dark, clearing to 0 darkens it (see
+> [`## Facadesproxy`](#facadesproxy--a-facaded-cable-and-a-driving-proxy-0214)
+> at the end). The terminal is `blocked(no-terminal-registration)`.
+> In that run the fluid (Q) and logic (R) pair legs are green and the
+> energy (H) leg is `blocked(parent-pin)` — fluxnetworks still pins
+> `11cd443`. 0.2.13 (wireless routers) is below it, 0.2.12 (routers)
+> below that, 0.2.11 (advanced
 > connectors in every colour) below that,
 > 0.2.10 (yellow, green and routing cables) below that, 0.2.9 (the red
 > cable colour) below that, 0.2.8
@@ -135,8 +138,11 @@ Not implemented (planned slices):
    in 0.2.9/0.2.10, wired routers in 0.2.12 and wireless routers
    (reduced model) in 0.2.13 (`## Colours`, `## Colours2`, `## Routers`,
    `## Wireless` below).
-5. **Antennas, facades and the redstone proxy** (the jar's `antenna`, `antenna_base`,
-   `antenna_dish`, `facade`, `redstone_proxy`, `redstone_proxy_upd`, `terminal`).
+5. **Facade rendering and the terminal** (gap-5 remainder). Antennas
+   landed in 0.2.13, facades (functional cover) and both redstone
+   proxies in 0.2.14 (`## Facadesproxy` below); facade mimic rendering
+   is `blocked(no facade render surface)` and the terminal is
+   `blocked(no-terminal-registration)` there.
 6. **`StackMode.STACK`/`COUNT`, `extractAmount`, `count` (stock keeping), `ExtractMode.RANDOM`/`ORDER`,
    `ROUNDROBIN` channel mode**, the tag/meta/component filter toggles and the redstone gates.
 7. **The recipe unlock advancements** (`data/xnet/advancement/recipes/misc/*`, 38 files) — the
@@ -2520,31 +2526,182 @@ cleaned after verification; delivered package in the port root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Facadesproxy — a facaded cable and a driving proxy (0.2.14)
+
+*Gap lines addressed*: gap 5 remainder per part — facades (functional
+cover landed, rendering blocked), redstone proxies (landed reduced),
+terminal (`blocked(no-terminal-registration)`). Full logs:
+`ports/_shared/evidence/xnet-facadesproxy/` (`gate.log`,
+`red-test.log`, `test.log`, `clippy.log`, `fmt.log`, `build.log`,
+`check.log`, `verify-package.log`, launcher forwarded and
+released local logs) and `ports/_shared/evidence/xnet-e2e/e2e-facadesproxy.log`.
+Queue checked first: local 5/5 running with 17 waiting — compile
+steps forwarded; no orphan xnet lease.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged from 0.2.13).
+
+### The gate (upstream measured per part, file and line in gate.log)
+
+Shallow clone of `McJtyMods/XNet` branch `1.21_neo` at
+`4873d525d602616cb17f451bb60894bf21491dc2`, read then deleted; the
+pack jar 7.0.7 asset inventory was re-read for the terminal verdict.
+
+| Part | Upstream | Verdict |
+|---|---|---|
+| facade block/item | `xnet:facade` one block + `FacadeBlockItem` (`FacadeModule.java:35-37`); item right-click copies a block as mimic, right-click a cable replaces it keeping colour, breaking restores cable + drops facade item (`FacadeBlockItem.java`, `FacadeBlock.java`) | landed reduced (below) |
+| facade recipe | `pwp/wGw/pwp` paper+wool+`#c:glass_blocks` → x16 (generated `facade.json`) | landed |
+| facade rendering | delegated baked model draws mimic faces | `blocked(no facade render surface)`: upstream's own render overrides are commented `@todo 1.14/1.15` too; the port's static blockstates cannot draw a per-instance mimic |
+| redstone proxy | `xnet:redstone_proxy` + `_upd` plain blocks with items (`VariousModule.java:28-31`); connectable targets for logic outputs (`ConnectorBlock.java:278-281`); upd forwards neighbour updates; set-level source upstream is the facing logic connector's `powerOut` | landed reduced (below) |
+| proxy recipes | proxy `rrr/rFr/rrr` frame+redstone; upd shapeless proxy+torch (generated recipes) | landed |
+| terminal | no registration, no lang, no recipe at the tip or in jar 7.0.7 — only orphan blockstate/model/texture assets | `blocked(no-terminal-registration)` |
+
+Port deviations, stated: the facade cover is fitted by `/xnet facade
+<pos> <colour> <mimic>` (converting or refitting the cable at the
+position, colour+mimic saved in its BE, info readback); breaking a
+facade back to cable and connector facading are not modelled; the
+mimic is saved but never rendered. The proxy level is set by
+`/xnet proxy <pos> <level>` (the logic-output source is a gap: the
+level is command-set, clamped 0..15 by `clamp_proxy_level`), saved in
+its BE and mirrored into the same session power map logic outputs
+use, with neighbour notification on change; both variants share one
+BE type. **Upstream defects found: none** (the proxy's inert vanilla
+signal behaviour upstream is its documented connectable-target role,
+not a defect claim here).
+
+### Parents measured (read-only, per run)
+
+| Sibling | At gate | At the PASS leg | Verdict |
+|---|---|---|---|
+| integrateddynamics 0.2.15 | 104,806 B `d786809a…` @`7ec3f5b` | same package file (harness head line) | agrees — R green |
+| industrialforegoing 0.2.39 | 777,537 B `7dfd74ad…` @`7ec3f5b` | same | agrees — Q green |
+| fluxnetworks 0.2.15 | 193,422 B `35faaf79…` @`11cd443` | same | H `blocked(parent-pin)`, printed in the run |
+| rftoolsbase (parent content) | — | `a5985529…` (harness head line) | P craft green |
+
+### Red to green
+
+Tests first (forwarded): compile errors, `TEST_EXIT:101` —
+`clamp_proxy_level` missing (`red-test.log`). Green: **59 passed**
+(`test.log`, forwarded). Clippy and fmt exit 0 forwarded. Glue:
+facade/proxy keys, facade+proxy BE types (passive + ticking mirror
+part), `colour_at` facade arm reading the saved colour, `/xnet
+facade` fit (block replacement via `LevelRef::set_block`) and
+`/xnet proxy` level commands, proxy info readout, neighbour
+notification on proxy changes (logic pass precedent). Versions bumped
+to 0.2.14 (verified unused for xnet). No content defect was hit this
+slice; the harness defects are listed under In game below.
+
+### In game (phases AB/AC, quoted from `e2e-facadesproxy.log`, EXIT:0)
+
+Three-native game at `7ec3f5b`: xnet 0.2.14 + integrateddynamics 0.2.15
++ industrialforegoing 0.2.39 merged (mods `[xnet 0.2.14,
+integrateddynamics 0.2.15, industrialforegoing 0.2.39]`,
+`horizon-client` sha256 `93cfa1e7…f019`), rftoolsbase content as
+`--dev-mod` for P. Launcher: released **0.2.110 primary** — forwarded
+attempt logged (exit 7, remote nightly absent), scoped-local released
+build `native-7ec3f5b-3943aea3f093` succeeded with **no override**.
+
+```
+  XNet facade at 34,100,10: colour blue mimicking minecraft:stone
+  facaded cable at 34,100,10: xnet:facade[down=false,east=false,north=false,south=false,up=false,west=false]
+  facade window: blue sink 10 stone, red sink 0 stone
+  XNet redstone proxy at 48,101,10: level 7
+  proxy level 7: lamp minecraft:redstone_lamp[lit=true] ; stone-differential lamp minecraft:redstone_lamp[lit=false]
+  XNet redstone proxy at 48,101,10: level 0
+  proxy cleared: lamp minecraft:redstone_lamp[lit=false]
+```
+
+The facaded cable is the west cable of the AB blue network: after
+fitting, the controller info network line still lists it under
+`colour blue`, and the frozen 120 FE window moves exactly 10 into the
+blue sink (red sink 0, blue source 54 — all asserted). The proxy
+(updating variant) sits above its lamp: level 7 parsed in the info
+readout and the lamp `lit=true` parsed, stone-differential lamp
+`lit=false`; cleared to 0 parsed and lamp `lit=false` again. All
+three new items give, place, craft and drop loot at 24/24 in P;
+facade fit and proxy level survive the D relaunch.
+Counterfactuals: `SELFTEST=facades` → `FAIL: SELFTEST: the facaded
+blue cable moved 10 stone into its sink while the red sink held 0
+stone in the same window, so the check is alive`, `EXIT:1`
+(`e2e-facadesproxy-selftest.log`); unmodded control → `FAIL: the
+connector at 1,100,0 did not register: minecraft:air`, `EXIT:1`
+(`e2e-facadesproxy-control.log`). Legacy legs A–G3, Q, Q2, R, R2, V,
+V2, W, X, Y, Z, AA, D, P and E are green in the same run; H0/H/H2
+print `BLOCKED(parent-pin)` above. Harness defects fixed en route,
+each reproduced first: P wireless place columns collided with the AB
+network (moved to x52-56 z9), the dish column needed x56, and the
+facade place ray clipped the AB sink chest (tp geometry finalised at
+x58-60 z9 from one row south) — logs `e2e-facadesproxy-fail-*.log`.
+Sight: `--offscreen`, no screenshot asserted (facade mimic rendering
+is blocked, so no visual claim); every number is parsed.
+
+### Ladder (0.2.14)
+
+| Step | Result |
+|---|---|
+| runtime RED (facade/proxy tests first) | compile errors (`clamp_proxy_level` missing), `TEST_EXIT:101` — `red-test.log` |
+| runtime GREEN | **59 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (both forwarded) |
+| build x2 | byte-identical (`BUILD2_IDENTICAL`), 135,888 B |
+| check | `xnet 0.2.14 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 59 passed / clippy 0) |
+| launcher | released **0.2.110 primary**: forwarded attempt exit 7 logged; scoped-local released build `native-7ec3f5b-3943aea3f093` with **no override**; merged export `xnet-facadesproxy` (mods `[xnet 0.2.14, integrateddynamics 0.2.15, industrialforegoing 0.2.39]`, `horizon-client` sha `93cfa1e7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V, V2, W, X, Y, Z, AA, AB, AC, D, P, E in one run; H0/H/H2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-facadesproxy.log` |
+| selftest (facades) | `FAIL: SELFTEST: the facaded blue cable moved 10 stone into its sink while the red sink held 0 stone…`, `EXIT:1` — `e2e-facadesproxy-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-facadesproxy-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.14**, **135,888 B**, sha256
+`8bf0b9d30b4d35829f9158144a81e46c6012341489d6c372395934756d10eae2`, 164
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR; 0.2.13 stands
+published); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; delivered package in the port root.
+
+### Coverage for gap 5 after this slice
+
+| Family in the jar | State |
+|---|---|
+| facade block/item/recipe/loot | tested (P give/place/craft/loot) |
+| facade fitting a cable (colour kept, mimic saved+readback, routing preserved) | tested (phase AB window + info, D relaunch) |
+| facade mimic rendering | `blocked(no facade render surface)` |
+| facade break-to-cable, connector facading | not ported (stated deviations) |
+| redstone proxy + upd blocks/items/recipes/loot | tested (P give/place/craft incl. shapeless upd/loot) |
+| proxy drives a neighbour lamp to its set level, cleared to 0 | tested (phase AC lit/dark parsed, stone differential, D relaunch) |
+| proxy level from a logic output connector | not ported (command-set level; upstream source is connector powerOut) |
+| terminal | `blocked(no-terminal-registration)` |
+
+### Changelog (0.2.14, for the registry record)
+
+> **0.2.14 — facades and redstone proxies.** A cable can now be fitted with a facade (set with the facade command): it keeps its colour and still routes items, and the mimic block it saves is read back in the readout, though the mimic faces are not rendered yet. The redstone proxy and its updating variant join too: set a level on one and it drives its neighbours, lighting a redstone lamp at exactly that level and darkening it when cleared. Proven in game with a facaded cable moving exactly 10 stone in its colour and a proxy at level 7 lighting its lamp while a stone neighbour stays dark. The terminal block upstream ships assets for was never registered, so there is nothing to carry there.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** facades, the redstone proxy and the terminal (gap list
-  item 5 remainder; the antenna blocks of that item landed as the
-  wireless family in 0.2.13). All cable colours, advanced colours,
-  wired and wireless routers are landed; these three blocks are the
-  jar's remaining registered blocks outside the screens.
-- **Why it fits the tier:** `machines`/`logic` — a facade is cable
-  camouflage content on an existing network, a redstone proxy is a
-  signal block entity like the logic channel's outputs, and the
-  terminal is upstream's portable controller access block. Gate first
-  decides per part: facade rendering may verdict
-  `blocked(no facade render surface)` while proxy/terminal proceed.
-- **Gate first:** measure the facade, redstone proxy (and updated
-  variant) and terminal blocks/items/recipes/BE types upstream, the
-  proxy's signal rules (levels, sides, update triggers) and the
-  terminal's channel-access semantics; pin surfaces per part (block
-  signal hooks already proven by the logic slice, BE registration,
-  any render hooks for facades).
-- **In-game assertion that proves it:** a facaded cable still belongs
-  to its colour network (frozen window moves exactly 10 with the
-  facade block parsed at its position and `/xnet info` naming the
-  colour); a redstone proxy set to a level drives a neighbour lamp's
-  parsed block state to exactly that level and to 0 when cleared,
-  with a plain stone neighbour as the dark differential. Counterfactual:
-  `SELFTEST=facades` fails naming the observed lamp level or moved
-  count, `EXIT:1`, with AA, Z, Y, R, Q, craft and place legs green in
+- **Family:** the controller and connector screens (gap list item 3,
+  the last big remainder): GUIs for channel configuration that every
+  `/xnet` command currently stands in for. All blocks, colours, routers
+  and proxies are landed; the screens are the remaining user surface.
+- **Why it fits the tier:** `client` with a `machines` core — the
+  settings model is landed and command-proven; what changes is the
+  presentation/mutation path (menu open, slot list, click handling),
+  for which this campaign has precedents (menu-click proofs in
+  crafting phases here, picker menus in other ports).
+- **Gate first:** measure the upstream controller/connector GUIs
+  (GuiController/GuiConnector packet and button semantics, channel
+  copy/paste, filter slots) and the pin's menu/screen surfaces per
+  part (open-menu hook, menu-clicked hook, client rendering limits);
+  state the minimal screen subset honestly (a read-only channel list
+  that opens and parses may be the gate-sized first step).
+- **In-game assertion that proves it:** using the controller block
+  opens its screen (parsed menu/slot readout naming the configured
+  channel entries exactly), and one screen action (click-slot or its
+  gate-proven equivalent) changes a setting that a parsed
+  `/xnet info` line then shows changed by exactly that amount, with
+  the command path as the differential. Counterfactual:
+  `SELFTEST=screens` fails naming the observed slot/setting value,
+  `EXIT:1`, with AB, AC, AA, Z, R, Q, craft and place legs green in
   the same run (H rejoins when fluxnetworks recuts to `7ec3f5b`).

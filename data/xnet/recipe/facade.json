@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "#c:glass_blocks",
+    "p": "minecraft:paper",
+    "w": "#minecraft:wool"
+  },
+  "pattern": [
+    "pwp",
+    "wGw",
+    "pwp"
+  ],
+  "result": {
+    "count": 16,
+    "id": "xnet:facade"
+  }
+}

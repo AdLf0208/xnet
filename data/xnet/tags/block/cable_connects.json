@@ -17,6 +17,7 @@
     "xnet:advanced_connector_green",
     "xnet:advanced_connector_routing",
     "xnet:router",
-    "xnet:wireless_router"
+    "xnet:wireless_router",
+    "xnet:facade"
   ]
 }

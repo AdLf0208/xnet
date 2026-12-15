@@ -275,6 +275,19 @@ pub fn wireless_in_range(range_a: i32, range_b: i32, dist_sq: i32) -> bool {
     i64::from(dist_sq) <= i64::from(reach) * i64::from(reach)
 }
 
+/// A redstone proxy's set level, clamped to the vanilla signal range:
+/// whatever a logic output (or `/xnet proxy`) asks for, a neighbour
+/// can only ever read 0..=15.
+pub const fn clamp_proxy_level(level: i32) -> u8 {
+    if level <= 0 {
+        0
+    } else if level >= 15 {
+        15
+    } else {
+        level as u8
+    }
+}
+
 /// How much one operation carries: upstream's `StackMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StackMode {
@@ -3341,5 +3354,54 @@ mod tests {
         assert!(base.contains("minecraft:iron_block"), "antenna_base block: {base}");
         let dish = recipe("antenna_dish");
         assert!(dish.contains("minecraft:iron_trapdoor"), "antenna_dish trapdoor: {dish}");
+    }
+
+    // Facadesproxy slice (0.2.14) — the facade item recipes and the
+    // redstone proxy level clamp (vanilla signal range).
+
+    #[test]
+    fn a_proxy_level_clamps_to_the_redstone_range() {
+        assert_eq!(clamp_proxy_level(-3), 0);
+        assert_eq!(clamp_proxy_level(0), 0);
+        assert_eq!(clamp_proxy_level(7), 7);
+        assert_eq!(clamp_proxy_level(15), 15);
+        assert_eq!(clamp_proxy_level(16), 15);
+        assert_eq!(clamp_proxy_level(99), 15);
+    }
+
+    #[test]
+    fn the_facade_and_proxy_recipes_say_the_jars_shapes() {
+        let recipe = |name: &str| {
+            let path = format!(
+                "{}/data/xnet/recipe/{name}.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{name} recipe is carried: {e}"))
+        };
+        let facade = recipe("facade");
+        for needle in [
+            "\"#c:glass_blocks\"",
+            "\"#minecraft:wool\"",
+            "minecraft:paper",
+            "\"count\": 16",
+            "\"xnet:facade\"",
+        ] {
+            assert!(facade.contains(needle), "facade recipe names {needle}: {facade}");
+        }
+        let proxy = recipe("redstone_proxy");
+        for needle in [
+            "rftoolsbase:machine_frame",
+            "minecraft:redstone",
+            "\"rrr\"",
+            "\"rFr\"",
+            "\"xnet:redstone_proxy\"",
+        ] {
+            assert!(proxy.contains(needle), "proxy recipe names {needle}: {proxy}");
+        }
+        let upd = recipe("redstone_proxy_upd");
+        for needle in ["xnet:redstone_proxy", "minecraft:redstone_torch", "xnet:redstone_proxy_upd"] {
+            assert!(upd.contains(needle), "proxy upd recipe names {needle}: {upd}");
+        }
     }
 }

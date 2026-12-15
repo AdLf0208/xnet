@@ -443,6 +443,53 @@ def main() -> int:
         ["minecraft:iron_trapdoor", "minecraft:ender_pearl", "minecraft:iron_ingot"],
     )
 
+    # facade: pwp/wGw/pwp x16 (paper, wool, glass); proxy: rrr/rFr/rrr;
+    # proxy upd: shapeless proxy + redstone torch.
+    check(
+        "16 facades: 4 paper + 4 white wool + glass",
+        [
+            ("minecraft:paper", 4),
+            ("minecraft:white_wool", 4),
+            ("minecraft:glass", 1),
+        ],
+        [
+            ("minecraft:paper", [100, 102, 106, 108]),
+            ("minecraft:white_wool", [101, 103, 105, 107]),
+            ("minecraft:glass", [104]),
+        ],
+        "xnet:facade",
+        16,
+        ["minecraft:paper", "minecraft:white_wool", "minecraft:glass"],
+    )
+    check(
+        "redstone proxy: 8 redstone + frame",
+        [
+            ("minecraft:redstone", 8),
+            ("rftoolsbase:machine_frame", 1),
+        ],
+        [
+            ("minecraft:redstone", [100, 101, 102, 103, 105, 106, 107, 108]),
+            ("rftoolsbase:machine_frame", [104]),
+        ],
+        "xnet:redstone_proxy",
+        1,
+        ["minecraft:redstone", "rftoolsbase:machine_frame"],
+    )
+    check(
+        "redstone proxy upd: proxy + redstone torch (shapeless)",
+        [
+            ("xnet:redstone_proxy", 1),
+            ("minecraft:redstone_torch", 1),
+        ],
+        [
+            ("xnet:redstone_proxy", [100]),
+            ("minecraft:redstone_torch", [101]),
+        ],
+        "xnet:redstone_proxy_upd",
+        1,
+        ["xnet:redstone_proxy", "minecraft:redstone_torch"],
+    )
+
     # advanced_connector_blue: C o / d r (a normal connector upgraded with a
     # diamond and an ender pearl). The differential swaps the connector for
     # stone and must craft nothing.

@@ -41,5 +41,11 @@
   "block.xnet.antenna_base": "Antenna Base",
   "item.xnet.antenna_base": "Antenna Base",
   "block.xnet.antenna_dish": "Antenna Dish",
-  "item.xnet.antenna_dish": "Antenna Dish"
+  "item.xnet.antenna_dish": "Antenna Dish",
+  "block.xnet.facade": "Facade",
+  "item.xnet.facade": "Facade",
+  "block.xnet.redstone_proxy": "Redstone Proxy",
+  "item.xnet.redstone_proxy": "Redstone Proxy",
+  "block.xnet.redstone_proxy_upd": "Redstone Proxy (update)",
+  "item.xnet.redstone_proxy_upd": "Redstone Proxy (update)"
 }

@@ -14,10 +14,10 @@ use std::sync::{Arc, Mutex};
 
 use mod_api::{
     BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart,
-    BlockSignalEvent, Capability, Command, CommandArgumentValue, CommandInvocation, Compound,
-    Direction, ENERGY, FLUIDS, Flow, Host, HostTransaction, ITEMS, IsSignalSourceEvent,
-    ItemResource, LevelHost, LevelRef, NeighbourUpdate, RegisterCommandsEvent, ResourceHandler,
-    ServerHost, Tag, Text, move_energy, move_resources,
+    BlockSignalEvent, BlockState, BlockUpdateFlags, Capability, Command, CommandArgumentValue,
+    CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow, Host, HostTransaction, ITEMS,
+    HostBlockStates, IsSignalSourceEvent, ItemResource, LevelHost, LevelRef, NeighbourUpdate,
+    RegisterCommandsEvent, ResourceHandler, ServerHost, Tag, Text, move_energy, move_resources,
 };
 
 use crate::runtime::{
@@ -29,7 +29,8 @@ use crate::runtime::{
     StackMode, TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan,
     diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters, energy_offer,
     face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval, fluid_offer,
-    antenna_range, is_operation_tick, next_offset, on_network, opposite, parse_published,
+    antenna_range, clamp_proxy_level, is_operation_tick, next_offset, on_network, opposite,
+    parse_published,
     phase_of, prune_known, routes_through, same_network_colour, step, walk_network,
     wireless_in_range,
 };
@@ -50,6 +51,15 @@ pub(crate) const ADVANCED_GREEN: &str = "xnet:advanced_connector_green";
 pub(crate) const ADVANCED_ROUTING: &str = "xnet:advanced_connector_routing";
 /// The router block; its item is `xnet:router`.
 pub(crate) const ROUTER: &str = "xnet:router";
+/// The facade block; its item is `xnet:facade`. It replaces a cable
+/// keeping the cable's colour (saved in its block entity by
+/// `/xnet facade`); the mimic it saves is not rendered (no facade
+/// render surface at this pin).
+pub(crate) const FACADE: &str = "xnet:facade";
+/// The redstone proxy block; its item is `xnet:redstone_proxy`.
+pub(crate) const REDSTONE_PROXY: &str = "xnet:redstone_proxy";
+/// The updating redstone proxy block; its item is `xnet:redstone_proxy_upd`.
+pub(crate) const REDSTONE_PROXY_UPD: &str = "xnet:redstone_proxy_upd";
 /// The wireless router block; its item is `xnet:wireless_router`.
 pub(crate) const WIRELESS_ROUTER: &str = "xnet:wireless_router";
 /// The antenna block above a wireless router.
@@ -82,6 +92,9 @@ pub(crate) const CONNECTOR_ROUTING: &str = "xnet:connector_routing";
 struct Keys {
     controller: BlockKey,
     router: BlockKey,
+    facade: BlockKey,
+    redstone_proxy: BlockKey,
+    redstone_proxy_upd: BlockKey,
     wireless_router: BlockKey,
     antenna: BlockKey,
     antenna_base: BlockKey,
@@ -108,6 +121,9 @@ fn keys(host: &dyn Host) -> Option<Keys> {
     Some(Keys {
         controller: host.block_key(CONTROLLER)?,
         router: host.block_key(ROUTER)?,
+        facade: host.block_key(FACADE)?,
+        redstone_proxy: host.block_key(REDSTONE_PROXY)?,
+        redstone_proxy_upd: host.block_key(REDSTONE_PROXY_UPD)?,
         wireless_router: host.block_key(WIRELESS_ROUTER)?,
         antenna: host.block_key(ANTENNA)?,
         antenna_base: host.block_key(ANTENNA_BASE)?,
@@ -175,6 +191,10 @@ pub(crate) struct Controllers {
     /// must fall silent on the next tick instead of holding its last level
     /// forever, and this set is what the pass zeroes.
     logic_outputs: HashMap<(LevelRef, Pos, usize), BTreeSet<(Pos, usize)>>,
+    /// Redstone proxies queued by their block-entity tick for the
+    /// level-tick mirror pass (their saved level re-enters the power
+    /// map after a relaunch, when the session mirror is empty).
+    pending_proxies: HashMap<LevelRef, BTreeSet<Pos>>,
 }
 
 impl Controllers {
@@ -187,6 +207,16 @@ impl Controllers {
     /// The controllers queued for `level`, in position order (empty afterwards).
     pub(crate) fn take(&mut self, level: LevelRef) -> BTreeSet<Pos> {
         self.pending.remove(&level).unwrap_or_default()
+    }
+
+    /// Note a redstone proxy's tick for the level-tick mirror pass.
+    fn push_proxy(&mut self, level: LevelRef, pos: Pos) {
+        self.pending_proxies.entry(level).or_default().insert(pos);
+    }
+
+    /// The proxies queued for `level`, in position order (empty afterwards).
+    fn take_proxies(&mut self, level: LevelRef) -> BTreeSet<Pos> {
+        self.pending_proxies.remove(&level).unwrap_or_default()
     }
 
     /// Channel `channel`'s round-robin offset for the controller at `pos`.
@@ -330,6 +360,52 @@ impl BlockPart for WirelessRouterEntity {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for WirelessRouterEntity {}
+
+/// The part attached to the facade's block entity type: it never
+/// ticks; the entity only saves the fitted colour and mimic block
+/// (`/xnet facade` writes them).
+pub(crate) struct FacadeEntity;
+
+#[mod_api::horizon_part]
+impl BlockPart for FacadeEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for FacadeEntity {}
+
+/// The part attached to the redstone proxies' shared block entity
+/// type: it ticks only to queue the proxy for the level-tick mirror
+/// pass, which re-reads its saved level into the power map the
+/// signal part answers from.
+#[derive(Default)]
+pub(crate) struct ProxyEntity {
+    controllers: Arc<Mutex<Controllers>>,
+}
+
+impl ProxyEntity {
+    pub(crate) fn new(controllers: Arc<Mutex<Controllers>>) -> ProxyEntity {
+        ProxyEntity { controllers }
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for ProxyEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for ProxyEntity {
+    fn block_entity_ticks(&self, _host: &dyn Host, event: &mut BlockEntityTicksEvent<'_>) {
+        event.ticks = true;
+    }
+
+    fn block_entity_tick(&self, host: &mut dyn ServerHost, event: &mut BlockEntityTickEvent<'_>) {
+        let Some(level) = level_in_place(host) else {
+            return;
+        };
+        self.controllers
+            .lock()
+            .expect("the proxy queue lock is held for one insert")
+            .push_proxy(level, event.pos);
+    }
+}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for AdvancedConnectorEntity {}
@@ -524,13 +600,98 @@ fn write_energy(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u3
 /// Whether `pos` holds a cable or a connector, the two blocks a network is made
 /// of (upstream's blob holds both; the controller is the network's provider).
 fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
-    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.cable_yellow || block == keys.cable_green || block == keys.cable_routing || block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || keys.is_advanced(block))
+    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.cable_yellow || block == keys.cable_green || block == keys.cable_routing || block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.facade || keys.is_advanced(block))
+}
+
+/// The block-entity key a facade saves its fitted colour under.
+const FACADE_COLOUR_KEY: &str = "colour";
+/// The block-entity key a facade saves its mimic block id under.
+const FACADE_MIMIC_KEY: &str = "mimic";
+/// The block-entity key a redstone proxy saves its level under.
+const PROXY_LEVEL_KEY: &str = "level";
+
+/// The colour saved on the facade at `pos` (its fitted cable colour;
+/// upstream keeps it in the block state, the port in the entity).
+fn facade_colour_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<CableColor> {
+    let entity = host.block_entity(level, pos)?;
+    let data = entity.data(host)?;
+    match data.get(&FACADE_COLOUR_KEY.into()) {
+        Some(Tag::String(value)) => CableColor::named(&value.to_string_lossy()),
+        _ => None,
+    }
+}
+
+/// The level saved on the proxy at `pos`, clamped to the redstone range.
+fn proxy_level_at(host: &dyn Host, level: LevelRef, pos: Pos) -> u8 {
+    let Some(entity) = host.block_entity(level, pos) else {
+        return 0;
+    };
+    let Some(data) = entity.data(host) else {
+        return 0;
+    };
+    match data.get(&PROXY_LEVEL_KEY.into()) {
+        Some(Tag::Int(level)) => clamp_proxy_level(*level),
+        Some(Tag::Long(level)) => clamp_proxy_level(i32::try_from(*level).unwrap_or(15)),
+        _ => 0,
+    }
+}
+
+/// Re-read every queued proxy's saved level into the session power map
+/// the signal parts answer from (the relaunch restore; `/xnet proxy`
+/// writes the map directly when it saves).
+pub(crate) fn mirror_proxies(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    controllers: &Mutex<Controllers>,
+) {
+    let queued = {
+        let mut guard = controllers
+            .lock()
+            .expect("the proxy queue lock is held for one drain");
+        guard.take_proxies(level)
+    };
+    if queued.is_empty() {
+        return;
+    }
+    let Some(keys) = keys(host) else {
+        return;
+    };
+    let dimension = host.dimension();
+    let mut changed: Vec<Pos> = Vec::new();
+    {
+        let mut guard = controllers
+            .lock()
+            .expect("the signal lock is held for one mirror");
+        for pos in queued {
+            let block = level.block(host, pos);
+            if block != Some(keys.redstone_proxy) && block != Some(keys.redstone_proxy_upd) {
+                continue;
+            }
+            let saved = proxy_level_at(host, level, pos);
+            for face in 0..FACE_COUNT {
+                if guard.set_power(dimension, pos, face, saved) {
+                    changed.push(pos);
+                    break;
+                }
+            }
+        }
+    }
+    // A changed answer notifies the neighbours, so a lamp re-reads it
+    // (the logic pass precedent).
+    for pos in changed {
+        if let Some(state) = level.block_state(host, pos) {
+            let _ = level.update_neighbors(host, pos, state, NeighbourUpdate::Neighbours);
+        }
+    }
 }
 
 /// The colour of the wire at `pos`, read off its block identity (upstream
 /// colours a segment by its item at placement; this port registers
 /// per-colour blocks, the blue pair keeping the original ids).
 fn colour_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<CableColor> {
+    if level.block(host, pos) == Some(keys.facade) {
+        return facade_colour_at(host, level, pos);
+    }
     match level.block(host, pos) {
         Some(block) if block == keys.cable_red || block == keys.connector_red || block == keys.advanced_red => {
             Some(CableColor::Red)
@@ -1858,6 +2019,8 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet redstoneout <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <level:integer>",
         "xnet charge <pos:block_pos> <amount:integer>",
         "xnet publish <pos:block_pos> <colour:word>",
+        "xnet facade <pos:block_pos> <colour:word> <mimic:text>",
+        "xnet proxy <pos:block_pos> <level:integer>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
         "xnet unfilter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
@@ -2012,12 +2175,43 @@ pub(crate) fn run_command(
                 {
                     connector_info(host, &keys, level, pos, controllers);
                 }
+                Some((keys, block)) if block == keys.facade => {
+                    let colour = facade_colour_at(host, level, pos)
+                        .map_or("none".to_string(), |c| c.name().to_string());
+                    let mimic = host
+                        .block_entity(level, pos)
+                        .and_then(|entity| entity.data(host))
+                        .and_then(|data| match data.get(&FACADE_MIMIC_KEY.into()) {
+                            Some(Tag::String(value)) => Some(value.to_string_lossy()),
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| "none".to_string());
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet facade at {},{},{}: colour {colour} mimicking {mimic}",
+                            pos[0], pos[1], pos[2]
+                        ),
+                    );
+                }
                 Some((keys, block)) if block == keys.router => {
                     let word = published_at(host, level, pos).map_or("none", CableColor::name);
                     feedback(
                         host,
                         &format!(
                             "XNet router at {},{},{}: published {word}",
+                            pos[0], pos[1], pos[2]
+                        ),
+                    );
+                }
+                Some((keys, block))
+                    if block == keys.redstone_proxy || block == keys.redstone_proxy_upd =>
+                {
+                    let saved = proxy_level_at(host, level, pos);
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet redstone proxy at {},{},{}: level {saved}",
                             pos[0], pos[1], pos[2]
                         ),
                     );
@@ -2854,6 +3048,101 @@ pub(crate) fn run_command(
                 host,
                 &format!(
                     "XNet: router at {},{},{} publishes {what}",
+                    pos[0], pos[1], pos[2]
+                ),
+            );
+            Flow::Cancel
+        }
+        ["xnet", "facade"] => {
+            let (Some(pos), Some(colour), Some(mimic)) = (
+                arg_pos(command, "pos"),
+                arg_word(command, "colour"),
+                arg_word(command, "mimic"),
+            ) else {
+                feedback(host, "Usage: /xnet facade <x> <y> <z> <colour> <mimicBlock>");
+                return Flow::Cancel;
+            };
+            let Some(keys) = keys(host) else {
+                feedback(host, "XNet: the blocks are not registered.");
+                return Flow::Cancel;
+            };
+            let Some(colour) = CableColor::named(colour) else {
+                feedback(host, &format!("XNet: {colour} is not a cable colour."));
+                return Flow::Cancel;
+            };
+            if !is_wire(host, &keys, level, pos) {
+                feedback(host, "XNet: no cable to facade there.");
+                return Flow::Cancel;
+            }
+            if level.block(host, pos) != Some(keys.facade) {
+                let states = host.block_states();
+                let Ok(state) = BlockState::of(&states, keys.facade, &[]) else {
+                    feedback(host, "XNet: the facade block is not registered.");
+                    return Flow::Cancel;
+                };
+                let flags = BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS;
+                if !matches!(level.set_block(host, pos, state, flags), Ok(true)) {
+                    feedback(host, "XNet: the facade would not fit there.");
+                    return Flow::Cancel;
+                }
+            }
+            let Some(entity) = host.block_entity(level, pos) else {
+                feedback(host, "XNet: the facade would not fit there.");
+                return Flow::Cancel;
+            };
+            let mut data = Compound::new();
+            data.insert(FACADE_COLOUR_KEY.into(), Tag::String(colour.name().into()));
+            data.insert(FACADE_MIMIC_KEY.into(), Tag::String(mimic.into()));
+            let _ = entity.merge_data(host, data);
+            feedback(
+                host,
+                &format!(
+                    "XNet: facade at {},{},{} fitted for colour {} mimicking {mimic}",
+                    pos[0], pos[1], pos[2],
+                    colour.name()
+                ),
+            );
+            Flow::Cancel
+        }
+        ["xnet", "proxy"] => {
+            let (Some(pos), Some(amount)) = (arg_pos(command, "pos"), arg_int(command, "level"))
+            else {
+                feedback(host, "Usage: /xnet proxy <x> <y> <z> <level>");
+                return Flow::Cancel;
+            };
+            let Some(keys) = keys(host) else {
+                feedback(host, "XNet: the blocks are not registered.");
+                return Flow::Cancel;
+            };
+            let block = level.block(host, pos);
+            if block != Some(keys.redstone_proxy) && block != Some(keys.redstone_proxy_upd) {
+                feedback(host, "XNet: no redstone proxy there.");
+                return Flow::Cancel;
+            }
+            let value = clamp_proxy_level(amount);
+            let Some(entity) = host.block_entity(level, pos) else {
+                feedback(host, "XNet: no redstone proxy there.");
+                return Flow::Cancel;
+            };
+            let mut data = Compound::new();
+            data.insert(PROXY_LEVEL_KEY.into(), Tag::Int(i32::from(value)));
+            let _ = entity.merge_data(host, data);
+            let dimension = host.dimension();
+            {
+                let mut guard = controllers
+                    .lock()
+                    .expect("the signal lock is held for one proxy write");
+                for face in 0..FACE_COUNT {
+                    guard.set_power(dimension, pos, face, value);
+                }
+            }
+            if let Some(state) = level.block_state(host, pos) {
+                let _ = level.update_neighbors(host, pos, state, NeighbourUpdate::Neighbours);
+            }
+            feedback(
+                host,
+                &format!(
+                    "XNet: proxy at {},{},{} set to level {value}",
                     pos[0], pos[1], pos[2]
                 ),
             );

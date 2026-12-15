@@ -24,8 +24,8 @@ use mod_api::{
 };
 
 use crate::network::{
-    AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers, RouterEntity,
-    WirelessRouterEntity,
+    AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers, FacadeEntity,
+    ProxyEntity, RouterEntity, WirelessRouterEntity,
 };
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
@@ -142,6 +142,31 @@ impl Hooks for Mod {
             .blocks(&["wireless_router"])
             .build();
         let _ = registrar.block_entity_part(&wireless_kind, WirelessRouterEntity);
+        // The facade (one block under every colour, its fitted colour
+        // saved in its entity) and the redstone proxies (one shared
+        // block-entity type for both variants; the signal part answers
+        // from the same session power map logic outputs use).
+        let facade_kind = registrar
+            .block_entity_type("facade")
+            .blocks(&["facade"])
+            .build();
+        let _ = registrar.block_entity_part(&facade_kind, FacadeEntity);
+        for proxy_id in ["xnet:redstone_proxy", "xnet:redstone_proxy_upd"] {
+            let proxy = registrar.block_key(proxy_id);
+            registrar.attach_block_part(
+                proxy,
+                "connector_signal",
+                Arc::new(ConnectorSignal::new(Arc::clone(&self.controllers))),
+            );
+        }
+        let proxy_kind = registrar
+            .block_entity_type("redstone_proxy")
+            .blocks(&["redstone_proxy", "redstone_proxy_upd"])
+            .build();
+        let _ = registrar.block_entity_part(
+            &proxy_kind,
+            ProxyEntity::new(Arc::clone(&self.controllers)),
+        );
     }
 
     /// After the level's tick: run every item channel of the controllers that
@@ -166,6 +191,7 @@ impl Hooks for Mod {
                 .take(event.level)
         };
         network::run_controllers(host, event.level, queued, &self.controllers);
+        network::mirror_proxies(host, event.level, &self.controllers);
     }
 
     /// `/xnet info <pos>` for every player, and the operator commands that edit a
