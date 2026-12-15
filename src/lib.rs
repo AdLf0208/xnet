@@ -23,7 +23,9 @@ use mod_api::{
     Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
 };
 
-use crate::network::{AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers};
+use crate::network::{
+    AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers, RouterEntity,
+};
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
 };
@@ -122,6 +124,15 @@ impl Hooks for Mod {
             ])
             .build();
         let _ = registrar.block_entity_part(&advanced_kind, AdvancedConnectorEntity);
+        // The router (`TileEntityRouter` upstream): its own block-entity
+        // type with a passive part; the published colour it saves is
+        // written by `/xnet publish` from the level tick's command path,
+        // never inside a tick.
+        let router_kind = registrar
+            .block_entity_type("router")
+            .blocks(&["router"])
+            .build();
+        let _ = registrar.block_entity_part(&router_kind, RouterEntity);
     }
 
     /// After the level's tick: run every item channel of the controllers that

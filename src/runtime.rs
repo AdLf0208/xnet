@@ -213,6 +213,30 @@ pub const fn same_network_colour(one: CableColor, other: CableColor) -> bool {
     one as u8 == other as u8
 }
 
+/// The colour a router publishes, as a command names it: a colour name
+/// publishes that colour, `none` (and anything else) publishes nothing
+/// (upstream's published-name map, reduced to the colour itself; the
+/// router screen is a gap, `/xnet publish` stands in).
+pub fn parse_published(name: &str) -> Option<CableColor> {
+    if name == "none" {
+        None
+    } else {
+        CableColor::named(name)
+    }
+}
+
+/// Whether a routing network bridges to a remote network of `remote`
+/// colour under a router publishing `published`: only routing networks
+/// route, and only to the colour actually published
+/// (`TileEntityRouter.addRoutedConnectors` upstream).
+pub const fn routes_through(
+    own_is_routing: bool,
+    published: Option<CableColor>,
+    remote: CableColor,
+) -> bool {
+    own_is_routing && matches!(published, Some(colour) if colour as u8 == remote as u8)
+}
+
 /// How much one operation carries: upstream's `StackMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StackMode {
@@ -3173,6 +3197,60 @@ mod tests {
             ADVANCED_CONNECTOR_CAPACITY_FE,
             500_000,
             "every advanced colour carries the 500,000 FE buffer"
+        );
+    }
+
+    // Routers slice (0.2.12) — a router publishes one colour onto a
+    // routing network (`TileEntityRouter.addPublishedChannels` upstream,
+    // reduced here from published names to the colour itself).
+
+    #[test]
+    fn a_router_publishes_a_colour_or_nothing() {
+        assert_eq!(parse_published("blue"), Some(CableColor::Blue));
+        assert_eq!(parse_published("red"), Some(CableColor::Red));
+        assert_eq!(parse_published("yellow"), Some(CableColor::Yellow));
+        assert_eq!(parse_published("green"), Some(CableColor::Green));
+        assert_eq!(parse_published("routing"), Some(CableColor::Routing));
+        assert_eq!(parse_published("none"), None);
+        assert_eq!(parse_published("purple"), None);
+        assert_eq!(parse_published(""), None);
+    }
+
+    #[test]
+    fn only_a_routing_network_routes_to_the_published_colour() {
+        assert!(routes_through(true, Some(CableColor::Blue), CableColor::Blue));
+        assert!(routes_through(true, Some(CableColor::Routing), CableColor::Routing));
+        assert!(!routes_through(true, Some(CableColor::Blue), CableColor::Red));
+        assert!(!routes_through(true, None, CableColor::Blue));
+        assert!(!routes_through(false, Some(CableColor::Blue), CableColor::Blue));
+    }
+
+    #[test]
+    fn the_router_recipe_and_block_say_the_jars_shape() {
+        let recipe = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/xnet/recipe/router.json"
+        ))
+        .expect("the router recipe is carried");
+        for needle in [
+            "rftoolsbase:machine_frame",
+            "minecraft:powered_rail",
+            "minecraft:comparator",
+            "\"ICI\"",
+            "\"rFr\"",
+            "\"ioi\"",
+            "\"xnet:router\"",
+        ] {
+            assert!(recipe.contains(needle), "router recipe names {needle}: {recipe}");
+        }
+        let block = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/xnet/horizon/block/router.json"
+        ))
+        .expect("the router block is declared");
+        assert!(
+            block.contains("\"block_item\": \"xnet:router\""),
+            "the router block declares its item: {block}"
         );
     }
 }

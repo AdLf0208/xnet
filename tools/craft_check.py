@@ -345,6 +345,38 @@ def main() -> int:
         ["minecraft:redstone", "minecraft:gold_nugget", "xnet:connector_blue"],
     )
 
+    # router: ICI/rFr/ioi — powered rails, comparator, frame, redstone,
+    # iron ingots and an ender pearl (the jar's router recipe).
+    check(
+        "router: 2 powered rails + comparator + frame + 2 redstone + 2 iron + ender pearl",
+        [
+            ("minecraft:powered_rail", 2),
+            ("minecraft:comparator", 1),
+            ("rftoolsbase:machine_frame", 1),
+            ("minecraft:redstone", 2),
+            ("minecraft:iron_ingot", 2),
+            ("minecraft:ender_pearl", 1),
+        ],
+        [
+            ("minecraft:powered_rail", [100, 102]),
+            ("minecraft:comparator", [101]),
+            ("minecraft:redstone", [103, 105]),
+            ("rftoolsbase:machine_frame", [104]),
+            ("minecraft:iron_ingot", [106, 108]),
+            ("minecraft:ender_pearl", [107]),
+        ],
+        "xnet:router",
+        1,
+        [
+            "minecraft:powered_rail",
+            "minecraft:comparator",
+            "rftoolsbase:machine_frame",
+            "minecraft:redstone",
+            "minecraft:iron_ingot",
+            "minecraft:ender_pearl",
+        ],
+    )
+
     # advanced_connector_blue: C o / d r (a normal connector upgraded with a
     # diamond and an ender pearl). The differential swaps the connector for
     # stone and must craft nothing.

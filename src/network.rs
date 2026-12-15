@@ -29,8 +29,8 @@ use crate::runtime::{
     StackMode, TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan,
     diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters, energy_offer,
     face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval, fluid_offer,
-    is_operation_tick, next_offset, on_network, opposite, phase_of, prune_known,
-    same_network_colour, step, walk_network,
+    is_operation_tick, next_offset, on_network, opposite, parse_published, phase_of, prune_known,
+    routes_through, same_network_colour, step, walk_network,
 };
 
 /// The controller block (and its item).
@@ -47,6 +47,8 @@ pub(crate) const ADVANCED_YELLOW: &str = "xnet:advanced_connector_yellow";
 pub(crate) const ADVANCED_GREEN: &str = "xnet:advanced_connector_green";
 /// The routing advanced connector block; its item is `xnet:advanced_connector_routing`.
 pub(crate) const ADVANCED_ROUTING: &str = "xnet:advanced_connector_routing";
+/// The router block; its item is `xnet:router`.
+pub(crate) const ROUTER: &str = "xnet:router";
 /// The cable block; its item is `xnet:netcable_blue`.
 pub(crate) const CABLE: &str = "xnet:netcable";
 /// The red cable block; its item is `xnet:netcable_red`.
@@ -70,6 +72,7 @@ pub(crate) const CONNECTOR_ROUTING: &str = "xnet:connector_routing";
 /// engine's own identity: comparing it costs no string).
 struct Keys {
     controller: BlockKey,
+    router: BlockKey,
     connector: BlockKey,
     connector_red: BlockKey,
     connector_yellow: BlockKey,
@@ -91,6 +94,7 @@ struct Keys {
 fn keys(host: &dyn Host) -> Option<Keys> {
     Some(Keys {
         controller: host.block_key(CONTROLLER)?,
+        router: host.block_key(ROUTER)?,
         connector: host.block_key(CONNECTOR)?,
         connector_red: host.block_key(CONNECTOR_RED)?,
         connector_yellow: host.block_key(CONNECTOR_YELLOW)?,
@@ -282,8 +286,20 @@ impl BlockPart for ControllerEntity {}
 /// precedent of a part per declared buffer block.
 pub(crate) struct AdvancedConnectorEntity;
 
+/// The part attached to the router's block entity type: it never ticks
+/// (the published colour is passive saved state, written by `/xnet
+/// publish`), it only makes the entity exist so that state has a
+/// compound to live in — the advanced connector precedent.
+pub(crate) struct RouterEntity;
+
 #[mod_api::horizon_part]
 impl BlockPart for AdvancedConnectorEntity {}
+
+#[mod_api::horizon_part]
+impl BlockPart for RouterEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for RouterEntity {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for AdvancedConnectorEntity {}
@@ -595,6 +611,7 @@ fn count_matching(
 struct Operation<'a> {
     level: LevelRef,
     network: &'a BTreeSet<Pos>,
+    routed_network: &'a BTreeSet<Pos>,
     entries: &'a [Entry],
     plan: &'a [usize],
     energy: &'a mut u32,
@@ -605,6 +622,7 @@ struct Operation<'a> {
 struct ChannelRun<'a> {
     level: LevelRef,
     network: &'a BTreeSet<Pos>,
+    keys: &'a Keys,
     controller: Pos,
     index: usize,
     controllers: &'a Mutex<Controllers>,
@@ -710,7 +728,10 @@ fn move_up_to(
         // A saved connector is only a destination while it is still on the
         // controller's live network: its cable or connector may be gone since the
         // channel was saved (the review finding).
-        if !target.settings.matches(item) || !on_network(operation.network, target.connector) {
+        if !target.settings.matches(item)
+            || !(on_network(operation.network, target.connector)
+                || on_network(operation.routed_network, target.connector))
+        {
             continue;
         }
         let to = step(target.connector, target.side);
@@ -765,18 +786,139 @@ fn move_up_to(
     .unwrap_or(0)
 }
 
+/// The block-entity key a router saves its published colour under.
+const PUBLISHED_KEY: &str = "published";
+
+/// The colour the router at `pos` publishes, read from its saved state:
+/// `None` publishes nothing (upstream's published-name map reduced to
+/// the colour; `/xnet publish` is the writer).
+fn published_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<CableColor> {
+    let entity = host.block_entity(level, pos)?;
+    let data = entity.data(host)?;
+    match data.get(&PUBLISHED_KEY.into()) {
+        Some(Tag::String(value)) => parse_published(&value.to_string_lossy()),
+        _ => None,
+    }
+}
+
+/// Every router block standing next to a position of `network`
+/// (upstream's `LogicTools.forEachRouter(level, networkId)`: routers
+/// adjacent to any consumer position of the network).
+fn routers_on_network(
+    host: &dyn Host,
+    keys: &Keys,
+    level: LevelRef,
+    network: &BTreeSet<Pos>,
+) -> Vec<Pos> {
+    let mut routers = BTreeSet::new();
+    for &pos in network {
+        for face in 0..FACE_COUNT {
+            let beside = step(pos, face);
+            if level.block(host, beside) == Some(keys.router) {
+                routers.insert(beside);
+            }
+        }
+    }
+    routers.into_iter().collect()
+}
+
+/// The connectors a routing network's channel reaches through its
+/// routers (upstream's `getRoutedConnectors`, reduced): for each colour
+/// a router on this routing network publishes, the same-index item
+/// channel entries of colour-matching controllers that themselves have
+/// a router publishing that colour on their network. Returns the extra
+/// entries and the remote network positions they live on.
+fn routed_entries(
+    host: &mut dyn ServerHost,
+    run: &ChannelRun<'_>,
+    own_entries: &[Entry],
+) -> (Vec<Entry>, BTreeSet<Pos>) {
+    let mut routed: Vec<Entry> = Vec::new();
+    let mut routed_network: BTreeSet<Pos> = BTreeSet::new();
+    let own_colour = controller_colour(host, run.keys, run.level, run.controller);
+    if own_colour != Some(CableColor::Routing) {
+        return (routed, routed_network);
+    }
+    let own_published: Vec<Option<CableColor>> = routers_on_network(
+        host,
+        run.keys,
+        run.level,
+        run.network,
+    )
+    .into_iter()
+    .map(|pos| published_at(host, run.level, pos))
+    .collect();
+    for remote_pos in known_controllers(host, run.keys, run.level, run.controllers) {
+        if remote_pos == run.controller {
+            continue;
+        }
+        let Some(remote_colour) = controller_colour(host, run.keys, run.level, remote_pos)
+        else {
+            continue;
+        };
+        if !own_published
+            .iter()
+            .any(|&published| routes_through(true, published, remote_colour))
+        {
+            continue;
+        }
+        let Some(remote_network) = controller_network(host, run.keys, run.level, remote_pos)
+        else {
+            continue;
+        };
+        let remote_network: BTreeSet<Pos> = remote_network.into_iter().collect();
+        let remote_publishes = routers_on_network(host, run.keys, run.level, &remote_network)
+            .into_iter()
+            .any(|pos| routes_through(true, published_at(host, run.level, pos), remote_colour));
+        if !remote_publishes {
+            continue;
+        }
+        let Some(remote_controller) = controller_at(host, run.keys, run.level, remote_pos)
+        else {
+            continue;
+        };
+        let Some((_, remote_channel)) = remote_controller
+            .channels()
+            .find(|(index, _)| *index == run.index)
+        else {
+            continue;
+        };
+        if remote_channel.kind() != ChannelType::Item {
+            continue;
+        }
+        for entry in remote_channel.entries() {
+            let known = own_entries
+                .iter()
+                .chain(routed.iter())
+                .any(|e| e.connector == entry.connector && e.side == entry.side);
+            if !known {
+                routed.push(entry.clone());
+            }
+        }
+        routed_network.extend(remote_network);
+    }
+    (routed, routed_network)
+}
+
 /// Run every extractor of one channel that is due this tick and still on the
 /// controller's network, advancing the channel's round-robin offset as upstream's
 /// `insertStack` does. Each candidate attempt pays the operation cost out of
 /// the controller's remaining FE (`run.energy`).
 fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
-    let entries = channel.entries();
     if channel.is_empty() {
         return;
     }
+    // A routing network's channel also reaches the connectors its
+    // routers bridge to (upstream's routed connectors); on every other
+    // network the routed pool is empty.
+    let (routed, routed_network) = routed_entries(host, run, channel.entries());
+    let mut combined: Vec<Entry> = channel.entries().to_vec();
+    combined.extend(routed);
+    let entries: &[Entry] = &combined;
     for (index, entry) in entries.iter().enumerate() {
         if entry.settings.mode() != TransferMode::Extract
-            || !on_network(run.network, entry.connector)
+            || !(on_network(run.network, entry.connector)
+                || on_network(&routed_network, entry.connector))
             || !is_operation_tick(
                 run.game_time,
                 phase_of(entry.connector, entry.side),
@@ -795,6 +937,7 @@ fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Ch
         let mut operation = Operation {
             level: run.level,
             network: run.network,
+            routed_network: &routed_network,
             entries,
             plan: &plan,
             energy: &mut *run.energy,
@@ -1123,6 +1266,7 @@ pub(crate) fn run_controllers(
                 let mut run = ChannelRun {
                     level,
                     network: &network,
+                    keys: &keys,
                     controller: controller_pos,
                     index,
                     controllers,
@@ -1598,6 +1742,7 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet operator <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <op:word>",
         "xnet redstoneout <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <level:integer>",
         "xnet charge <pos:block_pos> <amount:integer>",
+        "xnet publish <pos:block_pos> <colour:word>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
         "xnet unfilter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
@@ -1751,6 +1896,16 @@ pub(crate) fn run_command(
                     if block == keys.connector || keys.is_advanced(block) =>
                 {
                     connector_info(host, &keys, level, pos, controllers);
+                }
+                Some((keys, block)) if block == keys.router => {
+                    let word = published_at(host, level, pos).map_or("none", CableColor::name);
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet router at {},{},{}: published {word}",
+                            pos[0], pos[1], pos[2]
+                        ),
+                    );
                 }
                 _ => feedback(host, "XNet: no controller or connector at that position."),
             }
@@ -2527,6 +2682,43 @@ pub(crate) fn run_command(
                 host,
                 &format!(
                     "XNet: charged {},{},{} with {moved} FE ({stored} FE stored)",
+                    pos[0], pos[1], pos[2]
+                ),
+            );
+            Flow::Cancel
+        }
+        ["xnet", "publish"] => {
+            let (Some(pos), Some(colour)) = (arg_pos(command, "pos"), arg_word(command, "colour"))
+            else {
+                feedback(host, "Usage: /xnet publish <x> <y> <z> <colour|none>");
+                return Flow::Cancel;
+            };
+            let Some(keys) = keys(host) else {
+                feedback(host, "XNet: the blocks are not registered.");
+                return Flow::Cancel;
+            };
+            if level.block(host, pos) != Some(keys.router) {
+                feedback(host, "XNet: no router there.");
+                return Flow::Cancel;
+            }
+            let published = parse_published(colour);
+            if colour != "none" && published.is_none() {
+                feedback(host, &format!("XNet: {colour} is not a cable colour."));
+                return Flow::Cancel;
+            }
+            let Some(entity) = host.block_entity(level, pos) else {
+                feedback(host, "XNet: no router there.");
+                return Flow::Cancel;
+            };
+            let word = published.map_or("none", CableColor::name);
+            let mut data = Compound::new();
+            data.insert(PUBLISHED_KEY.into(), Tag::String(word.into()));
+            let _ = entity.merge_data(host, data);
+            let what = published.map_or("nothing".to_string(), |c| c.name().to_string());
+            feedback(
+                host,
+                &format!(
+                    "XNet: router at {},{},{} publishes {what}",
                     pos[0], pos[1], pos[2]
                 ),
             );

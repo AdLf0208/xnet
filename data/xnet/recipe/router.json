@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "F": "rftoolsbase:machine_frame",
+    "I": "minecraft:powered_rail",
+    "C": "minecraft:comparator",
+    "r": "minecraft:redstone",
+    "i": "#c:ingots/iron",
+    "o": "#c:ender_pearls"
+  },
+  "pattern": [
+    "ICI",
+    "rFr",
+    "ioi"
+  ],
+  "result": {
+    "count": 1,
+    "id": "xnet:router"
+  }
+}

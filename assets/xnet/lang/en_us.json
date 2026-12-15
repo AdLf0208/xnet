@@ -31,5 +31,7 @@
   "block.xnet.advanced_connector_green": "Green Advanced Connector",
   "item.xnet.advanced_connector_green": "Green Advanced Connector",
   "block.xnet.advanced_connector_routing": "Routing Advanced Connector",
-  "item.xnet.advanced_connector_routing": "Routing Advanced Connector"
+  "item.xnet.advanced_connector_routing": "Routing Advanced Connector",
+  "block.xnet.router": "Router",
+  "item.xnet.router": "Router"
 }

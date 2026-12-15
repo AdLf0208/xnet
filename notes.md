@@ -1,15 +1,16 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.11** — the advanced connector in every colour
-> at pin `7ec3f5b`: an advanced yellow extractor touching blue moves
-> exactly 20 stone in 20 paid operations at the 5-tick floor (blue sink
-> 0), its buffer holds exactly 500,000/500,000 FE, and an advanced
-> routing run inherits only `colour routing` (see
-> [`## Advancedcolours`](#advancedcolours--the-advanced-connector-in-every-colour-0211)
-> at the end). In that run the fluid (Q) and logic (R) pair legs are
-> green and the energy (H) leg is `blocked(parent-pin)` — fluxnetworks
-> still pins `11cd443`. 0.2.10 (yellow, green and routing cables) is
-> below it, 0.2.9 (the red cable colour) below that, 0.2.8
+> **Current package: 0.2.12** — the router at pin `7ec3f5b`: a routing
+> network whose router publishes blue bridges its channel to the blue
+> sink (exactly 10 stone through routing, red sink 0), and switching
+> the published colour to red moves the next window exactly to red
+> (see [`## Routers`](#routers--publishing-a-colour-onto-a-routing-network-0212)
+> at the end). Wireless routers stay `blocked(wireless-router-subsystem)`.
+> In that run the fluid (Q) and logic (R) pair legs are green and the
+> energy (H) leg is `blocked(parent-pin)` — fluxnetworks still pins
+> `11cd443`. 0.2.11 (advanced connectors in every colour) is below it,
+> 0.2.10 (yellow, green and routing cables) below that, 0.2.9 (the red
+> cable colour) below that, 0.2.8
 > (the advanced connector, recut at `7ec3f5b`) below that, 0.2.7 (logic
 > channel, pin `11cd443`) below that, 0.2.6 (fluid-channel transport)
 > below that, 0.2.5 (energy-channel transport) below that, 0.2.4 (the
@@ -129,10 +130,10 @@ Not implemented (planned slices):
    5-tick floor landed in 0.2.8 (`## Advancedconnector`); the per-colour
    advanced pairs landed in 0.2.11 (`## Advancedcolours` below).
 3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
-4. **Routers and wireless routers** (the routing colour's other half).
-   All five cable colours landed in 0.2.9/0.2.10 (`## Colours`,
-   `## Colours2` below): networks never join across colours, and a
-   routing run inherits only `colour routing`.
+4. **Wireless routers** (the routing colour's remaining half). All five
+   cable colours landed in 0.2.9/0.2.10 and routers in 0.2.12
+   (`## Colours`, `## Colours2`, `## Routers` below); wireless routers
+   are `blocked(wireless-router-subsystem)` there.
 5. **Antennas, facades and the redstone proxy** (the jar's `antenna`, `antenna_base`,
    `antenna_dish`, `facade`, `redstone_proxy`, `redstone_proxy_upd`, `terminal`).
 6. **`StackMode.STACK`/`COUNT`, `extractAmount`, `count` (stock keeping), `ExtractMode.RANDOM`/`ORDER`,
@@ -2239,36 +2240,168 @@ root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Routers — publishing a colour onto a routing network (0.2.12)
+
+*Gap line addressed*: gap 4 remainder, routers first half. Wireless
+routers are `blocked(wireless-router-subsystem)` (below). Full logs:
+`ports/_shared/evidence/xnet-routers/` (`gate.log`, `red-test.log`,
+`test.log`, `clippy.log`, `fmt.log`, `build.log`, `check.log`,
+`verify-package.log`, launcher forwarded and local logs) and
+`ports/_shared/evidence/xnet-e2e/e2e-routers.log`. Queue checked
+first: local 5/5 running with 14 waiting — compile steps forwarded;
+no orphan xnet lease.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged from 0.2.11).
+
+### The gate (upstream measured, file and line in gate.log)
+
+Shallow clone of `McJtyMods/XNet` branch `1.21_neo` at
+`4873d525d602616cb17f451bb60894bf21491dc2`, read then deleted:
+
+| Part | Upstream | Verdict |
+|---|---|---|
+| router block/item/recipe | `xnet:router` block+item (`RouterModule.java:48-53`); recipe `ICI/rFr/ioi` frame+powered rails+comparator+redstone+iron+ender pearl (generated `router.json`) | landed (block, item, recipe, loot, lang) |
+| BE + saved state | `TileEntityRouter` BE; `RouterData` = channelCount + publishedChannels map `(controllerPos, channel) -> publishedName`; placement creates a ROUTING provider segment | landed reduced: BE type `router` with passive part (advanced precedent); saved `published` colour name in the BE compound |
+| publishing | controller `getRoutedConnectorsByLevel` (`TileEntityController.java:360-375`): for each router on the controller's network, its published (controller, channel) name pulls same-name same-type connectors from routers reached through the routing network (`LogicTools.forEachRouter/forEachConnector/findRoutingConnector`) | landed reduced (below) |
+| wireless router | `xnet:wireless_router` + antenna/base/dish blocks (`WirelessRouterModule.java:57-69`), ticking tile publishing into the global `XNetWirelessChannels` registry by name, public or owner-private | `blocked(wireless-router-subsystem)`: antenna family, pairing rules, global registry and owner identity are not the same shape as the wired router |
+
+Port deviations, stated: published **names** become published
+**colours** (one per router, `/xnet publish <pos> <colour|none>` stands
+in for the router screen, which stays a gap); matching is by channel
+index + item type instead of name+type; bridging runs only **from**
+routing networks (a coloured controller does not pull routed
+connectors in the port); energy/fluid/logic routed pools are not
+bridged (item only); the `maxPublishedChannels` error state (default
+32, `Config.java:117-119`) is not modelled. **Upstream defects found:
+none.**
+
+### Parents measured (read-only, per run)
+
+| Sibling | At gate | At the PASS leg | Verdict |
+|---|---|---|---|
+| integrateddynamics | 0.2.13 @`7ec3f5b`, 89,987 B `6fc0eb24…` | package file 94,311 B `0c2bf017…` (harness head line; merged export carried its 0.2.13 build) | agrees — R green |
+| industrialforegoing 0.2.39 | 777,537 B `7dfd74ad…` @`7ec3f5b` | same | agrees — Q green |
+| fluxnetworks 0.2.15 | 193,422 B `35faaf79…` @`11cd443` | same | H `blocked(parent-pin)`, printed in the run |
+| rftoolsbase (parent content) | — | `9fd1007a…` (harness head line) | P craft green |
+
+### Red to green
+
+Tests first (forwarded): compile errors, `TEST_EXIT:101` —
+`parse_published`/`routes_through` missing (`red-test.log`). Green:
+**54 passed** (`test.log`, forwarded; the three router tests among
+them). Clippy and fmt exit 0 forwarded. Glue: `Keys.router`,
+`published_at`/`routers_on_network` reads, `routed_entries` bridge in
+the item pass (routed entries and their network positions join the
+routing channel's pools only when a router on the routing network and
+a router on the remote network publish the same colour), `/xnet
+publish` command and router `/xnet info` readout. Versions bumped to
+0.2.12 in both manifests (verified unused for xnet first).
+
+### In game (phase Z, quoted from `e2e-routers.log`, EXIT:0)
+
+Three-native game at `7ec3f5b`: xnet 0.2.12 + integrateddynamics 0.2.13
+export + industrialforegoing 0.2.39 merged (mods `[xnet 0.2.12,
+integrateddynamics 0.2.13, industrialforegoing 0.2.39]`,
+`horizon-client` sha256 `93cfa1e7…f019`), rftoolsbase content as
+`--dev-mod` for P; xnet export built scoped-local with the pinbuilt
+override after the forwarded attempt failed (exit 7 logged; build
+`native-7ec3f5b-b636f45af302`). Blue (z=10) and red (z=12) networks
+hold only inserter entries; the routing network (z=11) holds only the
+extractor; routers sit above the west cables.
+
+```
+  XNet router at 22,101,11: published blue
+  routed window (blue published): blue sink 10 stone, red sink 0 stone
+  XNet router at 22,101,11: published red
+  routed window (switched to red): red sink 10 stone, blue sink still 10 stone
+```
+
+Frozen windows (120 FE = 100 paid ticks + 10 ops): blue published →
+blue sink exactly 10, red 0, routing source 54, blue source chest
+untouched; switched to red → red exactly 10 (from 0), blue still 10,
+routing source 44 (all asserted). The router item gives, places,
+crafts and drops loot in P at 17/17; published colour and routing
+inheritance survive the D relaunch. Counterfactuals:
+`SELFTEST=routers` → `FAIL: SELFTEST: the routing channel published
+blue moved 10 stone into the blue sink while the red sink held 0 stone
+in the same window, so the check is alive`, `EXIT:1`
+(`e2e-routers-selftest.log`); unmodded control → `FAIL: the connector
+at 1,100,0 did not register: minecraft:air`, `EXIT:1`
+(`e2e-routers-control.log`). Legacy legs A–G3, Q, Q2, R, R2, V, V2, W,
+X, Y, D, P and E are green in the same run; H0/H/H2 print
+`BLOCKED(parent-pin)` above. No harness defect was hit this slice.
+Sight: `--offscreen`, no screenshot asserted; every number is parsed.
+
+### Ladder (0.2.12)
+
+| Step | Result |
+|---|---|
+| runtime RED (router tests first) | compile errors (`parse_published`/`routes_through` missing), `TEST_EXIT:101` — `red-test.log` |
+| runtime GREEN | **54 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (both forwarded) |
+| build x2 | byte-identical (`BUILD2_IDENTICAL`), 120,212 B |
+| check | `xnet 0.2.12 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 54 passed / clippy 0) |
+| launcher | forwarded attempt exit 7 logged; xnet `native-7ec3f5b-b636f45af302` built scoped-local with the pinbuilt override; merged export `xnet-routers` (mods `[xnet 0.2.12, integrateddynamics 0.2.13, industrialforegoing 0.2.39]`, `horizon-client` sha `93cfa1e7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V, V2, W, X, Y, Z, D, P, E in one run; H0/H/H2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-routers.log` |
+| selftest (routers) | `FAIL: SELFTEST: the routing channel published blue moved 10 stone into the blue sink while the red sink held 0 stone…`, `EXIT:1` — `e2e-routers-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-routers-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.12**, **120,212 B**, sha256
+`4a0c88a95e0f7e14e58e19dd9652a532679451c416b9a0071c6b30aca32d443a`, 129
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR; 0.2.11 stands
+published); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; delivered package in the port root.
+
+### Coverage for gap 4 after this slice
+
+| Family in the jar | State |
+|---|---|
+| router block, item, recipe, loot | tested (P give/place/craft/loot) |
+| router publishing a colour, routing bridge (item channel) | tested (phase Z windows both directions, switch, D relaunch) |
+| router published names (arbitrary names, per-channel map), GUI | not ported (reduced to one published colour per router + `/xnet publish`; screens gap) |
+| maxPublishedChannels error state | not ported (single published colour per router) |
+| routed energy/fluid/logic connectors | not ported (item bridge only) |
+| wireless router + antennas + global pairing | `blocked(wireless-router-subsystem)` |
+| coloured controllers pulling routed connectors | not ported (bridge runs from routing networks only) |
+
+### Changelog (0.2.12, for the registry record)
+
+> **0.2.12 — routers bridge a routing network to a published colour.** The router block joins the mod: it publishes one cable colour (set with the publish command, read back in the readout), and a routing network whose router publishes that colour reaches the matching colour network's connectors when both sides have a router publishing it. Proven in game: with blue published, a frozen window moves exactly 10 stone from the routing source into the blue sink and none to red; switching the published colour to red moves the next window exactly to red and leaves blue untouched. Published names per channel, the router screen, wireless routers and antennas are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** routers and wireless routers (gap list item 4 remainder:
-  the routing colour's other half). All five colours, normal and
-  advanced, are landed; what is missing is the tile that publishes
-  channel colours onto a routing network (`getColors` union,
-  `TileEntityController.java:262-298`), which is what makes routing
-  cables carry another colour's channel.
-- **Why it fits the tier:** `machines` — a router is a block entity on
-  the cable network the port already walks; its colour publishing is
-  network membership, the exact machinery the colour slices landed.
-  Gate first decides the shape: upstream's router and wireless-router
-  blocks, tile entities, channel settings and antenna rules are
-  unmeasured here, and the wireless half may be `blocked(<symbol>)` on
-  its own.
-- **Gate first:** measure the router block/tile/settings upstream
-  (how a router chooses the colour it publishes, how many channels,
-  the wireless antenna pairing rules) and the pin surfaces they need
-  (BE type per block as advanced taught, saved channel settings in
-  the block entity, any colour-bit state). State per part what is
-  expressible before writing code; routers and wireless routers are
-  separable verdicts.
-- **In-game assertion that proves it:** on a routing run touching a
-  blue run, configure the router to publish exactly the blue channel
-  colour and assert a frozen window moves exactly 10 stone from the
-  blue source into the blue sink through the routing run with the
-  touching non-blue sink at 0, the routing controller's info line
-  parsed for the published colour; then switch the published colour
-  and assert movement follows the switch and nothing crosses to the
-  previously published colour's sink. Counterfactual:
-  `SELFTEST=routers` fails naming the observed count in the wrong
-  sink, `EXIT:1`, with X, Y, R, Q, craft and place legs green in the
-  same run (H rejoins when fluxnetworks recuts to `7ec3f5b`).
+- **Family:** wireless routers and their antenna family (gap list item
+  4 remainder, `blocked(wireless-router-subsystem)` at the routers
+  gate): the wireless router block, antenna, antenna base and dish
+  blocks, and the global published-channel registry with public and
+  owner-private pairing.
+- **Why it fits the tier:** `machines` with a `deep` registry half —
+  the publishing semantics mirror the wired router just landed (same
+  published-name matching), but placement/pairing state (antennas,
+  owner UUID) and a cross-network registry are new surface. Gate first
+  must size the antenna placement rules and the registry's persistence
+  before any code shape is promised; a `blocked(<symbol>)` verdict on
+  the whole part is an acceptable gate outcome.
+- **Gate first:** measure `TileEntityWirelessRouter` tick/pairing
+  rules, the antenna blocks' placement and range rules, and
+  `XNetWirelessChannels` registry keying/persistence upstream; pin
+  surfaces per part (BE types, owner identity available to a command,
+  saved registry state). State the wireless scope split (published
+  registry only vs antennas) from that evidence.
+- **In-game assertion that proves it:** a blue network with a wireless
+  router publishing blue, and a routing network with a wired router
+  publishing blue but no wired path to blue, move exactly 10 stone in
+  a frozen window from the routing source into the blue sink with the
+  red sink at 0; switching the wireless published colour to red moves
+  the next window exactly to red. Counterfactual:
+  `SELFTEST=wireless` fails naming the wrong-sink count, `EXIT:1`,
+  with Z, X, Y, R, Q, craft and place legs green in the same run (H
+  rejoins when fluxnetworks recuts to `7ec3f5b`).
