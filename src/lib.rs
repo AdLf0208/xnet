@@ -83,27 +83,45 @@ impl Hooks for Mod {
         // (`getMaxEnergy`, `Config.maxRfAdvancedConnector` = 500,000 FE).
         // Receive-only like the controller's: upstream's connector energy
         // handler accepts allowance-gated inserts and extracts nothing.
-        let advanced = registrar.block_key("xnet:advanced_connector");
-        registrar.block_energy(
-            &advanced,
-            ModEnergyBuffer {
-                capacity: i32::try_from(ADVANCED_CONNECTOR_CAPACITY_FE).unwrap_or(i32::MAX),
-                max_insert: i32::try_from(CONTROLLER_MAX_RECEIVE_FE).unwrap_or(i32::MAX),
-                max_extract: 0,
-                insert_faces: [true; 6],
-                extract_faces: [false; 6],
-            },
-        );
+        // Upstream has ONE advanced block and ONE block-entity type under
+        // per-colour items (`CableModule.java:65,72`); this port's
+        // per-colour blocks therefore share the one type, with the
+        // buffer and signal part declared per block.
+        for block_id in [
+            "xnet:advanced_connector",
+            "xnet:advanced_connector_red",
+            "xnet:advanced_connector_yellow",
+            "xnet:advanced_connector_green",
+            "xnet:advanced_connector_routing",
+        ] {
+            let advanced = registrar.block_key(block_id);
+            registrar.block_energy(
+                &advanced,
+                ModEnergyBuffer {
+                    capacity: i32::try_from(ADVANCED_CONNECTOR_CAPACITY_FE).unwrap_or(i32::MAX),
+                    max_insert: i32::try_from(CONTROLLER_MAX_RECEIVE_FE).unwrap_or(i32::MAX),
+                    max_extract: 0,
+                    insert_faces: [true; 6],
+                    extract_faces: [false; 6],
+                },
+            );
+            registrar.attach_block_part(
+                advanced,
+                "connector_signal",
+                Arc::new(ConnectorSignal::new(Arc::clone(&self.controllers))),
+            );
+        }
         let advanced_kind = registrar
             .block_entity_type("advanced_connector")
-            .blocks(&["advanced_connector"])
+            .blocks(&[
+                "advanced_connector",
+                "advanced_connector_red",
+                "advanced_connector_yellow",
+                "advanced_connector_green",
+                "advanced_connector_routing",
+            ])
             .build();
         let _ = registrar.block_entity_part(&advanced_kind, AdvancedConnectorEntity);
-        registrar.attach_block_part(
-            advanced,
-            "connector_signal",
-            Arc::new(ConnectorSignal::new(Arc::clone(&self.controllers))),
-        );
     }
 
     /// After the level's tick: run every item channel of the controllers that

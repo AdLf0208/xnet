@@ -11,6 +11,10 @@
     "xnet:netcable_green",
     "xnet:connector_green",
     "xnet:netcable_routing",
-    "xnet:connector_routing"
+    "xnet:connector_routing",
+    "xnet:advanced_connector_red",
+    "xnet:advanced_connector_yellow",
+    "xnet:advanced_connector_green",
+    "xnet:advanced_connector_routing"
   ]
 }

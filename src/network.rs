@@ -39,6 +39,14 @@ pub(crate) const CONTROLLER: &str = "xnet:controller";
 pub(crate) const CONNECTOR: &str = "xnet:connector";
 /// The advanced connector block; its item is `xnet:advanced_connector_blue`.
 pub(crate) const ADVANCED_CONNECTOR: &str = "xnet:advanced_connector";
+/// The red advanced connector block; its item is `xnet:advanced_connector_red`.
+pub(crate) const ADVANCED_RED: &str = "xnet:advanced_connector_red";
+/// The yellow advanced connector block; its item is `xnet:advanced_connector_yellow`.
+pub(crate) const ADVANCED_YELLOW: &str = "xnet:advanced_connector_yellow";
+/// The green advanced connector block; its item is `xnet:advanced_connector_green`.
+pub(crate) const ADVANCED_GREEN: &str = "xnet:advanced_connector_green";
+/// The routing advanced connector block; its item is `xnet:advanced_connector_routing`.
+pub(crate) const ADVANCED_ROUTING: &str = "xnet:advanced_connector_routing";
 /// The cable block; its item is `xnet:netcable_blue`.
 pub(crate) const CABLE: &str = "xnet:netcable";
 /// The red cable block; its item is `xnet:netcable_red`.
@@ -68,6 +76,10 @@ struct Keys {
     connector_green: BlockKey,
     connector_routing: BlockKey,
     advanced_connector: BlockKey,
+    advanced_red: BlockKey,
+    advanced_yellow: BlockKey,
+    advanced_green: BlockKey,
+    advanced_routing: BlockKey,
     cable: BlockKey,
     cable_red: BlockKey,
     cable_yellow: BlockKey,
@@ -85,12 +97,30 @@ fn keys(host: &dyn Host) -> Option<Keys> {
         connector_green: host.block_key(CONNECTOR_GREEN)?,
         connector_routing: host.block_key(CONNECTOR_ROUTING)?,
         advanced_connector: host.block_key(ADVANCED_CONNECTOR)?,
+        advanced_red: host.block_key(ADVANCED_RED)?,
+        advanced_yellow: host.block_key(ADVANCED_YELLOW)?,
+        advanced_green: host.block_key(ADVANCED_GREEN)?,
+        advanced_routing: host.block_key(ADVANCED_ROUTING)?,
         cable: host.block_key(CABLE)?,
         cable_red: host.block_key(CABLE_RED)?,
         cable_yellow: host.block_key(CABLE_YELLOW)?,
         cable_green: host.block_key(CABLE_GREEN)?,
         cable_routing: host.block_key(CABLE_ROUTING)?,
     })
+}
+
+impl Keys {
+    /// Whether `block` is an advanced connector of any colour (upstream's
+    /// one `AdvancedConnectorBlock` under per-colour items): the 5-tick
+    /// speed floor and the 500,000 FE buffer ride on the kind, not the
+    /// colour.
+    fn is_advanced(&self, block: BlockKey) -> bool {
+        block == self.advanced_connector
+            || block == self.advanced_red
+            || block == self.advanced_yellow
+            || block == self.advanced_green
+            || block == self.advanced_routing
+    }
 }
 
 /// Controllers known to the level tick, per level.
@@ -448,7 +478,7 @@ fn write_energy(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u3
 /// Whether `pos` holds a cable or a connector, the two blocks a network is made
 /// of (upstream's blob holds both; the controller is the network's provider).
 fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
-    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.cable_yellow || block == keys.cable_green || block == keys.cable_routing || block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.advanced_connector)
+    matches!(level.block(host, pos), Some(block) if block == keys.cable || block == keys.cable_red || block == keys.cable_yellow || block == keys.cable_green || block == keys.cable_routing || block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || keys.is_advanced(block))
 }
 
 /// The colour of the wire at `pos`, read off its block identity (upstream
@@ -456,16 +486,16 @@ fn is_wire(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
 /// per-colour blocks, the blue pair keeping the original ids).
 fn colour_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<CableColor> {
     match level.block(host, pos) {
-        Some(block) if block == keys.cable_red || block == keys.connector_red => {
+        Some(block) if block == keys.cable_red || block == keys.connector_red || block == keys.advanced_red => {
             Some(CableColor::Red)
         }
-        Some(block) if block == keys.cable_yellow || block == keys.connector_yellow => {
+        Some(block) if block == keys.cable_yellow || block == keys.connector_yellow || block == keys.advanced_yellow => {
             Some(CableColor::Yellow)
         }
-        Some(block) if block == keys.cable_green || block == keys.connector_green => {
+        Some(block) if block == keys.cable_green || block == keys.connector_green || block == keys.advanced_green => {
             Some(CableColor::Green)
         }
-        Some(block) if block == keys.cable_routing || block == keys.connector_routing => {
+        Some(block) if block == keys.cable_routing || block == keys.connector_routing || block == keys.advanced_routing => {
             Some(CableColor::Routing)
         }
         Some(block)
@@ -508,7 +538,7 @@ fn controller_colour(
     let mut connectors: Vec<Pos> = (0..FACE_COUNT)
         .map(|face| step(controller, face))
         .filter(|&beside| {
-            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.advanced_connector)
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || keys.is_advanced(block))
         })
         .collect();
     connectors.sort_unstable();
@@ -530,7 +560,7 @@ fn controller_network(
     let mut connectors: Vec<Pos> = (0..FACE_COUNT)
         .map(|face| step(controller, face))
         .filter(|&beside| {
-            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || block == keys.advanced_connector)
+            matches!(level.block(host, beside), Some(block) if block == keys.connector || block == keys.connector_red || block == keys.connector_yellow || block == keys.connector_green || block == keys.connector_routing || keys.is_advanced(block))
         })
         .collect();
     connectors.sort_unstable();
@@ -1450,7 +1480,7 @@ fn connector_info(
     // An advanced connector's own FE buffer (upstream's `energy` store,
     // `ConnectorTileEntity.java:186,200`, capacity `Config.java:101-103`),
     // read through its declared ENERGY buffer: the parsed capacity proof.
-    if level.block(host, pos) == Some(keys.advanced_connector) {
+    if level.block(host, pos).is_some_and(|block| keys.is_advanced(block)) {
         let held = level
             .capability(host, &ENERGY, pos, Some(Direction::Up))
             .map_or(0, |handler| handler.amount(host));
@@ -1718,7 +1748,7 @@ pub(crate) fn run_command(
                     controller_info(host, &keys, level, pos, controllers);
                 }
                 Some((keys, block))
-                    if block == keys.connector || block == keys.advanced_connector =>
+                    if block == keys.connector || keys.is_advanced(block) =>
                 {
                     connector_info(host, &keys, level, pos, controllers);
                 }
@@ -1914,8 +1944,11 @@ pub(crate) fn run_command(
             // connector floors at 5 ticks, a normal one at 10 (upstream
             // `Constants.SPEEDS`/`ADVANCED_SPEEDS`), judged by the block
             // actually standing at the connector position.
-            let advanced = keys(host)
-                .is_some_and(|keys| level.block(host, connector) == Some(keys.advanced_connector));
+            let advanced = keys(host).is_some_and(|keys| {
+                level
+                    .block(host, connector)
+                    .is_some_and(|block| keys.is_advanced(block))
+            });
             let ticks = clamp_speed(ticks, advanced);
             let edited = edit_channel(host, level, pos, index, |channel| {
                 let settings = channel.entry(connector, side)?.clone().with_interval(ticks);

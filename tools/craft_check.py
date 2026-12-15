@@ -366,6 +366,26 @@ def main() -> int:
         1,
         ["xnet:connector_blue", "minecraft:ender_pearl", "minecraft:diamond", "minecraft:redstone"],
     )
+    # The advanced colours upgrade their own normal connector the same way.
+    for colour in ["red", "yellow", "green", "routing"]:
+        check(
+            f"advanced {colour} connector: {colour} connector + ender pearl + diamond + redstone",
+            [
+                (f"xnet:connector_{colour}", 1),
+                ("minecraft:ender_pearl", 1),
+                ("minecraft:diamond", 1),
+                ("minecraft:redstone", 1),
+            ],
+            [
+                (f"xnet:connector_{colour}", [100]),
+                ("minecraft:ender_pearl", [101]),
+                ("minecraft:diamond", [103]),
+                ("minecraft:redstone", [104]),
+            ],
+            f"xnet:advanced_connector_{colour}",
+            1,
+            [f"xnet:connector_{colour}", "minecraft:ender_pearl", "minecraft:diamond", "minecraft:redstone"],
+        )
     empty_control(
         "advanced connector with stone instead of a connector -> nothing",
         [

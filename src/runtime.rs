@@ -3113,4 +3113,66 @@ mod tests {
             assert_eq!(owned, want, "{own:?} walk from {start:?}");
         }
     }
+
+    // Advancedcolours slice (0.2.11) — the advanced connector in the
+    // other colours: upstream's uniform advanced recipes
+    // (`advanced_connector_<colour>.json`: same-colour connector,
+    // diamond, ender pearl, redstone) and its 5-tick floor.
+
+    #[test]
+    fn the_advanced_colours_craft_from_their_normal_connector() {
+        for colour in ["red", "yellow", "green", "routing"] {
+            let path = format!(
+                "{}/data/xnet/recipe/advanced_connector_{colour}.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let json = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("advanced_connector_{colour} recipe is carried: {e}"));
+            for needle in [
+                format!("\"xnet:connector_{colour}\""),
+                "\"minecraft:diamond\"".to_string(),
+                "\"#c:ender_pearls\"".to_string(),
+                "\"minecraft:redstone\"".to_string(),
+                format!("\"xnet:advanced_connector_{colour}\""),
+                "\"Co\"".to_string(),
+                "\"dr\"".to_string(),
+            ] {
+                assert!(json.contains(&needle), "advanced {colour} recipe names {needle}: {json}");
+            }
+            let block_path = format!(
+                "{}/data/xnet/horizon/block/advanced_connector_{colour}.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let block = std::fs::read_to_string(&block_path)
+                .unwrap_or_else(|e| panic!("advanced_connector_{colour} block is declared: {e}"));
+            assert!(
+                block.contains(&format!("\"block_item\": \"xnet:advanced_connector_{colour}\"")),
+                "advanced {colour} block declares its item: {block}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_advanced_connector_of_any_colour_floors_at_five_ticks() {
+        // `ADVANCED_SPEEDS` starts at 5 for every colour's advanced
+        // connector; the normal connector of the same colour floors
+        // at 10 (`Constants.SPEEDS`). The floor is the connector
+        // kind's, never the colour's.
+        for _colour in [
+            CableColor::Red,
+            CableColor::Yellow,
+            CableColor::Green,
+            CableColor::Routing,
+        ] {
+            assert_eq!(speed_floor(true), 5);
+            assert_eq!(clamp_speed(5, true), 5);
+            assert_eq!(clamp_speed(1, true), 5);
+            assert_eq!(clamp_speed(5, false), 10);
+        }
+        assert_eq!(
+            ADVANCED_CONNECTOR_CAPACITY_FE,
+            500_000,
+            "every advanced colour carries the 500,000 FE buffer"
+        );
+    }
 }

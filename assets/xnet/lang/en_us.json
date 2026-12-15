@@ -23,5 +23,13 @@
   "block.xnet.connector_routing": "Routing Connector",
   "block.xnet.netcable_routing": "Routing Network Cable",
   "item.xnet.connector_routing": "Routing Connector",
-  "item.xnet.netcable_routing": "Routing Network Cable"
+  "item.xnet.netcable_routing": "Routing Network Cable",
+  "block.xnet.advanced_connector_red": "Red Advanced Connector",
+  "item.xnet.advanced_connector_red": "Red Advanced Connector",
+  "block.xnet.advanced_connector_yellow": "Yellow Advanced Connector",
+  "item.xnet.advanced_connector_yellow": "Yellow Advanced Connector",
+  "block.xnet.advanced_connector_green": "Green Advanced Connector",
+  "item.xnet.advanced_connector_green": "Green Advanced Connector",
+  "block.xnet.advanced_connector_routing": "Routing Advanced Connector",
+  "item.xnet.advanced_connector_routing": "Routing Advanced Connector"
 }
