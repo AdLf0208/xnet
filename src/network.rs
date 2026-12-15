@@ -13,11 +13,13 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use mod_api::{
-    BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart,
+    BlockClick, BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart,
     BlockSignalEvent, BlockState, BlockUpdateFlags, Capability, Command, CommandArgumentValue,
-    CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow, Host, HostTransaction, ITEMS,
-    HostBlockStates, IsSignalSourceEvent, ItemResource, LevelHost, LevelRef, NeighbourUpdate,
-    RegisterCommandsEvent, ResourceHandler, ServerHost, Tag, Text, move_energy, move_resources,
+    CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow, Host, HostTransaction,
+    Identifier, InteractionResult, ItemStack, ITEMS, HostBlockStates, IsSignalSourceEvent,
+    ItemResource, LevelHost, LevelRef, MenuClickedEvent, MenuClosedEvent, MenuReplace,
+    MenuSlotBacking, NeighbourUpdate, RegisterCommandsEvent, ResourceHandler, ServerHost, Tag,
+    Text, UseItemOnEvent, UseWithoutItemEvent, move_energy, move_resources,
 };
 
 use crate::runtime::{
@@ -29,10 +31,10 @@ use crate::runtime::{
     StackMode, TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan,
     diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters, energy_offer,
     face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval, fluid_offer,
-    antenna_range, clamp_proxy_level, is_operation_tick, next_offset, on_network, opposite,
-    parse_published,
-    phase_of, prune_known, routes_through, same_network_colour, step, walk_network,
-    wireless_in_range,
+    antenna_range, channel_slot_item, clamp_proxy_level, cycle_channel_kind, is_operation_tick,
+    next_offset, on_network, opposite, parse_published,
+    phase_of, prune_known, routes_through, same_network_colour, screen_channel, step,
+    walk_network, wireless_in_range,
 };
 
 /// The controller block (and its item).
@@ -195,6 +197,9 @@ pub(crate) struct Controllers {
     /// level-tick mirror pass (their saved level re-enters the power
     /// map after a relaunch, when the session mirror is empty).
     pending_proxies: HashMap<LevelRef, BTreeSet<Pos>>,
+    /// Open controller screens by player: window id, controller
+    /// position and dimension id (the elevatorid options-menu pattern).
+    menus: HashMap<u128, (i32, Pos, String)>,
 }
 
 impl Controllers {
@@ -407,6 +412,161 @@ impl BlockEntityPart for ProxyEntity {
     }
 }
 
+/// The click part on the controller block: a right click (item in hand
+/// or empty) opens its screen (upstream's controller GUI open).
+pub(crate) struct ControllerClick {
+    controllers: Arc<Mutex<Controllers>>,
+}
+
+impl ControllerClick {
+    pub(crate) fn new(controllers: Arc<Mutex<Controllers>>) -> ControllerClick {
+        ControllerClick { controllers }
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for ControllerClick {
+    fn use_item_on(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut UseItemOnEvent<'_>,
+    ) -> Option<InteractionResult> {
+        open_controller_screen(host, &self.controllers, event.click)
+    }
+
+    fn use_without_item(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut UseWithoutItemEvent<'_>,
+    ) -> Option<InteractionResult> {
+        open_controller_screen(host, &self.controllers, event.click)
+    }
+}
+
+/// The screen items for a controller: one slot per channel (0..8 of a
+/// 1-row menu), the item encoding its kind; an unused channel is empty.
+fn screen_items(host: &dyn ServerHost, controller: &Controller) -> Vec<Option<ItemStack>> {
+    let mut items: Vec<Option<ItemStack>> = vec![None; 9];
+    for (index, channel) in controller.channels() {
+        let Some(id) = channel_slot_item(channel.kind()) else {
+            continue;
+        };
+        if let Ok(parsed) = Identifier::parse(id)
+            && let Some(key) = host.item_key(&parsed)
+        {
+            items[index] = Some(ItemStack::of(key));
+        }
+    }
+    items
+}
+
+/// Open the clicked controller's screen on the server: a 1-row menu
+/// whose slots are its channels (upstream's `GuiController`, reduced).
+/// The click is consumed only when the menu actually opened.
+fn open_controller_screen(
+    host: &mut dyn ServerHost,
+    controllers: &Mutex<Controllers>,
+    click: &BlockClick<'_>,
+) -> Option<InteractionResult> {
+    let dimension = click.dimension.key().id();
+    let level = host.level(dimension)?;
+    let keys = keys(host)?;
+    let controller = controller_at(host, &keys, level, click.pos)?;
+    let items = screen_items(host, &controller);
+    let window = match host.open_menu(
+        click.player,
+        1,
+        Text::literal("XNet Controller"),
+        items,
+        MenuReplace::CloseFirst,
+    ) {
+        Ok(Some(window)) => window,
+        _ => return None,
+    };
+    controllers
+        .lock()
+        .expect("the menu lock is held for one insert")
+        .menus
+        .insert(click.player, (window, click.pos, dimension.to_owned()));
+    Some(InteractionResult::SuccessServer)
+}
+
+/// A screen click: cycle the bound channel's kind through the same
+/// save path `/xnet channel` uses, then redraw the menu. Clicks that
+/// are not channel slots (the player's inventory below the menu)
+/// change nothing.
+pub(crate) fn on_menu_clicked(
+    host: &mut dyn ServerHost,
+    controllers: &Mutex<Controllers>,
+    event: &MenuClickedEvent,
+) {
+    let bound = controllers
+        .lock()
+        .expect("the menu lock is held for one read")
+        .menus
+        .get(&event.uuid)
+        .cloned();
+    let Some((window, pos, dimension)) = bound else {
+        return;
+    };
+    if window != event.window {
+        return;
+    }
+    let Some(menu) = host.menu(event.uuid, window) else {
+        return;
+    };
+    let Ok(slot) = usize::try_from(event.slot) else {
+        return;
+    };
+    let Some(MenuSlotBacking::Native(index)) = menu.slot_backing(host, slot) else {
+        return;
+    };
+    let Some(index) = screen_channel(i32::try_from(index).unwrap_or(-1)) else {
+        return;
+    };
+    let Some(level) = host.level(&dimension) else {
+        return;
+    };
+    let Some(keys) = keys(host) else {
+        return;
+    };
+    let Some(controller) = controller_at(host, &keys, level, pos) else {
+        return;
+    };
+    let Some((_, channel)) = controller.channels().find(|(i, _)| *i == index) else {
+        return;
+    };
+    let next = cycle_channel_kind(channel.kind());
+    let was_logic = channel.kind() == ChannelType::Logic;
+    let edited = edit_channel(host, level, pos, index, |_| Some(Channel::new(next)));
+    if edited.is_err() {
+        return;
+    }
+    reset_offset(controllers, level, pos, index);
+    if was_logic {
+        silence_logic_outputs(host, level, controllers, pos, index);
+    }
+    let Some(updated) = controller_at(host, &keys, level, pos) else {
+        return;
+    };
+    let _ = host.menu_set_items(event.uuid, window, screen_items(host, &updated));
+}
+
+/// A screen close: forget its binding, but only for the window it
+/// named (a superseded window's close must not drop the live one).
+pub(crate) fn on_menu_closed(controllers: &Mutex<Controllers>, event: &MenuClosedEvent) {
+    let mut guard = controllers
+        .lock()
+        .expect("the menu lock is held for one forget");
+    if guard
+        .menus
+        .get(&event.uuid)
+        .is_some_and(|(window, _, _)| *window == event.window)
+    {
+        guard.menus.remove(&event.uuid);
+    }
+}
+
 #[mod_api::horizon_part]
 impl BlockEntityPart for AdvancedConnectorEntity {}
 
@@ -548,6 +708,12 @@ fn controller_data(controller: &Controller) -> Compound {
 
 /// A controller's channels, read out of its block entity; `None` when `pos`
 /// holds no controller or its entity has no data yet.
+/// Whether `pos` holds a controller block (the screen-open sneak
+/// allowance in `lib.rs`).
+pub(crate) fn is_controller_at(host: &dyn ServerHost, level: LevelRef, pos: Pos) -> bool {
+    keys(host).is_some_and(|keys| level.block(host, pos) == Some(keys.controller))
+}
+
 fn controller_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<Controller> {
     if level.block(host, pos) != Some(keys.controller) {
         return None;

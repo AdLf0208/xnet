@@ -275,6 +275,42 @@ pub fn wireless_in_range(range_a: i32, range_b: i32, dist_sq: i32) -> bool {
     i64::from(dist_sq) <= i64::from(reach) * i64::from(reach)
 }
 
+/// The next channel kind a controller-screen slot click applies:
+/// none → item → energy → fluid → logic → none (upstream's channel
+/// type toggle buttons, reduced to a cycle).
+pub const fn cycle_channel_kind(kind: ChannelType) -> ChannelType {
+    match kind {
+        ChannelType::None => ChannelType::Item,
+        ChannelType::Item => ChannelType::Energy,
+        ChannelType::Energy => ChannelType::Fluid,
+        ChannelType::Fluid => ChannelType::Logic,
+        ChannelType::Logic => ChannelType::None,
+    }
+}
+
+/// The item a channel's screen slot shows for its kind, or nothing for
+/// an unused channel (an empty slot).
+pub const fn channel_slot_item(kind: ChannelType) -> Option<&'static str> {
+    match kind {
+        ChannelType::None => None,
+        ChannelType::Item => Some("xnet:connector_blue"),
+        ChannelType::Energy => Some("minecraft:redstone"),
+        ChannelType::Fluid => Some("minecraft:water_bucket"),
+        ChannelType::Logic => Some("minecraft:comparator"),
+    }
+}
+
+/// The channel a screen slot belongs to: slots 0..8 are channels 0..7,
+/// everything else (player inventory below the menu, outside) is not
+/// a channel slot.
+pub const fn screen_channel(slot: i32) -> Option<usize> {
+    if slot < 0 || slot >= MAX_CHANNELS as i32 {
+        None
+    } else {
+        Some(slot as usize)
+    }
+}
+
 /// A redstone proxy's set level, clamped to the vanilla signal range:
 /// whatever a logic output (or `/xnet proxy`) asks for, a neighbour
 /// can only ever read 0..=15.
@@ -3403,5 +3439,35 @@ mod tests {
         for needle in ["xnet:redstone_proxy", "minecraft:redstone_torch", "xnet:redstone_proxy_upd"] {
             assert!(upd.contains(needle), "proxy upd recipe names {needle}: {upd}");
         }
+    }
+
+    // Screens slice (0.2.15) — the controller screen's pure rules: the
+    // channel-kind cycle a slot click applies and the item each kind
+    // shows in its slot (upstream's channel toggle buttons, reduced).
+
+    #[test]
+    fn a_screen_click_cycles_the_channel_kind() {
+        assert_eq!(cycle_channel_kind(ChannelType::None), ChannelType::Item);
+        assert_eq!(cycle_channel_kind(ChannelType::Item), ChannelType::Energy);
+        assert_eq!(cycle_channel_kind(ChannelType::Energy), ChannelType::Fluid);
+        assert_eq!(cycle_channel_kind(ChannelType::Fluid), ChannelType::Logic);
+        assert_eq!(cycle_channel_kind(ChannelType::Logic), ChannelType::None);
+    }
+
+    #[test]
+    fn each_channel_kind_shows_its_own_screen_item() {
+        assert_eq!(channel_slot_item(ChannelType::None), None);
+        assert_eq!(channel_slot_item(ChannelType::Item), Some("xnet:connector_blue"));
+        assert_eq!(channel_slot_item(ChannelType::Energy), Some("minecraft:redstone"));
+        assert_eq!(channel_slot_item(ChannelType::Fluid), Some("minecraft:water_bucket"));
+        assert_eq!(channel_slot_item(ChannelType::Logic), Some("minecraft:comparator"));
+    }
+
+    #[test]
+    fn screen_slots_are_the_eight_channels_only() {
+        assert_eq!(screen_channel(0), Some(0));
+        assert_eq!(screen_channel(7), Some(7));
+        assert_eq!(screen_channel(8), None);
+        assert_eq!(screen_channel(-1), None);
     }
 }

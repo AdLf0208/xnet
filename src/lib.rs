@@ -19,13 +19,14 @@ mod network;
 use std::sync::{Arc, Mutex};
 
 use mod_api::{
-    self, Flow, Hooks, HostSide, LevelTickPostEvent, ModEnergyBuffer, RegisterCommandsEvent,
-    Registrar, RegistrationContext, RunModCommandEvent, ServerHost,
+    self, Flow, Hooks, HostSide, LevelTickPostEvent, MenuClickedEvent, MenuClosedEvent,
+    ModEnergyBuffer, RegisterCommandsEvent, Registrar, RegistrationContext, RightClickBlockEvent,
+    RunModCommandEvent, ServerHost, TriState,
 };
 
 use crate::network::{
-    AdvancedConnectorEntity, ConnectorSignal, ControllerEntity, Controllers, FacadeEntity,
-    ProxyEntity, RouterEntity, WirelessRouterEntity,
+    AdvancedConnectorEntity, ConnectorSignal, ControllerClick, ControllerEntity, Controllers,
+    FacadeEntity, ProxyEntity, RouterEntity, WirelessRouterEntity,
 };
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
@@ -167,6 +168,37 @@ impl Hooks for Mod {
             &proxy_kind,
             ProxyEntity::new(Arc::clone(&self.controllers)),
         );
+        // The controller screen: a click part on the controller block
+        // opens its channel menu (upstream's controller GUI open).
+        registrar.block_part(
+            controller,
+            ControllerClick::new(Arc::clone(&self.controllers)),
+        );
+    }
+
+    /// A sneaking click must still reach the controller's screen part,
+    /// or the game's sneak skip eats the click before it is asked
+    /// (upstream's GUI opens on a sneaking click too).
+    fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        if let HostSide::Server(server) = host {
+            let click = event.click;
+            if let Some(level) = server.level(click.dimension.key().id())
+                && network::is_controller_at(&*server, level, click.pos)
+            {
+                *event.use_block = TriState::True;
+            }
+        }
+        Flow::Continue
+    }
+
+    /// A screen click: cycle the bound channel's kind and redraw.
+    fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
+        network::on_menu_clicked(host, &self.controllers, event);
+    }
+
+    /// A screen close: forget its binding.
+    fn menu_closed(&self, _host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
+        network::on_menu_closed(&self.controllers, event);
     }
 
     /// After the level's tick: run every item channel of the controllers that

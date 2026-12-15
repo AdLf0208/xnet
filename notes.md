@@ -1,15 +1,16 @@
 # XNet → Horizon — slice 1: the item channel
 
-> **Current package: 0.2.14** — facades and redstone proxies at pin
-> `7ec3f5b`: a facaded cable still routes exactly 10 in its colour
-> (mimic saved, rendering `blocked(no facade render surface)`), and a
-> proxy set to level 7 lights its neighbour lamp exactly while a
-> stone differential stays dark, clearing to 0 darkens it (see
-> [`## Facadesproxy`](#facadesproxy--a-facaded-cable-and-a-driving-proxy-0214)
-> at the end). The terminal is `blocked(no-terminal-registration)`.
-> In that run the fluid (Q) and logic (R) pair legs are green and the
-> energy (H) leg is `blocked(parent-pin)` — fluxnetworks still pins
-> `11cd443`. 0.2.13 (wireless routers) is below it, 0.2.12 (routers)
+> **Current package: 0.2.15** — the controller screen at pin `7ec3f5b`:
+> right-clicking a controller opens its screen (parsed slots list the
+> eight channel kinds exactly), and one click on channel 0's slot
+> cycles it to energy with the menu redrawn and `/xnet info` changed
+> by exactly that (see [`## Screens`](#screens--the-controller-screen-lists-and-cycles-0215)
+> at the end; screenshot read-opened in-run and agreeing). The
+> connector screen is `blocked(no connector editor surface)` this
+> slice. In that run the fluid (Q) and logic (R) pair legs are green
+> and the energy (H) leg is `blocked(parent-pin)` — fluxnetworks still
+> pins `11cd443`. 0.2.14 (facades and proxies) is below it, 0.2.13
+> (wireless routers) below that, 0.2.12 (routers)
 > below that, 0.2.11 (advanced
 > connectors in every colour) below that,
 > 0.2.10 (yellow, green and routing cables) below that, 0.2.9 (the red
@@ -132,7 +133,10 @@ Not implemented (planned slices):
    caps and the advanced access-side rule). The block, item, FE buffer and
    5-tick floor landed in 0.2.8 (`## Advancedconnector`); the per-colour
    advanced pairs landed in 0.2.11 (`## Advancedcolours` below).
-3. **The controller and connector screens**, including the channel copy/paste and the filter slots.
+3. **The connector screen and the full controller screen** (widgets,
+   filter slots, copy/paste). The reduced controller screen landed in
+   0.2.15 (`## Screens` below); the connector screen is
+   `blocked(no connector editor surface)` there.
 4. **Wireless routers' full subsystem** (owner-private pairing, the
    global registry, antenna FE costs). All five cable colours landed
    in 0.2.9/0.2.10, wired routers in 0.2.12 and wireless routers
@@ -2679,29 +2683,174 @@ cleaned after verification; delivered package in the port root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Screens — the controller screen lists and cycles (0.2.15)
+
+*Gap line addressed*: gap 3, controller screen first (reduced model);
+connector screen `blocked(no connector editor surface)`. Full logs:
+`ports/_shared/evidence/xnet-screens/` (`gate.log`, `red-test.log`,
+`test.log`, `clippy.log`, `fmt.log`, `build.log`, `check.log`,
+`verify-package.log`, launcher forwarded and released local logs,
+`screenshot-controller.png`) and
+`ports/_shared/evidence/xnet-e2e/e2e-screens.log`. Queue checked
+first: local 5/5 running with 14 waiting — compile steps forwarded;
+no orphan xnet lease. Placement correction honoured: remaining legs
+were re-issued forwarded first via `build-slot.sh e2e` (two logged
+forwarded failures: relative-path 127 and ensure-export exit 10 on a
+shared-instance race, single-mod export cannot carry the merged
+ID/IF game), then the merged local leg ran as licensed; screenshots
+were taken inside that same default leg after the parsed assertions,
+per the 2026-12-15 owner ruling, and read-opened in-run.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged from 0.2.14).
+
+### The gate (upstream measured per part, file and line in gate.log)
+
+Shallow clone of `McJtyMods/XNet` branch `1.21_neo` at
+`4873d525d602616cb17f451bb60894bf21491dc2`, read then deleted:
+
+| Part | Upstream | Verdict |
+|---|---|---|
+| controller screen | `GuiController` (769 lines, mcjtylib widgets) on `GenericContainer` type `controller` (`GuiController.java`, `ControllerModule.java:49`), opened from the tile's MenuProvider; 8 channel toggles, connector/channel edit panels, copy/paste, filter slots, all writing via server commands | landed reduced (below) |
+| connector screen | `GuiConnector` (138 lines) on container type `connector` (`CableModule.java:75`), per-connector settings editor | `blocked(no connector editor surface)` this slice (commands stand in) |
+| pin menu surface | server-built menus: `host.open_menu(uuid, rows, title, items, replace)` (clicks move nothing), `menu_clicked` hook, `host.menu`/`menu_set_items` redraw — the elevatorid options-menu pattern (`ports/elevatorid/src/support.rs`) | landed on this route |
+
+Port deviations, stated: no mcjtylib widget GUI; the screen is a
+1-row server menu whose 8 slots encode channel kinds as items
+(none=empty, item=`xnet:connector_blue`, energy=redstone,
+fluid=water bucket, logic=comparator); a click cycles the kind
+none→item→energy→fluid→logic→none (`cycle_channel_kind`) through the
+same save path `/xnet channel` uses. No channel names, filter-slot
+editing, copy/paste or connector editing. **Upstream defects found:
+none.**
+
+### Parents measured (read-only, per run)
+
+| Sibling | At gate | At the PASS leg | Verdict |
+|---|---|---|---|
+| integrateddynamics | 0.2.15 @`7ec3f5b`, 104,806 B `d786809a…` | same package file (harness head line `d786809a…`); merged export carried its 0.2.15 build | agrees — R green |
+| industrialforegoing 0.2.39 | 777,537 B `7dfd74ad…` @`7ec3f5b` | same | agrees — Q green |
+| fluxnetworks 0.2.15 | 193,422 B `35faaf79…` @`11cd443` | same | H `blocked(parent-pin)`, printed in the run |
+| rftoolsbase (parent content) | — | `b1622931…` (harness head line) | P craft green |
+
+### Red to green
+
+Tests first (forwarded): compile errors, `TEST_EXIT:101` —
+`cycle_channel_kind`/`channel_slot_item`/`screen_channel` missing
+(`red-test.log`). Green: **62 passed** (`test.log`, forwarded).
+Clippy and fmt exit 0 forwarded. Glue: controller click part
+(`use_item_on`/`use_without_item`) opens the menu, sneak allowance in
+`right_click_block`, menu binding in session state, click cycles and
+redraws, close forgets the binding. Versions bumped to 0.2.15
+(verified unused for xnet). No content files changed (164 entries,
+same as 0.2.14).
+
+### In game (phase AD, quoted from `e2e-screens.log`, EXIT:0)
+
+Three-native game at `7ec3f5b`: xnet 0.2.15 + integrateddynamics 0.2.15
++ industrialforegoing 0.2.39 merged (mods `[xnet 0.2.15,
+integrateddynamics 0.2.15, industrialforegoing 0.2.39]`,
+`horizon-client` sha256 `93cfa1e7…f019`), rftoolsbase content as
+`--dev-mod` for P. Launcher: released **0.2.110 primary** — forwarded
+attempt logged exit 7 (remote nightly absent), scoped-local released
+build `native-7ec3f5b-831c25011665` succeeded with **no override**;
+forwarded e2e attempts logged (127 relative-path, then
+EXPORT_BUILD_EXIT:10 shared-instance race; ensure-export is
+single-mod and cannot carry the merged ID/IF game), so the PASS leg
+ran scoped-local merged as licensed. A dedicated net (z=12, x44-49)
+has channel 0 configured item/ext+ins by command first.
+
+```
+  screen: {"slots":[…,{"count":1,"item":"xnet:connector_blue","slot":300},…],"title":[{"text":"XNet Controller"}]}
+  menu slots[0..1]: xnet:connector_blue none
+  menu slot0 after click: minecraft:redstone
+  XNet controller at 45,101,12: channel 0 energy, 0 connector(s), priority
+```
+
+One click on slot 0 cycles channel 0 item→energy: the menu redraws
+to redstone in slot 0 (parsed) and `/xnet info` shows exactly
+`channel 0 energy` (parsed), surviving the D relaunch. Vision (same
+leg, screenshot after the parsed assertions, read-opened in-run):
+the PNG shows the chest-style menu titled “XNet Controller” with the
+connector item in slot 0 and the rest empty — agreeing with the
+parsed slots; kept at `evidence/xnet-screens/screenshot-controller.png`.
+Counterfactuals: `SELFTEST=screens` → `FAIL: SELFTEST: after the slot
+click the screen slot0 shows minecraft:redstone, so the check is
+alive`, `EXIT:1` (`e2e-screens-selftest.log`); unmodded control →
+`FAIL: the connector at 1,100,0 did not register: minecraft:air`,
+`EXIT:1` (`e2e-screens-control.log`). Legacy legs A–G3, Q, Q2, R, R2,
+V, V2, W, X, Y, Z, AA, AB, AC, D, P and E are green in the same run;
+H0/H/H2 print `BLOCKED(parent-pin)` above. Harness defects fixed en
+route, each reproduced first: info expectation for the cycled energy
+channel, legacy F1 timing flake (passed rerun unchanged), P place-ray
+geometry (farthest-first blue places; tp raised over the AD row) —
+logs `e2e-screens-fail-*.log`.
+
+### Ladder (0.2.15)
+
+| Step | Result |
+|---|---|
+| runtime RED (screen tests first) | compile errors (screen rules missing), `TEST_EXIT:101` — `red-test.log` |
+| runtime GREEN | **62 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (both forwarded) |
+| build x2 | byte-identical (`BUILD2_IDENTICAL`), 140,612 B |
+| check | `xnet 0.2.15 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 62 passed / clippy 0) |
+| launcher | released **0.2.110 primary**: forwarded attempt exit 7 logged; scoped-local released build `native-7ec3f5b-831c25011665` with **no override**; forwarded e2e attempts logged (127 + EXPORT_BUILD_EXIT:10), merged local leg as licensed; merged export `xnet-screens` (mods `[xnet 0.2.15, integrateddynamics 0.2.15, industrialforegoing 0.2.39]`, `horizon-client` sha `93cfa1e7…`) |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V, V2, W, X, Y, Z, AA, AB, AC, AD, D, P, E in one run; H0/H/H2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-screens.log` |
+| selftest (screens) | `FAIL: SELFTEST: after the slot click the screen slot0 shows minecraft:redstone…`, `EXIT:1` — `e2e-screens-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-screens-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.15**, **140,612 B**, sha256
+`3e89fd3105f492a2f09eb16b6de916d5e02a559fa7b80d58807e3e3a5bf5006e`, 164
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR; 0.2.14 stands
+published); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; delivered package in the port root.
+
+### Coverage for the screens
+
+| Family in the jar | State |
+|---|---|
+| controller screen opens from the controller block | tested (phase AD interact → parsed title/slots, screenshot read-opened agreeing) |
+| controller screen lists configured channel kinds per slot | tested (slot0 connector_blue, slot1 empty, parsed) |
+| controller screen action changes a setting (kind cycle) + redraw + info readback | tested (click → redstone slot + `channel 0 energy` info, D relaunch) |
+| full controller GUI (edit panels, filter slots, copy/paste, search, names) | not ported (reduced 8-slot cycle menu; commands remain for the rest) |
+| connector screen | `blocked(no connector editor surface)` |
+
+### Changelog (0.2.15, for the registry record)
+
+> **0.2.15 — the controller screen.** Right-clicking a controller now opens its screen: one slot per channel showing its kind as an item, and clicking a slot cycles that channel's kind (none, item, energy, fluid, logic), with the menu redrawing and the setting saved. Proven in game offscreen: the parsed screen shows channel 0 as an item connector with the other slots empty, one click cycles it to energy (redstone in the slot, readout changed by exactly that), and a screenshot of the open screen agrees with the parsed slots. The full widget GUI, filter-slot editing and the connector screen are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
 ## Next slice
 
-- **Family:** the controller and connector screens (gap list item 3,
-  the last big remainder): GUIs for channel configuration that every
-  `/xnet` command currently stands in for. All blocks, colours, routers
-  and proxies are landed; the screens are the remaining user surface.
-- **Why it fits the tier:** `client` with a `machines` core — the
-  settings model is landed and command-proven; what changes is the
-  presentation/mutation path (menu open, slot list, click handling),
-  for which this campaign has precedents (menu-click proofs in
-  crafting phases here, picker menus in other ports).
-- **Gate first:** measure the upstream controller/connector GUIs
-  (GuiController/GuiConnector packet and button semantics, channel
-  copy/paste, filter slots) and the pin's menu/screen surfaces per
-  part (open-menu hook, menu-clicked hook, client rendering limits);
-  state the minimal screen subset honestly (a read-only channel list
-  that opens and parses may be the gate-sized first step).
-- **In-game assertion that proves it:** using the controller block
-  opens its screen (parsed menu/slot readout naming the configured
-  channel entries exactly), and one screen action (click-slot or its
-  gate-proven equivalent) changes a setting that a parsed
-  `/xnet info` line then shows changed by exactly that amount, with
-  the command path as the differential. Counterfactual:
-  `SELFTEST=screens` fails naming the observed slot/setting value,
-  `EXIT:1`, with AB, AC, AA, Z, R, Q, craft and place legs green in
-  the same run (H rejoins when fluxnetworks recuts to `7ec3f5b`).
+- **Family:** the connector screen (gap list item 3 remainder):
+  right-clicking a connector opens a screen listing that connector's
+  entries across channels, with one click action changing an entry
+  setting. The controller screen landed in 0.2.15 on the server-menu
+  route; the connector screen was
+  `blocked(no connector editor surface)` there only for scope.
+- **Why it fits the tier:** `client` with a `machines` core — same
+  menu route just proven (open, parsed slots, click write, redraw,
+  screenshot in the same leg); the new part is resolving one
+  connector's slice of the controller's saved entries.
+- **Gate first:** measure `GuiConnector` semantics upstream (which
+  settings it edits per connector: mode, speed, priority, filter
+  slots, stack mode) and state the minimal honest subset (entry list
+  readback plus one click action, e.g. mode toggle insert/extract)
+  before writing code.
+- **In-game assertion that proves it:** right-clicking a configured
+  connector opens its screen with slots parsed exactly (its entries'
+  modes as set by command), one click toggles an entry insert to
+  extract (or the gate-proven equivalent), the menu redraws, and
+  `/xnet info` shows that entry changed by exactly that amount, with
+  the command path as differential and a screenshot read-opened in
+  the same leg agreeing. Counterfactual: `SELFTEST=connector-screen`
+  fails naming the observed slot/setting value, `EXIT:1`, with AD,
+  AB, AC, R, Q, craft and place legs green in the same run (H rejoins
+  when fluxnetworks recuts to `7ec3f5b`).
