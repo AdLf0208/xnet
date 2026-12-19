@@ -111,6 +111,128 @@
 #     channel kinds parsed per slot; one click cycles channel 0 to
 #     energy (info shows exactly that, menu redraws), screenshot
 #     read-opened for vision. SELFTEST=screens inverts the click.
+#  AE connector screen (0.2.16): right-clicking a connector lists its
+#     six sides by arm state; one click toggles the west arm (redraw +
+#     block state + info sides line), a second restores it.
+#     SELFTEST=connector-screen inverts the toggle click.
+#  AF connector name (0.2.17): /xnet name sets a connector's saved name
+#     (upstream's GuiConnector text field stands in for by command: the
+#     pin's server-built menu carries clicks only), info reads it back,
+#     a second connector stays unnamed, `-` clears it, and D proves the
+#     set name survives the relaunch. SELFTEST=name inverts the readback.
+#  AG advanced connector rate ceilings (0.2.18): an energy entry on an
+#     advanced connector starts at 100,000 FE/tick (the jar's
+#     maxRfRateAdvanced; a normal connector starts at 10,000) and a
+#     150 FE window moves exactly 100,000 FE a paid tick from a herculean
+#     flux storage; replacing the extractor with a normal connector clamps
+#     the same request to 10,000 and the same window moves a tenth.
+#     SELFTEST=advancedrate inverts the advanced window's FE delta.
+#  AH the same ceilings for fluid on the same pattern: an advanced fluid
+#     connector takes a 5,000 mB rate (the jar's maxFluidRateAdvanced) and
+#     one due operation moves exactly 5,000 mB from a seeded rancher tank;
+#     a normal connector clamps the request to 1,000 and moves 1,000.
+#     (The jar's fluid default stays 1,000 on both kinds:
+#     FluidConnectorSettings.getRate has no advanced branch.)
+#  AI the advanced connector's access side (0.2.21): upstream's
+#     `getAccessSide` reaches `getFacing()` for an advanced connector (its
+#     entry side, absent a GUI facing override) and the opposite face for a
+#     normal one. The fixture is a furnace, whose top face reaches only its
+#     input slot and whose bottom face the output and fuel slots: the
+#     advanced extractor moves the input item from its entry side and 0 of
+#     the output item, while the same entry on a normal connector moves the
+#     output item and 0 of the input. SELFTEST=accessside inverts it.
+#  AJ the advanced inserter's access side (the destination call site,
+#     `ItemChannelSettings.java:349`): the same furnace fixture, now fed by
+#     the connector. The advanced inserter below the furnace, entry side
+#     `up`, delivers into the top face's input slot and 0 into the bottom
+#     face's output/fuel slots, which keep their seeded items; the same
+#     entry on a normal connector reaches the bottom face, whose slots
+#     refuse the item, so nothing leaves the source.
+#     SELFTEST=accessside-insert inverts the refused-side assertion.
+#  AK the energy connector's minmax stock level (0.2.22): upstream's energy
+#     minmax is a disable gate, not a clamp (`EnergyChannelSettings.java:
+#     117-123,184-190`; the tooltip reads "Disable ... if energy is too
+#     low/high"): an inserter stocks its destination to the count and is
+#     then disabled (minmax 500 stops the sink at exactly 500 FE with the
+#     source down exactly 500, and a second paid window moves nothing),
+#     while an extractor whose source is under its count moves 0 FE in a
+#     window that still pays its tick. Clearing the level resumes both
+#     (the differential in the same run). The energy connector has no
+#     filter at all (`EnergyConnectorSettings.java:114-127` offers mode,
+#     priority, rate and minmax), so `/xnet filter` refuses on it rather
+#     than editing another kind's entry: `not in the jar`, nothing to port.
+#     SELFTEST=energyminmax inverts the stocked-sink assertion.
+#  AL the logic channel's energy sensor (0.2.23): a sensor in the jar's
+#     ENERGY mode (`xnet.enum.logic.sensormode.energy`, "Scans the amount of
+#     energy in connected block"; `RSSensor.java:171-175`) reads the FE
+#     stored behind its connector through the ENERGY capability
+#     (`EnergyChannelSettings.java:204-219`) and thresholds it with the same
+#     operator/amount as the RS mode. A flux storage holds a known FE: over
+#     the threshold the DIRECT output drives its configured level, parsed
+#     back from an integrateddynamics reader cable; raising the threshold
+#     above the stored amount drops the output to 0. SELFTEST=logicsenergy
+#     inverts the driven-level assertion.
+#  AM the logic channel's item sensor (0.2.24): a sensor in the jar's ITEM
+#     mode (`RSSensor.java:149-160`) counts the stacks in the chest behind
+#     its connector (`countItem` `:204-226`) through its ghost-slot filter
+#     (`:44,154-160`) and thresholds the count like the RS mode. A chest of
+#     10 stone: over the threshold the DIRECT output drives its configured
+#     level (parsed from the reader cable), above the count it drops to 0,
+#     and a dirt filter counts 0 while clearing it counts the stone again.
+#     SELFTEST=logicsitem inverts the driven-level assertion.
+#  AN the logic channel's fluid sensor (0.2.24): the same fixture over a
+#     rancher tank seeded to a known 4,000 mB (`RSSensor.java:162-170`,
+#     `countFluid` `:228-255`): over the threshold the output drives 7,
+#     above the tank 0, and a water filter counts 0 against the milk.
+#     SELFTEST=logicsfluid inverts the driven-level assertion.
+#  AO the logic channel's colour bits and boolean filters (0.2.25): a true
+#     sensor sets the bit of its output colour (`LogicChannelSettings.java:
+#     104-111`), and an output reads the two channel colours it names and
+#     combines them through its LogicFilter (`RSOutput.java:25-28`,
+#     `LogicOperations.java:8-17,75-102`). A redstone block behind the
+#     sensor keeps the red bit set: DIRECT on input1 red drives the
+#     configured 7, INVERTED drives 0, and the two-input filters answer from
+#     both bits (AND 0 with the second channel unset, OR 7; both set: AND 7,
+#     XOR 0), all parsed from the reader cable. An input on an unset colour
+#     reads 0 - the bit is per colour. SELFTEST=logicfilter inverts the
+#     INVERTED window (it runs DIRECT there, so the demanded 0 is observed 7).
+#  AP the logic channel's stateful filters and impulse modifier (0.2.26):
+#     LATCH toggles on each rising edge of its input bit and holds its answer
+#     across the falling edge (`LogicOperations.java:41-49`); COUNTER with
+#     holder 2 pulses on every second rising edge and TIMER pulses on the
+#     holder's tick schedule (`:51-73`), their one-tick pulses caught by a
+#     dropper moving one stone into a chest; the impulse keeps a stateless
+#     filter's answer up for its duration after the input falls (`:75-102`).
+#     SELFTEST=logicstate inverts the latch's hold (it demands the chest count a
+#     second fire after the falling edge).
+#  AQ the shared redstone gate of every channel kind (0.2.27): ON opens only
+#     while the entry's connector receives redstone power, OFF only while it
+#     does not, PULSE once per rising edge, IGNORED always; the output's
+#     configured 7 is counted through the dropper chest. SELFTEST=redstonegate
+#     demands a fire from the closed gate, which must FAIL.
+#  AR the item channel's extract-mode slot cursor (0.2.28): FIRST starts every
+#     operation at slot 0 (the second source slot stays full), ORDER starts at
+#     the cursor the last operation left so both slots drain, RND picks a
+#     random non-empty slot so both drain over a window; each read from the
+#     source chest's slots and the destination count. SELFTEST=extractmode
+#     demands that ORDER left the second slot untouched, which must FAIL.
+#  AS the item filter's matching toggles (0.2.29, upstream's `ItemFilterCache`
+#     behind `ItemConnectorSettings.getMatcher`): with tags matching off a
+#     filter naming oak planks drains only oak; with it on it also drains
+#     birch (same #minecraft:planks) while stone stays. A damaged pickaxe is
+#     taken by a plain filter but refused with metadata matching on (its
+#     damage differs) and with NBT matching on (its components differ), while
+#     a fresh pickaxe passes. SELFTEST=filtermode demands that the tags filter
+#     left birch untouched, which must FAIL.
+#  AT the item channel's indexed filter (0.2.30, upstream's
+#     `ItemConnectorSettings.getIndexFilterMatcher` over the controller's
+#     `getIndexedFilter` slots): an entry set to index 1 drains the item the
+#     controller's slot 1 names while its own filter list is empty, index 2
+#     drains the other item, a non-empty entry filter is ORed with the index
+#     (each item still moves), and an index whose slot is empty matches
+#     nothing. Every count is read from the destination chest.
+#     SELFTEST=filterindex demands the indexed filter drained no stone, which
+#     must FAIL.
 #  D  a relaunch keeps the channel, its sides, its rate, its stack mode and its
 #     distribution mode with the controller.
 #  F  how much one operation carries and where it goes (slice 2, `StackMode` +
@@ -133,7 +255,9 @@
 #     `[native]` stripped; the rftoolsbase tree is read-only) loads as a second
 #     `--dev-mod` on every launch, and the controller crafts x1 with every
 #     ingredient consumed, while the same pattern with a stone centre crafts
-#     nothing. The blue items place their blocks at pin 11cd443 (the item names
+#     nothing. When no parent package is provisioned (the hosted single-repo
+#     workspace carries no sibling ports) the controller leg is skipped and says
+#     so; every other recipe is self-contained. The blue items place their blocks at pin 11cd443 (the item names
 #     its `block`; a plain paper item places nothing as the differential).
 #  E  one package: the delivered `xnet.hmod` (the SDK format) carries the content
 #     under `assets/` and `data/` and the code under `src/`, and the launcher built
@@ -173,6 +297,55 @@
 # stone counts observed in the blue and red sinks in that window.
 # SELFTEST=screens inverts AD's screen click, so it must FAIL naming the
 # slot item observed after the click.
+# SELFTEST=connector-screen inverts AE's toggle click, so it must FAIL
+# naming the slot item and arm state observed after the click.
+# SELFTEST=name inverts AF's name readback, so it must FAIL naming the
+# info line observed after /xnet name.
+# SELFTEST=advancedrate inverts AG's advanced energy moved-FE assertion, so
+# it must FAIL naming the observed FE delta.
+# SELFTEST=fluidroundrobin inverts Q3's even fluid split, so it must FAIL
+# naming the mB each of the two sinks gained.
+# SELFTEST=fluidfilter inverts Q4c's kept-amount assertion, so it must FAIL
+# naming the mB the minmax left in the source.
+# SELFTEST=accessside inverts AI's refused-side assertion, so it must FAIL
+# naming the items the advanced extractor moved from each face.
+# SELFTEST=accessside-insert inverts AJ's refused-side assertion, so it must
+# FAIL naming the emerald the advanced inserter delivered to the input and
+# to the refused opposite-face slots.
+# SELFTEST=energyminmax inverts AK's stocked-sink assertion, so it must FAIL
+# naming the FE the minmax left in the sink and in the source.
+# SELFTEST=logicsenergy inverts AL's driven-level assertion, so it must FAIL
+# naming the level the energy sensor drove and the FE its storage held.
+# SELFTEST=logicsitem inverts AM's driven-level assertion, so it must FAIL
+# naming the level the item sensor drove and the stone its chest held.
+# SELFTEST=logicsfluid inverts AN's driven-level assertion, so it must FAIL
+# naming the level the fluid sensor drove and the mB its tank held.
+# SELFTEST=logicfilter inverts AO's INVERTED window: the window runs DIRECT
+# instead, so the demanded 0 is observed as the configured 7 and it must FAIL
+# naming the level the output drove.
+# SELFTEST=logicstate inverts AP's latch hold: it demands the chest count a
+# second fire after the falling edge, where the held latch fires none.
+# SELFTEST=redstonegate inverts AQ's closed-gate assertion: it demands a fire
+# while the gate is closed, so it must FAIL.
+# SELFTEST=extractmode inverts AR's ORDER assertion: it demands the second
+# source slot untouched after the ORDER window, so it must FAIL.
+# SELFTEST=filtermode inverts AS's tags assertion: it demands that the tags
+# filter left birch planks untouched, so it must FAIL.
+# SELFTEST=filterindex inverts AT's indexed-filter assertion: it demands that
+# the index-1 filter drained no stone, so it must FAIL.
+# SELFTEST=colourmask inverts AU's first colour-mask assertion: it demands that
+# the red-masked inserter moved no stone while the controller's mask was red,
+# so it must FAIL.
+#  AU the connector colour mask (0.2.31, upstream's `context.matchColor`, the
+#     other half of `checkRedstone`): `TileEntityController.matchColor:261-264`
+#     tests an entry's four colour bits against the controller's derived
+#     `CONTROLLER_DATA.colors` (`(colors & colorMask) == colorMask`). The
+#     controller's mask is the OR of the enabled channels' `getColors()`
+#     (`:295-307`), which only the logic channel fills (its true sensors'
+#     output colours, `LogicChannelSettings.java:104-111`). Two inserters on the
+#     A fixture demand red and blue: with the sensor's colour red only the red
+#     one receives, with it blue only the blue one does, each counted from its
+#     own destination chest.
 #
 # The leg launches `--offscreen` (not `--headless`): the crafting phase's
 # `click-slot` needs a renderer.
@@ -182,8 +355,8 @@
 set -euo pipefail
 export LC_ALL=C
 
-CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
-PORT=$CLONE/ports/xnet
+CLONE=${CLONE:-$PWD}
+PORT=${PORT:-$CLONE}
 CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-11cd443/horizon-ctl}
 GAME=${GAME:-}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
@@ -222,7 +395,9 @@ rm -f "$SOCK"
 # parent sha is logged here once per run so a mid-slice parent change is visible.
 PARENT_PKG=$CLONE/ports/rftoolsbase/rftoolsbase.hmod
 PARENT_HMOD=$SCRATCH/rftoolsbase-content.hmod
+PARENT_OK=0
 if [ -f "$PARENT_PKG" ]; then
+    PARENT_OK=1
     python3 - "$PARENT_PKG" "$PARENT_HMOD" <<'PY'
 import re, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
@@ -238,8 +413,12 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
 PY
     echo "PARENT content copy: $PARENT_HMOD ($(stat -c%s "$PARENT_HMOD") bytes, from $PARENT_PKG sha256=$(sha256sum "$PARENT_PKG" | cut -d' ' -f1))"
 else
-    echo "PARENT package missing: $PARENT_PKG (the controller recipe leg will fail its gate)"
+    echo "PARENT package missing: $PARENT_PKG (the controller recipe leg is skipped; the hosted single-repo workspace carries no sibling ports)"
 fi
+# The craft check reads this: the controller recipe needs the parent's
+# rftoolsbase:machine_frame, so its leg runs only when the parent content is
+# loaded (the same shape as the FLUX_OK/IF_OK/ID_OK sibling gates below).
+export PARENT_OK
 
 # The energy leg's sibling: fluxnetworks is READ-ONLY. Its storage blocks
 # (declared ENERGY buffers with extract, ports/fluxnetworks/src/lib.rs
@@ -284,7 +463,25 @@ fi
 
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
 say() { ctl chat "/$1" >/dev/null; }
-fail() { echo "FAIL: $*" >&2; ctl logs --lines 8 >&2 || true; exit 1; }
+# fail prints the marker the hosted workflow's inverted leg greps for: the
+# generic SELFTEST=1 inversion is "(selftest, must fail)" and a family one
+# "(selftest: must fail)". A failure that is not a SELFTEST assertion prints
+# none, so a leg that exits for another reason is retried instead of accepted.
+fail() {
+    local message="$*"
+    case "$message" in
+        SELFTEST:*)
+            if [ "${SELFTEST:-0}" = 1 ]; then
+                message="$message (selftest, must fail)"
+            else
+                message="$message (selftest: must fail)"
+            fi
+            ;;
+    esac
+    echo "FAIL: $message" >&2
+    ctl logs --lines 8 >&2 || true
+    exit 1
+}
 
 # count X Y Z ITEM: how many of ITEM the container at X,Y,Z holds.
 count() {
@@ -292,11 +489,18 @@ count() {
         | jq -r --arg i "$4" '[.slots[] | select(.item == $i) | .count] | add // 0'
 }
 
+# slot_count X Y Z SLOT: how many items the container's SLOT holds (0 when
+# the slot is empty). The AR leg reads the source chest slot by slot, because
+# the extract-mode cursor is only visible in which slot lost items.
+slot_count() { # slot_count X Y Z SLOT
+    ctl container "$1" "$2" "$3" | jq -r --argjson s "$4" '(.slots[$s].count // 0)'
+}
+
 # The `/xnet info` lines for a block, echoed and matched by TEXT.
 expect_info() { # expect_info X Y Z TEXT
     say "xnet info $1 $2 $3"
     ctl wait 3 >/dev/null
-    lines=$(ctl messages 12 | jq -r '.chat[]' | grep "at $1,$2,$3:" | head -8)
+    lines=$(ctl messages 12 | jq -r '.chat[]' | grep "at $1,$2,$3:" | head -8 || true)
     echo "$lines" | sed 's/^/  /'
     echo "$lines" | grep -q -- "$4" || fail "expected /xnet info to say '$4'"
 }
@@ -457,6 +661,19 @@ expect_chat() { # expect_chat TEXT
 
 cleanup() {
     local status=$?
+    if [ "$status" -ne 0 ]; then
+        # Keep a failure diagnosable from the mirrored log alone: the game's
+        # own log lines, the machine's memory and any OOM kill, then the ctl
+        # ring buffer while the game still answers.
+        echo "---- diagnostics on failure (exit $status) ----" >&2
+        for f in "$SCRATCH"/logs/latest.log "$SCRATCH"/game/logs/latest.log; do
+            [ -f "$f" ] && { echo "== $f (last 40 lines)" >&2; tail -40 "$f" >&2; }
+        done
+        free -m >&2 2>/dev/null || true
+        (dmesg 2>/dev/null | grep -iE 'killed process|out of memory' | tail -5) >&2 || true
+        ctl logs --lines 40 >&2 2>/dev/null || true
+        echo "---- end diagnostics ----" >&2
+    fi
     ctl quit >/dev/null 2>&1 || true
     sleep 1
     if [ "$KEEP" = 1 ]; then
@@ -474,7 +691,11 @@ launch() { # launch [extra args]
     local args=(--game "$GAME" --world "$WORLD" --seed 20261105 --creative
                 --offscreen --wait --resources "$RES")
     [ -f "$PARENT_HMOD" ] && args+=(--dev-mod "$PARENT_HMOD")
-    echo "  launch: the launcher built the game with the xnet package in it; the parent rftoolsbase content copy is the only --dev-mod" >&2
+    if [ -f "$PARENT_HMOD" ]; then
+        echo "  launch: the launcher built the game with the xnet package in it; the parent rftoolsbase content copy is the only --dev-mod" >&2
+    else
+        echo "  launch: the launcher built the game with the xnet package in it; no parent rftoolsbase content in this workspace" >&2
+    fi
     "$CTL" --socket "$SOCK" launch "${args[@]}" "$@" >/dev/null
     ctl wait-ready 120 >/dev/null
     ctl wait 40
@@ -780,13 +1001,24 @@ else
     ctl wait 3
     expect_info 37 100 1 "37,100,0 west extract, 64 items every 200 ticks, priority 0, filter all, stack"
 fi
-refill 36 100 0 20
+# The baseline is read before the refill: the destination is fed only by this
+# channel, so nothing can arrive while the source is empty, and an operation
+# that drains the refilled slot before the post-refill read can no longer make
+# the delta read 0 (the F1 race seen as "moved 0 of 20, source 0").
 before=$(count 41 100 0 minecraft:stone)
-ctl wait 210
+refill 36 100 0 20
+# One operation is due per 200 ticks; poll for it (a single missed drain at
+# the due tick on a slow hosted runner must not read as 0 moved - the known
+# F1 flake, runs 49607487077 and the screens slice). The source holds
+# exactly the 20, so polling longer cannot overshoot the assertion.
+for _ in $(seq 1 60); do
+    [ "$(count 41 100 0 minecraft:stone)" = "$(( before + 20 ))" ] && break
+    ctl wait 20 >/dev/null
+done
 after=$(count 41 100 0 minecraft:stone)
 moved=$(( after - before ))
-echo "  one operation at 200 ticks moved $moved of 20 (single would move 1)"
-[ "$moved" = 20 ] || fail "one operation moved $moved of 20 items, not the whole slot"
+echo "  one operation at 200 ticks moved $moved of 20 (single would move 1; source $(count 36 100 0 minecraft:stone))"
+[ "$moved" = 20 ] || fail "one operation moved $moved of 20 items, not the whole slot (source $(count 36 100 0 minecraft:stone))"
 [ "$(count 36 100 0 minecraft:stone)" = 0 ] || fail "the stack mode left items in the source"
 say "xnet speed 37 100 1 0 37 100 0 west 10"
 say "xnet stack 37 100 1 0 37 100 0 west single"
@@ -1112,6 +1344,77 @@ read -r k_amt1 k_t1 <<< "$(snap_flux 48 100 8)"
 echo "  recharged window: source $s_amt0 -> $s_amt1 FE, sink gained $(( k_amt1 - k_amt0 )) FE"
 [ "$s_amt1" = 0 ] || fail "the recharged source did not drain again ($s_amt1 FE left)"
 [ $(( k_amt1 - k_amt0 )) = 250 ] || fail "movement did not resume exactly after the recharge (sink gained $(( k_amt1 - k_amt0 )) FE)"
+
+echo "== AK: the energy connector's minmax stock level =="
+# The H lane again: flux(43,8) - connector(44,8) - cable(45,8)/(46,8) -
+# connector(47,8) - flux(48,8); controller(44,9) on connector (44,8).
+# Upstream's energy minmax is a disable gate, not a clamp
+# (`EnergyConnectorSettings.java:42,158-160`; `EnergyChannelSettings.java:
+# 117-123,184-190`; its own tooltip is "Disable ... if energy is too
+# low/high"): an extractor is skipped while its connected block is under
+# the count and an inserter once the destination is at it. The inserter's
+# rate is 100 FE/tick (H), so a stock level of 500 is met exactly.
+say "fluxnetworks energy 100000 43 100 8"
+ctl wait 3 >/dev/null
+say "fluxnetworks energy 0 48 100 8"
+ctl wait 3 >/dev/null
+say "xnet minmax 44 100 9 0 47 100 8 east 500"
+ctl wait 2 >/dev/null
+expect_info 44 100 9 "47,100,8 east insert, 100 FE/tick, priority 0, minmax 500"
+charge_xnet 44 100 9 300
+drain_frozen 44 100 9
+read -r ak_s1 ak_st1 <<< "$(snap_flux 43 100 8)"
+read -r ak_k1 ak_kt1 <<< "$(snap_flux 48 100 8)"
+echo "  sink minmax window: sink $ak_k1 FE (minmax 500), source $ak_s1 FE"
+if [ "$SELFTEST" = energyminmax ]; then
+    fail "SELFTEST: minmax 500 stocked the sink to $ak_k1 FE (source $ak_s1 FE), so the check is alive"
+fi
+[ "$ak_k1" = 500 ] || fail "minmax 500 stocked the sink to $ak_k1 FE, expected exactly 500"
+[ "$ak_s1" = 99500 ] || fail "the source lost $(( 100000 - ak_s1 )) FE for a 500 FE stock, expected exactly 500"
+# The gate holds: the same paid window moves nothing more.
+charge_xnet 44 100 9 300
+drain_frozen 44 100 9
+read -r ak_k2 ak_kt2 <<< "$(snap_flux 48 100 8)"
+echo "  sink minmax second window: sink $ak_k1 -> $ak_k2 FE"
+[ "$ak_k2" = 500 ] || fail "the second window moved the sink past its stock level ($ak_k1 -> $ak_k2)"
+# Differential: without the stock level the same window moves FE again.
+say "xnet minmax 44 100 9 0 47 100 8 east -"
+ctl wait 2 >/dev/null
+charge_xnet 44 100 9 300
+drain_frozen 44 100 9
+read -r ak_k3 ak_kt3 <<< "$(snap_flux 48 100 8)"
+echo "  without minmax: sink $ak_k2 -> $ak_k3 FE"
+[ "$ak_k3" -gt 500 ] || fail "clearing the stock level did not resume the transfer ($ak_k3)"
+# Extractor side (MIN): a source under the count is disabled; at or over
+# it the extractor runs - the gate is a threshold, not a clamp.
+say "fluxnetworks energy 400 43 100 8"
+ctl wait 3 >/dev/null
+say "xnet minmax 44 100 9 0 44 100 8 west 500"
+ctl wait 2 >/dev/null
+expect_info 44 100 9 "44,100,8 west extract, 100 FE/tick, priority 0, minmax 500"
+read -r ak_k4 ak_kt4 <<< "$(snap_flux 48 100 8)"
+charge_xnet 44 100 9 300
+drain_frozen 44 100 9
+read -r ak_s5 ak_st5 <<< "$(snap_flux 43 100 8)"
+read -r ak_k5 ak_kt5 <<< "$(snap_flux 48 100 8)"
+echo "  extractor minmax under the level: source $ak_s5 FE, sink +$(( ak_k5 - ak_k4 ))"
+[ "$ak_s5" = 400 ] || fail "the extractor moved FE from a source below its min ($ak_s5)"
+[ "$ak_k5" = "$ak_k4" ] || fail "the sink gained $(( ak_k5 - ak_k4 )) FE from a source below its min"
+say "fluxnetworks energy 600 43 100 8"
+ctl wait 3 >/dev/null
+charge_xnet 44 100 9 300
+drain_frozen 44 100 9
+read -r ak_s6 ak_st6 <<< "$(snap_flux 43 100 8)"
+echo "  extractor minmax at 600: source 600 -> $ak_s6 FE"
+[ "$ak_s6" = 400 ] || fail "the extractor stopped at $ak_s6 FE, expected 400 (100 FE operations while the level was at or over 500)"
+say "xnet minmax 44 100 9 0 44 100 8 west -"
+ctl wait 2 >/dev/null
+# The jar's energy connector has no filter at all (its GUI offers mode,
+# priority, rate and minmax only, `EnergyConnectorSettings.java:114-127`):
+# the command says so instead of editing another kind's entry.
+say "xnet filter 44 100 9 0 44 100 8 west minecraft:stone"
+ctl wait 2 >/dev/null
+expect_chat "an energy connector has no filter"
 else
 echo "  BLOCKED(parent-pin): energy legs H0/H/H2 skipped — the fluxnetworks storage did not register in this game (sibling package pins 11cd443, game at 7ec3f5b)"
 fi
@@ -1225,10 +1528,288 @@ read -r sink1 sinkf1 sink_t1 <<< "$(snap_rancher 61 100 8)"
 echo "  reseeded window: source $src0 -> $src1 mB, sink gained $(( sink1 - sink0 )) mB"
 [ "$src1" = 0 ] || fail "the reseeded source did not drain again ($src1 mB left)"
 [ $(( sink1 - sink0 )) = 1000 ] || fail "movement did not resume exactly after reseeding (sink gained $(( sink1 - sink0 )) mB)"
+
+echo "== Q3: a fluid channel round-robins by default and its speed is settable =="
+# A fresh lane: source rancher(8,5) - connector(9,5) - cable(10,5) - cable(11,5)
+# - connector(12,5) - rancher A(13,5), with a branch cable(10,4) - cable(10,3)
+# - connector(10,2) - rancher B(10,1); controller(9,4) on connector (9,5).
+# A new fluid channel is ROUNDROBIN by the jar's default
+# (`FluidChannelSettings.java:49`), so four paid operations split evenly
+# across the two sinks; PRIORITY fills one; and the fluid speed setter slows
+# the extractor from one operation every 20 ticks to one every 40.
+block_at 8 5 industrialforegoing:animal_rancher
+block_at 9 5 xnet:connector
+block_at 10 5 xnet:netcable
+block_at 11 5 xnet:netcable
+block_at 12 5 xnet:connector
+block_at 13 5 industrialforegoing:animal_rancher
+block_at 10 4 xnet:netcable
+block_at 10 3 xnet:netcable
+block_at 10 2 xnet:connector
+block_at 10 1 industrialforegoing:animal_rancher
+block_at 9 4 xnet:controller
+ctl wait 8
+state=$(ctl block 8 100 5 | jq -r '.state // .name // "unknown"')
+case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the Q3 source rancher did not register: $state" ;; esac
+state=$(ctl block 13 100 5 | jq -r '.state // .name // "unknown"')
+case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the Q3 sink A rancher did not register: $state" ;; esac
+state=$(ctl block 10 100 1 | jq -r '.state // .name // "unknown"')
+case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the Q3 sink B rancher did not register: $state" ;; esac
+say "industrialforegoing milk 8 100 5 8000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 8 100 5)"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 13 100 5)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 10 100 1)"
+echo "  Q3 source known mB: $src0 (parsed, $srcf0), sink A $a0, sink B $b0"
+[ "$src0" = 8000 ] || fail "the Q3 source did not hold the known 8000 mB ($src0)"
+[ "$a0" = 0 ] || fail "the Q3 sink A was not empty ($a0 mB)"
+[ "$b0" = 0 ] || fail "the Q3 sink B was not empty ($b0 mB)"
+# Entries added while the controller buffer is 0: nothing can move yet.
+say "xnet channel 9 100 4 0 fluid"
+ctl wait 2 >/dev/null
+say "xnet connector 9 100 4 0 12 100 5 east ins"
+ctl wait 2 >/dev/null
+say "xnet connector 9 100 4 0 10 100 2 north ins"
+ctl wait 2 >/dev/null
+say "xnet connector 9 100 4 0 9 100 5 west ext"
+ctl wait 3 >/dev/null
+expect_info 9 100 4 "channel 0 fluid, 3 connector(s), roundrobin"
+expect_info 9 100 4 "9,100,5 west extract, 1000 mB per operation every 20 ticks, priority 0"
+expect_info 9 100 4 "12,100,5 east insert, 1000 mB per operation every 20 ticks, priority 0"
+expect_info 9 100 4 "10,100,2 north insert, 1000 mB per operation every 20 ticks, priority 0"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 9 100 4)"
+[ "$c_held0" = 0 ] || fail "the Q3 controller was not at 0 FE before the window ($c_held0)"
+# 88 FE is exactly four due operations at the 20-tick default: 80 paid ticks
+# at 1 FE plus 4 operations at 2 FE. Round robin rotates the two sinks, so
+# each accepts exactly two operations' worth.
+charge_xnet 9 100 4 88
+drain_frozen 9 100 4
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 9 100 4)"
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 8 100 5)"
+read -r a1 af1 a_t1 <<< "$(snap_rancher 13 100 5)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 10 100 1)"
+rr_ops=$(( c_ops1 - c_ops0 ))
+rr_src=$(( src0 - src1 ))
+rr_a=$(( a1 - a0 ))
+rr_b=$(( b1 - b0 ))
+echo "  roundrobin window: $rr_ops paid operation(s): source lost $rr_src mB, sink A gained $rr_a mB, sink B gained $rr_b mB"
+if [ "$SELFTEST" = fluidroundrobin ]; then
+    fail "SELFTEST: the roundrobin fluid channel split $rr_a/$rr_b mB across two sinks in $rr_ops paid operations, so the check is alive"
+fi
+[ "$rr_ops" = 4 ] || fail "the 88 FE window paid $rr_ops fluid operations, expected exactly 4"
+[ "$rr_a" = 2000 ] || fail "round robin put $rr_a mB into sink A, expected exactly 2000 (an even split)"
+[ "$rr_b" = 2000 ] || fail "round robin put $rr_b mB into sink B, expected exactly 2000 (an even split)"
+[ "$rr_src" = $(( rr_a + rr_b )) ] || fail "transport was not conserved: source lost $rr_src mB, sinks gained $(( rr_a + rr_b )) mB"
+[ "$af1" = "industrialforegoing:milk" ] || fail "sink A's fluid was not milk ($af1)"
+[ "$bf1" = "industrialforegoing:milk" ] || fail "sink B's fluid was not milk ($bf1)"
+[ "$c_held1" = 0 ] || fail "the Q3 controller did not end the window at 0 FE ($c_held1)"
+echo "== Q3b: priority mode fills one sink instead =="
+say "xnet mode 9 100 4 0 priority"
+ctl wait 2 >/dev/null
+expect_info 9 100 4 "channel 0 fluid, 3 connector(s), priority"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 13 100 5)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 10 100 1)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 9 100 4)"
+[ "$c_held0" = 0 ] || fail "the Q3 controller was not at 0 FE before the priority window ($c_held0)"
+charge_xnet 9 100 4 88
+drain_frozen 9 100 4
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 9 100 4)"
+read -r a1 af1 a_t1 <<< "$(snap_rancher 13 100 5)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 10 100 1)"
+pr_ops=$(( c_ops1 - c_ops0 ))
+pr_a=$(( a1 - a0 ))
+pr_b=$(( b1 - b0 ))
+echo "  priority window: $pr_ops paid operation(s): sink A gained $pr_a mB, sink B gained $pr_b mB"
+[ "$pr_ops" = 4 ] || fail "the 88 FE priority window paid $pr_ops fluid operations, expected exactly 4"
+# Equal priorities: the lower block position sorts first, so B takes all.
+[ "$pr_b" = 4000 ] || fail "priority put $pr_b mB into sink B, expected all 4000"
+[ "$pr_a" = 0 ] || fail "priority leaked $pr_a mB into the second sink"
+echo "== Q3c: /xnet speed sets a fluid extractor's interval =="
+say "xnet mode 9 100 4 0 roundrobin"
+ctl wait 2 >/dev/null
+say "xnet speed 9 100 4 0 9 100 5 west 40"
+ctl wait 2 >/dev/null
+expect_info 9 100 4 "9,100,5 west extract, 1000 mB per operation every 40 ticks"
+# The two windows above drained the source; seed exactly one operation's worth.
+say "industrialforegoing milk 8 100 5 1000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 8 100 5)"
+[ "$src0" = 1000 ] || fail "the Q3 source was not reseeded to the known 1000 mB ($src0)"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 13 100 5)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 10 100 1)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 9 100 4)"
+[ "$c_held0" = 0 ] || fail "the Q3 controller was not at 0 FE before the speed window ($c_held0)"
+# 44 FE is exactly one operation at the 40-tick interval: 42 paid ticks at
+# 1 FE plus 2 FE, where a second due operation within the window cannot be
+# paid. At the default 20 ticks the same window pays two.
+charge_xnet 9 100 4 44
+drain_frozen 9 100 4
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 9 100 4)"
+read -r a1 af1 a_t1 <<< "$(snap_rancher 13 100 5)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 10 100 1)"
+sp_ops=$(( c_ops1 - c_ops0 ))
+sp_a=$(( a1 - a0 ))
+sp_b=$(( b1 - b0 ))
+sp_sinks=$(( (sp_a > 0) + (sp_b > 0) ))
+echo "  speed-40 window: $sp_ops paid operation(s): sink A gained $sp_a mB, sink B gained $sp_b mB"
+[ "$sp_ops" = 1 ] || fail "the 44 FE window at speed 40 paid $sp_ops operations, expected exactly 1"
+[ $(( sp_a + sp_b )) = 1000 ] || fail "the speed-40 window moved $(( sp_a + sp_b )) mB, expected exactly 1000 (one operation)"
+[ "$sp_sinks" = 1 ] || fail "the speed-40 window filled $sp_sinks sinks, expected exactly one"
+echo "== Q4: the fluid filter and the minmax stock level =="
+# A fresh lane: source(14,8) - connector(15,8) - cable(16,8) - cable(17,8)
+# - connector(18,8) - sink A(19,8), branch cable(16,7) - cable(16,6) -
+# connector(16,5) - sink B(16,4); controller(15,7) on connector (15,8).
+# The filter is upstream's matcher (`FluidConnectorSettings.java:209-217`):
+# naming the fluid the source holds keeps transport; naming one it does not
+# hold moves exactly 0 mB (the 2 FE operation cost is paid before the
+# match, `FluidChannelSettings.java:141-157`). The minmax stock level is
+# counted on the matcher's total (`:296-304`): 5000 on the extractor keeps
+# exactly 5000 of an 8000 mB source (`:149-157`), and 500 on both inserters
+# stocks each sink to exactly 500 (`:272-294`).
+block_at 14 8 industrialforegoing:animal_rancher
+block_at 15 8 xnet:connector
+block_at 16 8 xnet:netcable
+block_at 17 8 xnet:netcable
+block_at 18 8 xnet:connector
+block_at 19 8 industrialforegoing:animal_rancher
+block_at 16 7 xnet:netcable
+block_at 16 6 xnet:netcable
+block_at 16 5 xnet:connector
+block_at 16 4 industrialforegoing:animal_rancher
+block_at 15 7 xnet:controller
+ctl wait 8
+for pos in "14 8" "19 8" "16 4"; do
+    set -- $pos
+    state=$(ctl block "$1" 100 "$2" | jq -r '.state // .name // "unknown"')
+    case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the Q4 rancher at $1,100,$2 did not register: $state" ;; esac
+done
+say "industrialforegoing milk 14 100 8 8000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 14 100 8)"
+[ "$src0" = 8000 ] || fail "the Q4 source did not hold the known 8000 mB ($src0)"
+[ "$srcf0" = "industrialforegoing:milk" ] || fail "the Q4 source fluid was not milk ($srcf0)"
+# Entries added while the controller buffer is 0: nothing can move yet.
+say "xnet channel 15 100 7 0 fluid"
+ctl wait 2 >/dev/null
+say "xnet connector 15 100 7 0 18 100 8 east ins"
+ctl wait 2 >/dev/null
+say "xnet connector 15 100 7 0 16 100 5 north ins"
+ctl wait 2 >/dev/null
+say "xnet connector 15 100 7 0 15 100 8 west ext"
+ctl wait 3 >/dev/null
+expect_info 15 100 7 "channel 0 fluid, 3 connector(s)"
+echo "== Q4a: a filter naming the source's fluid keeps the channel moving =="
+say "xnet filter 15 100 7 0 15 100 8 west industrialforegoing:milk"
+ctl wait 2 >/dev/null
+expect_info 15 100 7 "15,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0, filter industrialforegoing:milk"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 19 100 8)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 16 100 4)"
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 14 100 8)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 15 100 7)"
+[ "$c_held0" = 0 ] || fail "the Q4 controller was not at 0 FE before the matching-filter window ($c_held0)"
+charge_xnet 15 100 7 88
+drain_frozen 15 100 7
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 15 100 7)"
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 14 100 8)"
+read -r a1 af1 a_t1 <<< "$(snap_rancher 19 100 8)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 16 100 4)"
+f_ops=$(( c_ops1 - c_ops0 ))
+f_src=$(( src0 - src1 ))
+f_got=$(( (a1 - a0) + (b1 - b0) ))
+echo "  matching-filter window: $f_ops paid operation(s): source lost $f_src mB, sinks gained $f_got mB"
+[ "$f_ops" = 4 ] || fail "the 88 FE filter window paid $f_ops fluid operations, expected exactly 4"
+[ "$f_src" = 4000 ] || fail "the matching filter moved $f_src mB from the source, expected exactly 4000"
+[ "$f_got" = 4000 ] || fail "the matching filter put $f_got mB into the sinks, expected exactly 4000"
+echo "== Q4b: a filter for a fluid the source does not hold moves exactly 0 mB =="
+say "xnet filter 15 100 7 0 15 100 8 west minecraft:water"
+ctl wait 2 >/dev/null
+expect_info 15 100 7 "15,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0, filter minecraft:water"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 19 100 8)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 16 100 4)"
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 14 100 8)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 15 100 7)"
+[ "$c_held0" = 0 ] || fail "the Q4 controller was not at 0 FE before the nonmatching-filter window ($c_held0)"
+charge_xnet 15 100 7 88
+drain_frozen 15 100 7
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 15 100 7)"
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 14 100 8)"
+read -r a1 af1 a_t1 <<< "$(snap_rancher 19 100 8)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 16 100 4)"
+n_ops=$(( c_ops1 - c_ops0 ))
+n_src=$(( src0 - src1 ))
+n_got=$(( (a1 - a0) + (b1 - b0) ))
+echo "  nonmatching-filter window: $n_ops paid operation(s): source lost $n_src mB, sinks gained $n_got mB"
+[ "$n_ops" = 4 ] || fail "the nonmatching filter window paid $n_ops operations, expected exactly 4 (the cost is paid before the match)"
+[ "$n_src" = 0 ] || fail "the nonmatching filter moved $n_src mB from the source, expected exactly 0"
+[ "$n_got" = 0 ] || fail "the nonmatching filter delivered $n_got mB to the sinks, expected exactly 0"
+echo "== Q4c: minmax 5000 on the extractor keeps exactly 5000 mB =="
+say "xnet filter 15 100 7 0 15 100 8 west -"
+ctl wait 2 >/dev/null
+say "xnet minmax 15 100 7 0 15 100 8 west 5000"
+ctl wait 2 >/dev/null
+expect_info 15 100 7 "15,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0, filter all, minmax 5000"
+say "industrialforegoing milk 14 100 8 8000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 14 100 8)"
+[ "$src0" = 8000 ] || fail "the Q4 source was not reseeded to the known 8000 mB ($src0)"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 19 100 8)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 16 100 4)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 15 100 7)"
+[ "$c_held0" = 0 ] || fail "the Q4 controller was not at 0 FE before the minmax window ($c_held0)"
+charge_xnet 15 100 7 88
+drain_frozen 15 100 7
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 15 100 7)"
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 14 100 8)"
+read -r a1 af1 a_t1 <<< "$(snap_rancher 19 100 8)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 16 100 4)"
+m_ops=$(( c_ops1 - c_ops0 ))
+m_got=$(( (a1 - a0) + (b1 - b0) ))
+echo "  minmax window: $m_ops paid operation(s): source kept $src1 mB of $src0, sinks gained $m_got mB"
+if [ "$SELFTEST" = fluidfilter ]; then
+    fail "SELFTEST: minmax 5000 kept $src1 mB of the 8000 mB source after $m_ops paid operation(s), so the check is alive"
+fi
+[ "$m_ops" = 4 ] || fail "the minmax window paid $m_ops operations, expected exactly 4"
+[ "$src1" = 5000 ] || fail "minmax 5000 kept $src1 mB, expected exactly 5000"
+[ "$m_got" = 3000 ] || fail "minmax 5000 delivered $m_got mB, expected exactly 3000"
+echo "== Q4d: minmax on the inserters stocks each sink to the count =="
+say "xnet minmax 15 100 7 0 15 100 8 west -"
+ctl wait 2 >/dev/null
+say "industrialforegoing milk 19 100 8 0"
+say "industrialforegoing milk 16 100 4 0"
+ctl wait 2 >/dev/null
+say "xnet minmax 15 100 7 0 18 100 8 east 500"
+ctl wait 2 >/dev/null
+say "xnet minmax 15 100 7 0 16 100 5 north 500"
+ctl wait 2 >/dev/null
+expect_info 15 100 7 "18,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0, filter all, minmax 500"
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 14 100 8)"
+read -r a0 af0 a_t0 <<< "$(snap_rancher 19 100 8)"
+read -r b0 bf0 b_t0 <<< "$(snap_rancher 16 100 4)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 15 100 7)"
+[ "$c_held0" = 0 ] || fail "the Q4 controller was not at 0 FE before the sink-minmax window ($c_held0)"
+charge_xnet 15 100 7 88
+drain_frozen 15 100 7
+read -r a1 af1 a_t1 <<< "$(snap_rancher 19 100 8)"
+read -r b1 bf1 b_t1 <<< "$(snap_rancher 16 100 4)"
+s_a=$(( a1 - a0 ))
+s_b=$(( b1 - b0 ))
+echo "  sink minmax window: sink A gained $s_a mB, sink B gained $s_b mB (both minmax 500)"
+[ "$s_a" = 500 ] || fail "sink A's minmax 500 stocked it to $s_a mB, expected exactly 500"
+[ "$s_b" = 500 ] || fail "sink B's minmax 500 stocked it to $s_b mB, expected exactly 500"
 else
-echo "  BLOCKED(parent-pin): fluid legs Q/Q2 skipped — the industrialforegoing rancher did not register in this game (sibling package pins 11cd443, game at 7ec3f5b)"
+echo "  BLOCKED(parent-pin): fluid legs Q/Q2/Q3/Q4 skipped — the industrialforegoing rancher did not register in this game (sibling package pins 11cd443, game at 7ec3f5b)"
 fi
 
+
+
+# The logic legs R..AO read their sink back through integrateddynamics'
+# reader cable (a sibling package). When it cannot register in this game (a
+# pin mismatch, as the energy/fluid legs' BLOCKED records), skip them with a
+# recorded line instead of aborting the run; AP needs no sibling.
+block_at 55 0 "integrateddynamics:cable[part_east=writer]" >/dev/null
+ctl wait 4 >/dev/null
+if ctl block 55 100 0 | grep -q 'integrateddynamics:cable'; then
+ID_OK=1
 echo "== R: the logic channel thresholds a boolean (sink = redstoneOut, never the source) =="
 # variablestore(54,0) - ID cable[part_east=writer](55,0) - connector(56,0) -
 # cable(57,0) - cable(58,0) - connector(59,0) - ID cable[part_west=reader](60,0);
@@ -1278,7 +1859,7 @@ ctl wait 2 >/dev/null
 say "xnet redstoneout 56 100 1 0 59 100 0 east 7"
 ctl wait 3 >/dev/null
 expect_info 56 100 1 "channel 0 logic, 2 connector(s)"
-expect_info 56 100 1 "56,100,0 west sensor gt 5"
+expect_info 56 100 1 "56,100,0 west sensor rs gt 5"
 expect_info 56 100 1 "59,100,0 east output 7 direct"
 expect_info 59 100 0 "channel 0 59,100,0 east output 7 direct"
 read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 56 100 1)"
@@ -1351,6 +1932,1045 @@ echo "  sink parsed level restored: $sink3 (source level $src_back)"
 [ "$sink3" = 7 ] || fail "the sink parsed level is $sink3 on restore, expected the configured redstoneOut 7"
 read -r c_held3 c_ops3 c_tick3 <<< "$(snap_energy 56 100 1)"
 [ "$c_ops3" = "$c_ops0" ] || fail "logic transport paid operations on restore ($c_ops0 -> $c_ops3)"
+
+echo "== AL: the logic channel's energy sensor thresholds a flux storage's FE =="
+# Logic fixture: flux storage(21,9) - connector(22,9) [sensor west] -
+# cable(23,9) - cable(24,9) - connector(25,9) [output east] -
+# ID cable[part_west=reader](26,9); controller(22,8) on the sensor
+# connector. The sensor in the jar's ENERGY mode reads the FE stored in
+# the block behind it (`RSSensor.java:171-175`, the ENERGY capability's
+# amount, `EnergyChannelSettings.java:204-219`) and thresholds it with the
+# same operator/amount as the RS mode; a true sensor drives the DIRECT
+# output to its configured redstoneOut, a false one to 0
+# (`LogicChannelSettings.java:103-110,129`), parsed back from the reader
+# cable.
+block_at 21 9 fluxnetworks:basic_flux_storage
+block_at 22 9 xnet:connector
+block_at 23 9 xnet:netcable
+block_at 24 9 xnet:netcable
+block_at 25 9 xnet:connector
+block_at 26 9 "integrateddynamics:cable[part_west=reader]"
+block_at 22 8 xnet:controller
+ctl wait 8
+state=$(ctl block 21 100 9 | jq -r '.state // .name // "unknown"')
+echo "  flux storage at 21,100,9: $state"
+if [ "${FLUX_OK:-0}" = 1 ]; then
+    case "$state" in fluxnetworks:*storage*) ;; *) fail "the energy sensor's flux storage did not register: $state" ;; esac
+    state=$(ctl block 26 100 9 | jq -r '.state // .name // "unknown"')
+    echo "  reader cable at 26,100,9: $state"
+    case "$state" in integrateddynamics:cable*) ;; *) fail "the energy sensor's reader cable did not register: $state" ;; esac
+    say "fluxnetworks network 50 21 100 9"
+    ctl wait 2 >/dev/null
+    say "fluxnetworks energy 1000 21 100 9"
+    ctl wait 3 >/dev/null
+    read -r al_fe al_fe_t <<< "$(snap_flux 21 100 9)"
+    echo "  flux storage holds $al_fe FE"
+    [ "$al_fe" = 1000 ] || fail "the flux storage did not hold the known 1000 FE ($al_fe)"
+    say "xnet channel 22 100 8 0 logic"
+    ctl wait 2 >/dev/null
+    say "xnet connector 22 100 8 0 22 100 9 west sensor"
+    ctl wait 2 >/dev/null
+    say "xnet sensormode 22 100 8 0 22 100 9 west energy"
+    ctl wait 2 >/dev/null
+    say "xnet operator 22 100 8 0 22 100 9 west gt"
+    ctl wait 2 >/dev/null
+    say "xnet threshold 22 100 8 0 22 100 9 west 500"
+    ctl wait 2 >/dev/null
+    say "xnet connector 22 100 8 0 25 100 9 east output"
+    ctl wait 2 >/dev/null
+    say "xnet redstoneout 22 100 8 0 25 100 9 east 7"
+    ctl wait 3 >/dev/null
+    expect_info 22 100 8 "channel 0 logic, 2 connector(s)"
+    expect_info 22 100 8 "22,100,9 west sensor energy gt 500"
+    expect_info 22 100 8 "25,100,9 east output 7 direct"
+    charge_xnet 22 100 8 50
+    drain_frozen 22 100 8
+    al_sink1=""
+    for _ in $(seq 1 10); do
+        al_sink1=$(id_cable_value 26 100 9)
+        [ "$al_sink1" = 7 ] && break
+        ctl wait 10 >/dev/null
+    done
+    echo "  energy sensor over the threshold: sink parsed level $al_sink1 (storage $al_fe FE, gt 500, configured redstoneOut 7)"
+    if [ "$SELFTEST" = logicsenergy ]; then
+        fail "SELFTEST: the energy sensor drove the sink to parsed level $al_sink1 (flux storage $al_fe FE over threshold gt 500, configured redstoneOut 7), so the check is alive"
+    fi
+    [ "$al_sink1" = 7 ] || fail "the energy sensor's sink parsed level is $al_sink1, expected the configured redstoneOut 7"
+    # Raise the threshold above the stored amount: the sensor reads false and
+    # the output falls to 0 (the differential inside one passing run).
+    say "xnet threshold 22 100 8 0 22 100 9 west 1500"
+    ctl wait 2 >/dev/null
+    charge_xnet 22 100 8 10
+    drain_frozen 22 100 8
+    al_sink2=""
+    for _ in $(seq 1 10); do
+        al_sink2=$(id_cable_value 26 100 9)
+        [ "$al_sink2" = 0 ] && break
+        ctl wait 10 >/dev/null
+    done
+    echo "  energy sensor under the threshold: sink parsed level $al_sink2 (storage $al_fe FE, gt 1500)"
+    [ "$al_sink2" = 0 ] || fail "the energy sensor's sink parsed level is $al_sink2 under the threshold, expected 0"
+    # Restore the threshold: the configured level comes back.
+    say "xnet threshold 22 100 8 0 22 100 9 west 500"
+    ctl wait 2 >/dev/null
+    charge_xnet 22 100 8 10
+    drain_frozen 22 100 8
+    al_sink3=""
+    for _ in $(seq 1 10); do
+        al_sink3=$(id_cable_value 26 100 9)
+        [ "$al_sink3" = 7 ] && break
+        ctl wait 10 >/dev/null
+    done
+    echo "  energy sensor restored: sink parsed level $al_sink3 (storage $al_fe FE, gt 500)"
+    [ "$al_sink3" = 7 ] || fail "the energy sensor's sink parsed level is $al_sink3 on restore, expected 7"
+else
+    echo "  BLOCKED(parent-pin): energy sensor leg skipped - the fluxnetworks storage did not register in this game"
+fi
+
+echo "== AM: the logic channel's item sensor counts a chest through its filter =="
+# The AL shape with a chest: chest(8,9) - connector(9,9) [sensor west] -
+# cable(10,9) - cable(11,9) - connector(12,9) [output east] -
+# ID cable[part_west=reader](13,9); controller(9,8) on the sensor
+# connector. The sensor in the jar's ITEM mode counts the stacks in the
+# container behind it (`RSSensor.java:149-160`, `countItem` `:204-226`)
+# through its ghost-slot filter (`:44,154-160`) and thresholds the count
+# with the same operator/amount as the RS mode; the reader cable parses the
+# output's emitted level back.
+block_at 8 9 minecraft:chest
+block_at 9 9 xnet:connector
+block_at 10 9 xnet:netcable
+block_at 11 9 xnet:netcable
+block_at 12 9 xnet:connector
+block_at 13 9 "integrateddynamics:cable[part_west=reader]"
+block_at 9 8 xnet:controller
+ctl wait 8
+state=$(ctl block 8 100 9 | jq -r '.state // .name // "unknown"')
+echo "  chest at 8,100,9: $state"
+case "$state" in minecraft:chest*) ;; *) fail "the item sensor's chest did not register: $state" ;; esac
+refill 8 100 9 10
+am_have=$(count 8 100 9 minecraft:stone)
+echo "  chest holds $am_have stone"
+[ "$am_have" = 10 ] || fail "the item sensor's chest holds $am_have stone, expected 10"
+say "xnet channel 9 100 8 0 logic"
+ctl wait 2 >/dev/null
+say "xnet connector 9 100 8 0 9 100 9 west sensor"
+ctl wait 2 >/dev/null
+say "xnet sensormode 9 100 8 0 9 100 9 west item"
+ctl wait 2 >/dev/null
+say "xnet operator 9 100 8 0 9 100 9 west gt"
+ctl wait 2 >/dev/null
+say "xnet threshold 9 100 8 0 9 100 9 west 5"
+ctl wait 2 >/dev/null
+say "xnet connector 9 100 8 0 12 100 9 east output"
+ctl wait 2 >/dev/null
+say "xnet redstoneout 9 100 8 0 12 100 9 east 7"
+ctl wait 3 >/dev/null
+expect_info 9 100 8 "channel 0 logic, 2 connector(s)"
+expect_info 9 100 8 "9,100,9 west sensor item gt 5"
+expect_info 9 100 8 "12,100,9 east output 7 direct"
+charge_xnet 9 100 8 50
+drain_frozen 9 100 8
+am_sink1=""
+for _ in $(seq 1 10); do
+    am_sink1=$(id_cable_value 13 100 9)
+    [ "$am_sink1" = 7 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  item sensor over the threshold: sink parsed level $am_sink1 (chest $am_have stone, gt 5, configured redstoneOut 7)"
+if [ "$SELFTEST" = logicsitem ]; then
+    fail "SELFTEST: the item sensor drove the sink to parsed level $am_sink1 (chest $am_have stone over threshold gt 5, configured redstoneOut 7), so the check is alive"
+fi
+[ "$am_sink1" = 7 ] || fail "the item sensor's sink parsed level is $am_sink1, expected the configured redstoneOut 7"
+# Raise the threshold above the count: the sensor reads false, the output 0.
+say "xnet threshold 9 100 8 0 9 100 9 west 15"
+ctl wait 2 >/dev/null
+charge_xnet 9 100 8 10
+drain_frozen 9 100 8
+am_sink2=""
+for _ in $(seq 1 10); do
+    am_sink2=$(id_cable_value 13 100 9)
+    [ "$am_sink2" = 0 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  item sensor under the threshold: sink parsed level $am_sink2 (chest $am_have stone, gt 15)"
+[ "$am_sink2" = 0 ] || fail "the item sensor's sink parsed level is $am_sink2 under the threshold, expected 0"
+# The filter is the matcher: dirt matches nothing in a stone chest at gt 0 ...
+say "xnet threshold 9 100 8 0 9 100 9 west 0"
+ctl wait 2 >/dev/null
+say "xnet filter 9 100 8 0 9 100 9 west minecraft:dirt"
+ctl wait 2 >/dev/null
+expect_info 9 100 8 "9,100,9 west sensor item gt 0, filter minecraft:dirt"
+charge_xnet 9 100 8 10
+drain_frozen 9 100 8
+am_sink3=""
+for _ in $(seq 1 10); do
+    am_sink3=$(id_cable_value 13 100 9)
+    [ "$am_sink3" = 0 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  dirt filter over the stone chest: sink parsed level $am_sink3 (gt 0)"
+[ "$am_sink3" = 0 ] || fail "the dirt-filtered item sensor drove $am_sink3, expected 0"
+# ... and clearing it counts the stone again (only the filter changed).
+say "xnet filter 9 100 8 0 9 100 9 west -"
+ctl wait 2 >/dev/null
+charge_xnet 9 100 8 10
+drain_frozen 9 100 8
+am_sink4=""
+for _ in $(seq 1 10); do
+    am_sink4=$(id_cable_value 13 100 9)
+    [ "$am_sink4" = 7 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  filter cleared: sink parsed level $am_sink4 (chest $am_have stone, gt 0)"
+[ "$am_sink4" = 7 ] || fail "the cleared-filter item sensor drove $am_sink4, expected 7"
+
+echo "== AN: the logic channel's fluid sensor counts a rancher tank =="
+# The same logic fixture with the rancher's tank: rancher(38,9) -
+# connector(39,9) [sensor west] - cable(40,9) - cable(41,9) -
+# connector(42,9) [output east] - ID reader(43,9); controller(39,8). The
+# sensor in the jar's FLUID mode counts the tanks behind it
+# (`RSSensor.java:162-170`, `countFluid` `:228-255`), seeded to a known
+# 4,000 mB by the rancher's own milk command and read back parsed.
+block_at 38 9 industrialforegoing:animal_rancher
+block_at 39 9 xnet:connector
+block_at 40 9 xnet:netcable
+block_at 41 9 xnet:netcable
+block_at 42 9 xnet:connector
+block_at 43 9 "integrateddynamics:cable[part_west=reader]"
+block_at 39 8 xnet:controller
+ctl wait 8
+state=$(ctl block 38 100 9 | jq -r '.state // .name // "unknown"')
+echo "  rancher at 38,100,9: $state"
+case "$state" in industrialforegoing:animal_rancher*) ;; *) fail "the fluid sensor's rancher did not register: $state" ;; esac
+say "industrialforegoing milk 38 100 9 4000"
+ctl wait 3 >/dev/null
+read -r an_mb an_fluid an_t <<< "$(snap_rancher 38 100 9)"
+echo "  rancher holds $an_mb mB of $an_fluid"
+[ "$an_mb" = 4000 ] || fail "the fluid sensor's rancher did not hold the known 4000 mB ($an_mb)"
+[ "$an_fluid" = "industrialforegoing:milk" ] || fail "the fluid sensor's rancher fluid is not milk ($an_fluid)"
+say "xnet channel 39 100 8 0 logic"
+ctl wait 2 >/dev/null
+say "xnet connector 39 100 8 0 39 100 9 west sensor"
+ctl wait 2 >/dev/null
+say "xnet sensormode 39 100 8 0 39 100 9 west fluid"
+ctl wait 2 >/dev/null
+say "xnet operator 39 100 8 0 39 100 9 west gt"
+ctl wait 2 >/dev/null
+say "xnet threshold 39 100 8 0 39 100 9 west 3000"
+ctl wait 2 >/dev/null
+say "xnet connector 39 100 8 0 42 100 9 east output"
+ctl wait 2 >/dev/null
+say "xnet redstoneout 39 100 8 0 42 100 9 east 7"
+ctl wait 3 >/dev/null
+expect_info 39 100 8 "channel 0 logic, 2 connector(s)"
+expect_info 39 100 8 "39,100,9 west sensor fluid gt 3000"
+expect_info 39 100 8 "42,100,9 east output 7 direct"
+charge_xnet 39 100 8 50
+drain_frozen 39 100 8
+an_sink1=""
+for _ in $(seq 1 10); do
+    an_sink1=$(id_cable_value 43 100 9)
+    [ "$an_sink1" = 7 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  fluid sensor over the threshold: sink parsed level $an_sink1 (rancher $an_mb mB milk, gt 3000, configured redstoneOut 7)"
+if [ "$SELFTEST" = logicsfluid ]; then
+    fail "SELFTEST: the fluid sensor drove the sink to parsed level $an_sink1 (rancher $an_mb mB milk over threshold gt 3000, configured redstoneOut 7), so the check is alive"
+fi
+[ "$an_sink1" = 7 ] || fail "the fluid sensor's sink parsed level is $an_sink1, expected the configured redstoneOut 7"
+# Raise the threshold above the tank: 0.
+say "xnet threshold 39 100 8 0 39 100 9 west 5000"
+ctl wait 2 >/dev/null
+charge_xnet 39 100 8 10
+drain_frozen 39 100 8
+an_sink2=""
+for _ in $(seq 1 10); do
+    an_sink2=$(id_cable_value 43 100 9)
+    [ "$an_sink2" = 0 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  fluid sensor under the threshold: sink parsed level $an_sink2 (rancher $an_mb mB milk, gt 5000)"
+[ "$an_sink2" = 0 ] || fail "the fluid sensor's sink parsed level is $an_sink2 under the threshold, expected 0"
+# The filter is the matcher: water matches nothing in a milk tank at gt 0 ...
+say "xnet threshold 39 100 8 0 39 100 9 west 0"
+ctl wait 2 >/dev/null
+say "xnet filter 39 100 8 0 39 100 9 west minecraft:water"
+ctl wait 2 >/dev/null
+expect_info 39 100 8 "39,100,9 west sensor fluid gt 0, filter minecraft:water"
+charge_xnet 39 100 8 10
+drain_frozen 39 100 8
+an_sink3=""
+for _ in $(seq 1 10); do
+    an_sink3=$(id_cable_value 43 100 9)
+    [ "$an_sink3" = 0 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  water filter over the milk tank: sink parsed level $an_sink3 (gt 0)"
+[ "$an_sink3" = 0 ] || fail "the water-filtered fluid sensor drove $an_sink3, expected 0"
+# ... and clearing it counts the milk again.
+say "xnet filter 39 100 8 0 39 100 9 west -"
+ctl wait 2 >/dev/null
+charge_xnet 39 100 8 10
+drain_frozen 39 100 8
+an_sink4=""
+for _ in $(seq 1 10); do
+    an_sink4=$(id_cable_value 43 100 9)
+    [ "$an_sink4" = 7 ] && break
+    ctl wait 10 >/dev/null
+done
+echo "  filter cleared: sink parsed level $an_sink4 (rancher $an_mb mB milk, gt 0)"
+[ "$an_sink4" = 7 ] || fail "the cleared-filter fluid sensor drove $an_sink4, expected 7"
+
+echo "== AO: the logic channel's colour bits and boolean filters =="
+# The AL shape with a redstone source: redstone block(70,9) -
+# connector(71,9) [sensor west] - cable(72,9) - cable(73,9) -
+# connector(74,9) [output east] - ID reader(75,9); controller(71,8).
+# A true sensor sets the bit of its output colour
+# (`LogicChannelSettings.java:104-111`); the output reads the two channel
+# colours it names and combines them through its LogicFilter
+# (`RSOutput.java:25-28`, `LogicOperations.java:8-17,75-102`). The reader
+# cable parses the emitted level back.
+block_at 70 9 minecraft:redstone_block
+block_at 71 9 xnet:connector
+block_at 72 9 xnet:netcable
+block_at 73 9 xnet:netcable
+block_at 74 9 xnet:connector
+block_at 75 9 "integrateddynamics:cable[part_west=reader]"
+block_at 71 8 xnet:controller
+ctl wait 8
+state=$(ctl block 75 100 9 | jq -r '.state // .name // "unknown"')
+echo "  reader cable at 75,100,9: $state"
+case "$state" in integrateddynamics:cable*) ;; *) fail "the logic filter's reader cable did not register: $state" ;; esac
+say "xnet channel 71 100 8 0 logic"
+ctl wait 2 >/dev/null
+say "xnet connector 71 100 8 0 71 100 9 west sensor"
+ctl wait 2 >/dev/null
+say "xnet operator 71 100 8 0 71 100 9 west gt"
+ctl wait 2 >/dev/null
+say "xnet threshold 71 100 8 0 71 100 9 west 5"
+ctl wait 2 >/dev/null
+say "xnet color 71 100 8 0 71 100 9 west red"
+ctl wait 2 >/dev/null
+say "xnet connector 71 100 8 0 74 100 9 east output"
+ctl wait 2 >/dev/null
+say "xnet redstoneout 71 100 8 0 74 100 9 east 7"
+ctl wait 2 >/dev/null
+say "xnet input 71 100 8 0 74 100 9 east 1 red"
+ctl wait 2 >/dev/null
+say "xnet input 71 100 8 0 74 100 9 east 2 blue"
+ctl wait 2 >/dev/null
+expect_info 71 100 8 "71,100,9 west sensor rs gt 5, colour red"
+expect_info 71 100 8 "74,100,9 east output 7 direct red"
+# Set the output's filter, let one paid window run, and read the sink.
+ao_window() { # FILTER EXPECTED
+    say "xnet logicfilter 71 100 8 0 74 100 9 east $1"
+    ctl wait 2 >/dev/null
+    charge_xnet 71 100 8 30
+    drain_frozen 71 100 8
+    AO_LEVEL=""
+    for _ in $(seq 1 12); do
+        AO_LEVEL=$(id_cable_value 75 100 9)
+        [ "$AO_LEVEL" = "$2" ] && break
+        ctl wait 10 >/dev/null
+    done
+    echo "  filter $1: sink parsed level $AO_LEVEL (expected $2; red sensor set, input1 red, input2 blue)"
+}
+ao_expect() { # FILTER EXPECTED
+    ao_window "$1" "$2"
+    [ "$AO_LEVEL" = "$2" ] \
+        || fail "the $1 output drove parsed level $AO_LEVEL, expected $2 (red sensor set, input1 red, input2 blue)"
+}
+ao_expect direct 7
+ao_expect or 7
+ao_expect and 0
+ao_expect nand 7
+ao_expect xor 7
+ao_expect xnor 0
+ao_expect nor 0
+# The second input channel is really read: with both bits set AND turns
+# true and XOR false on the same fixture.
+say "xnet input 71 100 8 0 74 100 9 east 2 red"
+ctl wait 2 >/dev/null
+ao_expect and 7
+ao_expect xor 0
+# The bit is per colour: an input on a colour no sensor set reads false.
+say "xnet input 71 100 8 0 74 100 9 east 1 blue"
+ctl wait 2 >/dev/null
+ao_expect direct 0
+# Restore the red first input; the INVERTED window is the selftest's target.
+say "xnet input 71 100 8 0 74 100 9 east 1 red"
+ctl wait 2 >/dev/null
+AO_FILTER=inverted
+if [ "$SELFTEST" = logicfilter ]; then
+    # The inversion: run the same window with DIRECT, so the demanded 0 is
+    # observed as the configured 7 and the assertion below fails.
+    AO_FILTER=direct
+fi
+ao_window "$AO_FILTER" 0
+if [ "$AO_LEVEL" != 0 ]; then
+    if [ "$SELFTEST" = logicfilter ]; then
+        fail "SELFTEST: the $AO_FILTER output drove parsed level $AO_LEVEL where the inverted assertion demanded 0 (red sensor bit set, configured redstoneOut 7), so the check is alive"
+    fi
+    fail "the $AO_FILTER output drove parsed level $AO_LEVEL, expected 0 while its input bit was set"
+fi
+
+else
+    echo "  BLOCKED(parent-pin): logic legs R..AO skipped - the integrateddynamics cable did not register in this game (sibling package pins 11cd443, game at 7ec3f5b)"
+fi
+echo "== AP: the logic channel's stateful filters and the impulse modifier =="
+# A fixture of its own (the AO one reads through integrateddynamics):
+# redstone block(85,9) - connector(86,9) [sensor west, colour red] -
+# cable(87,9) - cable(88,9) - connector(89,9) [output east, level 7] -
+# dropper(90,9) into chest(90,10); controller(86,8). Toggling the block
+# behind the sensor is one edge of the red bit (place = rising, remove =
+# falling). A dropper fires once per rising edge of the power it sees, so the
+# chest counts the one-tick pulses of COUNTER and TIMER
+# (`LogicOperations.java:51-73`) and the on-flips of LATCH (`:41-49`) long
+# after them; a redstone lamp carries the impulse's sustained answer
+# (`:75-102`).
+block_at 85 9 minecraft:redstone_block
+block_at 86 9 xnet:connector
+block_at 87 9 xnet:netcable
+block_at 88 9 xnet:netcable
+block_at 89 9 xnet:connector
+block_at 86 8 xnet:controller
+block_at 90 9 "minecraft:dropper[facing=south]"
+block_at 90 10 minecraft:chest
+ctl wait 8
+ap_source() { # on|off
+    if [ "$1" = on ]; then
+        block_at 85 9 minecraft:redstone_block
+    else
+        block_at 85 9 minecraft:air
+    fi
+    ctl wait 6 >/dev/null
+}
+ap_chest() { # EXPECTED WHAT
+    local held
+    held=$(count 90 100 10 minecraft:stone)
+    echo "  chest holds $held"
+    [ "$held" = "$1" ] || fail "$2: the chest holds $held, expected $1"
+}
+ap_lit() {
+    ctl block 90 100 9 | jq -r '.state // .name // "unknown"' | grep -o 'lit=[a-z]*' | head -1
+}
+ap_lamp() { # LIT WHAT
+    local lit
+    lit=$(ap_lit)
+    echo "  lamp ${lit:-unlit}"
+    [ "$lit" = "lit=$1" ] || fail "$2: the lamp shows ${lit:-no lit state}, expected lit=$1"
+}
+say "xnet channel 86 100 8 0 logic"
+ctl wait 2 >/dev/null
+say "xnet connector 86 100 8 0 86 100 9 west sensor"
+ctl wait 2 >/dev/null
+say "xnet operator 86 100 8 0 86 100 9 west gt"
+ctl wait 2 >/dev/null
+say "xnet threshold 86 100 8 0 86 100 9 west 5"
+ctl wait 2 >/dev/null
+say "xnet color 86 100 8 0 86 100 9 west red"
+ctl wait 2 >/dev/null
+say "xnet connector 86 100 8 0 89 100 9 east output"
+ctl wait 2 >/dev/null
+say "xnet redstoneout 86 100 8 0 89 100 9 east 7"
+ctl wait 2 >/dev/null
+say "xnet input 86 100 8 0 89 100 9 east 1 red"
+ctl wait 2 >/dev/null
+charge_xnet 86 100 8 5000
+ap_source off
+
+# LATCH (`LogicOperations.java:41-49`): the first rising edge flips it on,
+# the falling edge holds it, the second rising edge flips it off, the third on
+# again. The chest counts on-flips (one stone each): 1, 1, 1, 2. The second
+# edge's count is the hold's proof: had the latch dropped with the input, that
+# edge would have fired again.
+say "xnet logicfilter 86 100 8 0 89 100 9 east latch"
+ctl wait 4 >/dev/null
+ctl container 90 100 9 minecraft:stone 64 >/dev/null
+fresh_chest 90 10
+ap_source on
+ap_chest 1 "the latch's first rising edge flips it on"
+ap_source off
+ap_source on
+if [ "$SELFTEST" = logicstate ]; then
+    ap_chest 2 "SELFTEST: the latch dropped with its input, so the second rising edge fired again"
+else
+    ap_chest 1 "the latch held its 7 across the falling edge, so the second rising edge fired nothing"
+fi
+ap_source off
+ap_source on
+ap_chest 2 "the latch's third rising edge flips it on again"
+
+# COUNTER (`LogicOperations.java:51-63`): holder 2 pulses on every second
+# rising edge. A holder change restarts the count at the holder
+# (`RSOutput.java:149-152`), so the first tick after it pulses once: settle,
+# then start clean.
+say "xnet logicfilter 86 100 8 0 89 100 9 east counter"
+ctl wait 4 >/dev/null
+say "xnet counter 86 100 8 0 89 100 9 east 2"
+ctl wait 4 >/dev/null
+expect_info 86 100 8 "89,100,9 east output 7 counter red, counter 2"
+ctl wait 10 >/dev/null
+fresh_chest 90 10
+ap_source off
+ap_source on
+ap_chest 0 "after one rising edge of two"
+ap_source off
+ap_source on
+ap_chest 1 "after two rising edges"
+ap_source off
+ap_source on
+ap_chest 1 "after three rising edges"
+ap_source off
+ap_source on
+ap_chest 2 "after four rising edges"
+
+# TIMER (`LogicOperations.java:65-73`) ignores its input: it pulses on the
+# holder's schedule, so the same window fires about twice as often at
+# holder 5 as at holder 10.
+say "xnet logicfilter 86 100 8 0 89 100 9 east timer"
+ctl wait 4 >/dev/null
+say "xnet timer 86 100 8 0 89 100 9 east 5"
+ctl wait 4 >/dev/null
+expect_info 86 100 8 "89,100,9 east output 7 timer red, timer 5"
+ctl wait 10 >/dev/null
+fresh_chest 90 10
+ctl wait 120 >/dev/null
+ap_fast=$(count 90 100 10 minecraft:stone)
+say "xnet timer 86 100 8 0 89 100 9 east 10"
+ctl wait 4 >/dev/null
+ctl wait 10 >/dev/null
+fresh_chest 90 10
+ctl wait 120 >/dev/null
+ap_slow=$(count 90 100 10 minecraft:stone)
+echo "  120 ticks: holder 5 moved $ap_fast, holder 10 moved $ap_slow"
+[ "$ap_fast" -ge 15 ] || fail "holder 5 fired only $ap_fast times in 120 ticks"
+[ "$ap_fast" -le 25 ] || fail "holder 5 fired $ap_fast times in 120 ticks, more than one per six"
+[ "$ap_slow" -ge 6 ] || fail "holder 10 fired only $ap_slow times in 120 ticks"
+[ "$ap_slow" -le 15 ] || fail "holder 10 fired $ap_slow times in 120 ticks, more than one per eleven"
+[ "$ap_fast" -gt "$ap_slow" ] || fail "the timer ignored its holder ($ap_fast vs $ap_slow)"
+
+# IMPULSE (`LogicOperations.java:75-102`): after the input falls the output
+# stays up for the remaining duration, where without it the same fall drops
+# it at once. A lamp carries the level.
+block_at 90 9 minecraft:redstone_lamp
+say "xnet logicfilter 86 100 8 0 89 100 9 east direct"
+ctl wait 4 >/dev/null
+say "xnet impulse 86 100 8 0 89 100 9 east on"
+ctl wait 4 >/dev/null
+say "xnet impulseduration 86 100 8 0 89 100 9 east 60"
+ctl wait 4 >/dev/null
+expect_info 86 100 8 "89,100,9 east output 7 direct red, impulse 60"
+ap_source off
+ap_source on
+ap_source off
+ap_lamp true "the impulse holds the answer after the input falls"
+AP_LIT=true
+for _ in $(seq 1 40); do
+    AP_LIT=$(ap_lit)
+    [ "${AP_LIT:-lit=false}" = "lit=false" ] && break
+    ctl wait 2 >/dev/null
+done
+[ "${AP_LIT:-lit=false}" = "lit=false" ] || fail "the impulse never ran out (lamp $AP_LIT)"
+ap_source on
+ap_lamp true "a new rising edge retriggers the impulse"
+say "xnet impulse 86 100 8 0 89 100 9 east off"
+ctl wait 4 >/dev/null
+ap_source off
+ap_source on
+ap_source off
+ctl wait 4 >/dev/null
+ap_lamp false "without the impulse the fall drops the answer at once"
+
+echo "== AQ: the redstone gate of an entry (checkRedstone, every channel kind) =="
+# The shared gate (`DefaultChannelSettings.checkRedstone:33-43`, `RSMode`):
+# IGNORED always opens; ON only while the connector receives redstone power;
+# OFF only while it does not; PULSE once per rising edge of that power. The
+# AP fixture is reused: the sensor's red bit follows the redstone block at
+# 85,9 and the output at 89,9 drives 7 through the dropper into the chest.
+# The output connector's own redstone input is a redstone block at 89,8
+# (diagonal to the dropper, so it powers only the connector).
+block_at 90 9 "minecraft:dropper[facing=south]"
+block_at 89 8 minecraft:air
+say "xnet logicfilter 86 100 8 0 89 100 9 east direct"
+ctl wait 4 >/dev/null
+say "xnet input 86 100 8 0 89 100 9 east 1 red"
+ctl wait 4 >/dev/null
+say "xnet redstoneout 86 100 8 0 89 100 9 east 7"
+ctl wait 4 >/dev/null
+say "xnet impulse 86 100 8 0 89 100 9 east off"
+ctl wait 4 >/dev/null
+ap_source off
+say "xnet redstone 86 100 8 0 89 100 9 east on"
+ctl wait 6 >/dev/null
+expect_info 86 100 8 "89,100,9 east output 7 direct red, rs on"
+say "xnet redstone 86 100 8 0 89 100 9 east warp"
+ctl wait 4 >/dev/null
+expect_info 86 100 8 "89,100,9 east output 7 direct red, rs on"
+ctl container 90 100 9 minecraft:stone 64 >/dev/null
+fresh_chest 90 10
+
+# ON, connector unpowered: the gate is closed, so the sensor's true bit
+# never reaches the output.
+ap_source on
+ctl wait 40 >/dev/null
+if [ "$SELFTEST" = redstonegate ]; then
+    ap_chest 1 "SELFTEST: the closed redstone gate still drove the output"
+else
+    ap_chest 0 "a closed redstone gate kept the output dark"
+fi
+
+# Powering the connector's own input opens the gate; the filter already
+# answers true, so the held 7 is one rising edge into the dropper.
+block_at 89 8 minecraft:redstone_block
+ctl wait 10 >/dev/null
+ap_chest 1 "an open redstone gate drove the configured 7"
+
+# Still open: the next sensor edge is the next pulse.
+ap_source off
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 2 "the open gate followed the filter's next edge"
+
+# Unpowered again: closed, and the source edges drive nothing.
+block_at 89 8 minecraft:air
+ctl wait 10 >/dev/null
+ap_source off
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 2 "a closed gate ignored the next edge"
+
+# OFF is the inverse: open while unpowered, closed once powered.
+ap_source off
+ctl wait 6 >/dev/null
+say "xnet redstone 86 100 8 0 89 100 9 east off"
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 3 "OFF let the edge through while unpowered"
+block_at 89 8 minecraft:redstone_block
+ctl wait 10 >/dev/null
+ap_source off
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 3 "OFF blocked the edge once powered"
+
+# PULSE: one open tick per rising edge of the connector's power. The switch
+# to pulse consumes the count accumulated by the earlier placements (the
+# jar compares prevPulse 0 with the counter too); the sensor is off then, so
+# that pending pulse drives nothing.
+ap_source off
+ctl wait 6 >/dev/null
+say "xnet redstone 86 100 8 0 89 100 9 east pulse"
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 3 "PULSE stayed closed without a new edge"
+block_at 89 8 minecraft:air
+ctl wait 8 >/dev/null
+block_at 89 8 minecraft:redstone_block
+ctl wait 10 >/dev/null
+ap_chest 4 "PULSE opened once on the rising edge"
+ctl wait 40 >/dev/null
+ap_chest 4 "PULSE did not repeat while the power stayed on"
+block_at 89 8 minecraft:air
+ctl wait 8 >/dev/null
+block_at 89 8 minecraft:redstone_block
+ctl wait 10 >/dev/null
+ap_chest 5 "PULSE opened on the next rising edge"
+
+# IGNORED opens the gate whatever the power.
+ap_source off
+ctl wait 6 >/dev/null
+say "xnet redstone 86 100 8 0 89 100 9 east ignored"
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 6 "IGNORED passed the edge while powered"
+block_at 89 8 minecraft:air
+ctl wait 10 >/dev/null
+ap_source off
+ctl wait 6 >/dev/null
+ap_source on
+ctl wait 6 >/dev/null
+ap_chest 7 "IGNORED passed the edge unpowered"
+
+echo "== AR: the item channel's extract-mode slot cursor (FIRST/RND/ORDER) =="
+# `ItemConnectorSettings.getExtractMode` with the channel's saved
+# `extractIndices` (`ItemChannelSettings.getStartExtractIndex:233-269`,
+# `rememberExtractIndex:151-155`): FIRST always starts at slot 0, ORDER at
+# the cursor the last operation left, RND at a random non-empty slot. The A
+# fixture is reused; each `container` call fills the next empty slot, so two
+# calls put 64 stone in slot 0 and 64 in slot 1, and a slot's count shows
+# whether a cursor ever started there.
+say "xnet speed 1 100 1 0 1 100 0 west 10"
+say "xnet stack 1 100 1 0 1 100 0 west single"
+say "xnet amount 1 100 1 0 1 100 0 west 1"
+say "xnet count 1 100 1 0 1 100 0 west -"
+say "xnet filter 1 100 1 0 1 100 0 west -"
+say "xnet blacklist 1 100 1 0 1 100 0 west off"
+say "xnet mode 1 100 1 0 priority"
+say "xnet redstone 1 100 1 0 1 100 0 west ignored"
+ctl wait 4 >/dev/null
+read -r ar_held _ _ <<< "$(snap_energy 1 100 1)"
+if [ "${ar_held:-0}" = 0 ]; then charge_xnet 1 100 1 100000; fi
+ar_fill() {
+    fresh_chest 0 0
+    ctl wait 2 >/dev/null
+    ctl container 0 100 0 minecraft:stone 64 >/dev/null
+    ctl container 0 100 0 minecraft:stone 64 >/dev/null
+    ctl wait 2 >/dev/null
+}
+ar_fill
+ar_s0=$(slot_count 0 100 0 0)
+ar_s1=$(slot_count 0 100 0 1)
+echo "  source slots before FIRST: $ar_s0 / $ar_s1"
+# The extractor keeps running between the fill and this read, so slot 0 may
+# already have lost one operation's item; slot 1 cannot have (FIRST starts at 0).
+{ [ "$ar_s0" -ge 55 ] && [ "$ar_s1" = 64 ]; } \
+    || fail "the source chest did not fill two slots ($ar_s0/$ar_s1)"
+say "xnet extractmode 1 100 1 0 1 100 0 west first"
+ctl wait 3 >/dev/null
+expect_chat "extract mode first"
+ctl wait 100 >/dev/null
+ar_f0=$(slot_count 0 100 0 0)
+ar_f1=$(slot_count 0 100 0 1)
+echo "  FIRST after 100 ticks: $ar_f0 / $ar_f1 (the second slot must be untouched)"
+[ "$ar_f1" = 64 ] || fail "FIRST drained the second slot ($ar_f1 left of 64)"
+[ $(( ar_s0 - ar_f0 )) -ge 3 ] || fail "FIRST did not drain the first slot ($ar_f0 of $ar_s0 left)"
+
+say "xnet extractmode 1 100 1 0 1 100 0 west order"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "xm order"
+# One settling operation consumes its slot and leaves the cursor on the next
+# (the FIRST window left it at 1); the window then alternates 0/1.
+ctl wait 20 >/dev/null
+ar_o0=$(slot_count 0 100 0 0)
+ar_o1=$(slot_count 0 100 0 1)
+ctl wait 100 >/dev/null
+ar_o0d=$(( ar_o0 - $(slot_count 0 100 0 0) ))
+ar_o1d=$(( ar_o1 - $(slot_count 0 100 0 1) ))
+echo "  ORDER window: slot 0 lost $ar_o0d, slot 1 lost $ar_o1d"
+if [ "$SELFTEST" = extractmode ]; then
+    [ "$ar_o1d" = 0 ] || fail "SELFTEST: ORDER drained the second slot by $ar_o1d items, so the check is alive"
+else
+    [ "$ar_o1d" -ge 3 ] || fail "ORDER did not drain the second slot ($ar_o1d items)"
+    [ "$ar_o0d" -ge 3 ] || fail "ORDER did not drain the first slot ($ar_o0d items)"
+fi
+
+ar_fill
+say "xnet extractmode 1 100 1 0 1 100 0 west rnd"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "xm rnd"
+ar_target=$(count 5 100 0 minecraft:stone)
+ctl wait 200 >/dev/null
+ar_r0=$(slot_count 0 100 0 0)
+ar_r1=$(slot_count 0 100 0 1)
+ar_moved=$(( $(count 5 100 0 minecraft:stone) - ar_target ))
+echo "  RND window: $ar_moved item(s) reached the destination, source slots $ar_r0 / $ar_r1"
+[ "$ar_moved" -ge 15 ] || fail "RND moved only $ar_moved items in 200 ticks"
+[ "$ar_r0" -lt 64 ] || fail "RND never started at slot 0 (slot 0 still 64)"
+[ "$ar_r1" -lt 64 ] || fail "RND never started at slot 1 (slot 1 still 64)"
+
+echo "== AS: the item filter's matching toggles (tags/meta/nbt) =="
+# Upstream `ItemFilterCache.match` (`ItemConnectorSettings.getMatcher:223-248`):
+# tag matching makes a stack match when it shares an item tag with a filter
+# entry; metadata matching also compares its damage and NBT matching its
+# components. The A fixture is reused; the destination is emptied between the
+# windows and every number is parsed from a chest.
+say "xnet speed 1 100 1 0 1 100 0 west 10"
+say "xnet stack 1 100 1 0 1 100 0 west single"
+say "xnet amount 1 100 1 0 1 100 0 west 1"
+say "xnet count 1 100 1 0 1 100 0 west -"
+say "xnet extractmode 1 100 1 0 1 100 0 west first"
+say "xnet blacklist 1 100 1 0 1 100 0 west off"
+say "xnet redstone 1 100 1 0 1 100 0 west ignored"
+say "xnet filter 1 100 1 0 1 100 0 west -"
+say "xnet filtermode 1 100 1 0 1 100 0 west tags off"
+say "xnet filtermode 1 100 1 0 1 100 0 west meta off"
+say "xnet filtermode 1 100 1 0 1 100 0 west nbt off"
+ctl wait 4 >/dev/null
+read -r as_held _ _ <<< "$(snap_energy 1 100 1)"
+if [ "${as_held:-0}" = 0 ]; then charge_xnet 1 100 1 100000; fi
+as_fill() {
+    fresh_chest 0 0
+    fresh_chest 5 0
+    ctl wait 2 >/dev/null
+    ctl container 0 100 0 minecraft:oak_planks 4 >/dev/null
+    ctl container 0 100 0 minecraft:birch_planks 16 >/dev/null
+    ctl container 0 100 0 minecraft:stone 16 >/dev/null
+    ctl wait 2 >/dev/null
+}
+say "xnet filter 1 100 1 0 1 100 0 west minecraft:oak_planks"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "filter minecraft:oak_planks"
+as_fill
+ctl wait 100 >/dev/null
+as_off_oak=$(count 5 100 0 minecraft:oak_planks)
+as_off_birch=$(count 5 100 0 minecraft:birch_planks)
+as_off_stone=$(count 5 100 0 minecraft:stone)
+echo "  tags off: oak $as_off_oak, birch $as_off_birch, stone $as_off_stone"
+[ "$as_off_birch" = 0 ] || fail "a plain id filter took $as_off_birch birch planks (only oak is listed)"
+[ "$as_off_stone" = 0 ] || fail "a plain id filter took $as_off_stone stone"
+[ "$as_off_oak" -ge 3 ] || fail "the id filter took only $as_off_oak oak planks"
+# Tags matching on: birch shares #minecraft:planks with the oak entry, stone
+# shares nothing.
+fresh_chest 5 0
+say "xnet filtermode 1 100 1 0 1 100 0 west tags on"
+ctl wait 3 >/dev/null
+expect_chat "tags matching is on"
+expect_info 1 100 1 "filter minecraft:oak_planks, tags"
+ctl wait 100 >/dev/null
+as_on_oak=$(count 5 100 0 minecraft:oak_planks)
+as_on_birch=$(count 5 100 0 minecraft:birch_planks)
+as_on_stone=$(count 5 100 0 minecraft:stone)
+echo "  tags on: oak $as_on_oak, birch $as_on_birch, stone $as_on_stone"
+if [ "$SELFTEST" = filtermode ]; then
+    [ "$as_on_birch" = 0 ] || fail "SELFTEST: the tags filter drained $as_on_birch birch planks, so the check is alive"
+else
+    [ "$as_on_birch" -ge 3 ] || fail "the tags filter took only $as_on_birch birch planks (same #minecraft:planks)"
+fi
+[ "$as_on_stone" = 0 ] || fail "the tags filter took $as_on_stone stone (not a plank)"
+# Metadata and NBT matching: a damaged pickaxe differs from the filter's fresh
+# stack in its damage (metadata) and in its components (NBT), so each toggle
+# refuses it while the plain filter takes it; a fresh pickaxe passes all.
+as_pickaxe() { # as_pickaxe DAMAGE
+    fresh_chest 0 0
+    fresh_chest 5 0
+    ctl wait 2 >/dev/null
+    if [ "$1" = 0 ]; then
+        ctl container 0 100 0 minecraft:diamond_pickaxe 1 >/dev/null
+    else
+        ctl command "execute in minecraft:the_end run data merge block 0 100 0 {Items:[{Slot:0b,id:\"minecraft:diamond_pickaxe\",count:1,components:{\"minecraft:damage\":$1}}]}" >/dev/null
+    fi
+    ctl wait 2 >/dev/null
+    as_here=$(( $(count 0 100 0 minecraft:diamond_pickaxe) + $(count 5 100 0 minecraft:diamond_pickaxe) ))
+    [ "$as_here" = 1 ] || fail "the fixture did not hold the pickaxe (damage $1): $as_here"
+}
+say "xnet filtermode 1 100 1 0 1 100 0 west tags off"
+say "xnet filter 1 100 1 0 1 100 0 west -"
+say "xnet filter 1 100 1 0 1 100 0 west minecraft:diamond_pickaxe"
+ctl wait 3 >/dev/null
+as_pickaxe 5
+ctl wait 60 >/dev/null
+echo "  damaged pickaxe, meta off: destination $(count 5 100 0 minecraft:diamond_pickaxe)"
+[ "$(count 5 100 0 minecraft:diamond_pickaxe)" -ge 1 ] || fail "a plain filter did not take a damaged pickaxe"
+say "xnet filtermode 1 100 1 0 1 100 0 west meta on"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "filter minecraft:diamond_pickaxe, meta"
+as_pickaxe 5
+ctl wait 60 >/dev/null
+echo "  damaged pickaxe, meta on: destination $(count 5 100 0 minecraft:diamond_pickaxe)"
+[ "$(count 5 100 0 minecraft:diamond_pickaxe)" = 0 ] || fail "metadata matching took a pickaxe whose damage differs"
+say "xnet filtermode 1 100 1 0 1 100 0 west meta off"
+say "xnet filtermode 1 100 1 0 1 100 0 west nbt on"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "filter minecraft:diamond_pickaxe, nbt"
+as_pickaxe 5
+ctl wait 60 >/dev/null
+echo "  damaged pickaxe, nbt on: destination $(count 5 100 0 minecraft:diamond_pickaxe)"
+[ "$(count 5 100 0 minecraft:diamond_pickaxe)" = 0 ] || fail "NBT matching took a pickaxe whose components differ"
+# The differential: an unmodified pickaxe passes the same NBT filter.
+as_pickaxe 0
+ctl wait 60 >/dev/null
+echo "  fresh pickaxe, nbt on: destination $(count 5 100 0 minecraft:diamond_pickaxe)"
+[ "$(count 5 100 0 minecraft:diamond_pickaxe)" -ge 1 ] || fail "NBT matching refused an unmodified pickaxe"
+say "xnet filtermode 1 100 1 0 1 100 0 west nbt off"
+# Leave the A fixture as D expects it (a cleared filter and the default
+# toggles), with its source empty for D's own refill.
+say "xnet filter 1 100 1 0 1 100 0 west -"
+ctl wait 3 >/dev/null
+fresh_chest 0 0
+ctl wait 2 >/dev/null
+
+echo "== AT: the item channel's indexed filter (filterIndex over the controller's slots) =="
+# Upstream `ItemConnectorSettings.getIndexFilterMatcher` (`:251-258`) over
+# `IControllerContext.getIndexedFilter`: an entry set to index N matches what
+# the controller's slot N-1 holds, ORed with the entry's own filter when that
+# list is not empty (and alone when it is). The controller's four slots
+# (upstream `FILTER_SLOTS`, filled with filter module items) are set here with
+# /xnet indexfilter. The A fixture is reused; every number is parsed from a
+# chest.
+say "xnet speed 1 100 1 0 1 100 0 west 10"
+say "xnet stack 1 100 1 0 1 100 0 west single"
+say "xnet amount 1 100 1 0 1 100 0 west 1"
+say "xnet count 1 100 1 0 1 100 0 west -"
+say "xnet extractmode 1 100 1 0 1 100 0 west first"
+say "xnet blacklist 1 100 1 0 1 100 0 west off"
+say "xnet redstone 1 100 1 0 1 100 0 west ignored"
+say "xnet filtermode 1 100 1 0 1 100 0 west tags off"
+say "xnet filtermode 1 100 1 0 1 100 0 west meta off"
+say "xnet filtermode 1 100 1 0 1 100 0 west nbt off"
+say "xnet filter 1 100 1 0 1 100 0 west -"
+say "xnet filterindex 1 100 1 0 1 100 0 west -"
+for at_i in 1 2 3 4; do say "xnet indexfilter 1 100 1 $at_i -"; done
+ctl wait 4 >/dev/null
+read -r at_held _ _ <<< "$(snap_energy 1 100 1)"
+if [ "${at_held:-0}" = 0 ]; then charge_xnet 1 100 1 100000; fi
+at_fill() {
+    fresh_chest 0 0
+    fresh_chest 5 0
+    ctl wait 2 >/dev/null
+    ctl container 0 100 0 minecraft:stone 16 >/dev/null
+    ctl container 0 100 0 minecraft:dirt 16 >/dev/null
+    ctl wait 2 >/dev/null
+}
+at_one() { # at_one ITEM
+    fresh_chest 0 0
+    fresh_chest 5 0
+    ctl wait 2 >/dev/null
+    ctl container 0 100 0 "$1" 16 >/dev/null
+    ctl wait 2 >/dev/null
+}
+say "xnet indexfilter 1 100 1 1 minecraft:stone"
+say "xnet indexfilter 1 100 1 2 minecraft:dirt"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "indexed filter 1: minecraft:stone"
+expect_info 1 100 1 "indexed filter 2: minecraft:dirt"
+say "xnet filterindex 1 100 1 0 1 100 0 west 1"
+ctl wait 3 >/dev/null
+expect_chat "filter index is 1"
+expect_info 1 100 1 "filter all, idx 1"
+at_fill
+ctl wait 100 >/dev/null
+at1_stone=$(count 5 100 0 minecraft:stone)
+at1_dirt=$(count 5 100 0 minecraft:dirt)
+echo "  index 1 (stone): destination stone $at1_stone, dirt $at1_dirt"
+if [ "$SELFTEST" = filterindex ]; then
+    [ "$at1_stone" = 0 ] || fail "SELFTEST: the indexed filter drained $at1_stone stone, so the check is alive"
+else
+    [ "$at1_stone" -ge 3 ] || fail "the indexed filter took only $at1_stone stone"
+    [ "$at1_dirt" = 0 ] || fail "the indexed filter took $at1_dirt dirt (index 1 names stone)"
+fi
+# Index 2 names dirt: the other item drains and the stone count stays put.
+say "xnet filterindex 1 100 1 0 1 100 0 west 2"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "filter all, idx 2"
+ctl wait 100 >/dev/null
+at2_dirt=$(count 5 100 0 minecraft:dirt)
+at2_stone=$(count 5 100 0 minecraft:stone)
+echo "  index 2 (dirt): destination dirt $at2_dirt, stone $at2_stone"
+[ "$at2_dirt" -ge 3 ] || fail "the second indexed filter took only $at2_dirt dirt"
+[ "$at2_stone" = "$at1_stone" ] || fail "index 2 moved stone ($at1_stone -> $at2_stone)"
+# The entry's own filter is ORed with the index: with dirt listed and index 1
+# (stone), each item still moves on its own window.
+say "xnet filter 1 100 1 0 1 100 0 west minecraft:dirt"
+say "xnet filterindex 1 100 1 0 1 100 0 west 1"
+ctl wait 3 >/dev/null
+expect_info 1 100 1 "filter minecraft:dirt, idx 1"
+at_one minecraft:stone
+ctl wait 100 >/dev/null
+at3_stone=$(count 5 100 0 minecraft:stone)
+echo "  own dirt filter + index 1 (stone in source): destination stone $at3_stone"
+[ "$at3_stone" -ge 3 ] || fail "the index did not widen the entry filter (stone $at3_stone)"
+at_one minecraft:dirt
+ctl wait 100 >/dev/null
+at3_dirt=$(count 5 100 0 minecraft:dirt)
+echo "  own dirt filter + index 1 (dirt in source): destination dirt $at3_dirt"
+[ "$at3_dirt" -ge 3 ] || fail "the entry filter stopped matching beside the index (dirt $at3_dirt)"
+# An index whose controller slot is empty matches nothing: slot 4 is empty.
+say "xnet filter 1 100 1 0 1 100 0 west -"
+say "xnet filterindex 1 100 1 0 1 100 0 west 4"
+ctl wait 3 >/dev/null
+at_fill
+ctl wait 100 >/dev/null
+at4_stone=$(count 5 100 0 minecraft:stone)
+at4_dirt=$(count 5 100 0 minecraft:dirt)
+echo "  index 4 (empty slot): destination stone $at4_stone, dirt $at4_dirt"
+[ "$at4_stone" = 0 ] && [ "$at4_dirt" = 0 ] || fail "an empty indexed slot matched (stone $at4_stone, dirt $at4_dirt)"
+# Leave the A fixture as D expects it: no index, no indexed entries, no
+# filter, its source empty for D's own refill.
+say "xnet filterindex 1 100 1 0 1 100 0 west -"
+for at_i in 1 2 3 4; do say "xnet indexfilter 1 100 1 $at_i -"; done
+ctl wait 3 >/dev/null
+fresh_chest 0 0
+ctl wait 2 >/dev/null
+
+echo "== AU: the connector colour mask (context.matchColor, the other half of checkRedstone) =="
+# Upstream gates every entry on `context.matchColor(settings.getColorsMask())`
+# (`DefaultChannelSettings.checkRedstone`, rftoolsbase): an entry's four
+# "enable on color" slots (`AbstractConnectorSettings.calculateColorsMask`) must
+# all be present in the controller's mask, which is the OR of the enabled
+# channels' getColors() (`TileEntityController.java:295-307`) - and only the
+# logic channel answers any (its true sensors' output colours,
+# `LogicChannelSettings.java:104-111`). The A fixture is reused: its extractor
+# at 1,0 feeds the source; the insert connector at 4,0 gets a second, north
+# inserter (destination chest at 4,-1), and logic channel 1 reads the chest at
+# 1,-1 through a sensor on the same connector. Every count is parsed from a
+# destination chest.
+block_at 4 -1 minecraft:chest
+block_at 1 -1 minecraft:chest
+fresh_chest 4 -1
+fresh_chest 1 -1
+ctl wait 2 >/dev/null
+ctl container 1 100 -1 minecraft:stone 10 >/dev/null
+say "xnet channel 1 100 1 1 logic"
+say "xnet connector 1 100 1 1 1 100 0 north sensor"
+say "xnet sensormode 1 100 1 1 1 100 0 north item"
+say "xnet operator 1 100 1 1 1 100 0 north gt"
+say "xnet threshold 1 100 1 1 1 100 0 north 5"
+say "xnet color 1 100 1 1 1 100 0 north red"
+say "xnet connector 1 100 1 0 4 100 0 north ins"
+say "xnet enablecolor 1 100 1 0 4 100 0 east 0 red"
+say "xnet enablecolor 1 100 1 0 4 100 0 north 0 blue"
+ctl wait 4 >/dev/null
+expect_info 1 100 1 "4,100,0 east insert"
+expect_info 1 100 1 "4,100,0 north insert"
+expect_info 1 100 1 "4,100,0 east insert, 1 item every 10 ticks, priority 0, filter all, single, enable on red"
+expect_info 1 100 1 "4,100,0 north insert, 1 item every 10 ticks, priority 0, filter all, single, enable on blue"
+expect_info 1 100 1 "1,100,0 north sensor item gt 5"
+say "xnet charge 1 100 1 100000"
+ctl wait 2 >/dev/null
+au_held=$(snap_energy 1 100 1 | cut -d' ' -f1)
+echo "  controller buffer topped up to $au_held FE"
+[ "${au_held:-0}" -ge 50000 ] || fail "the controller buffer is only $au_held FE"
+refill 0 100 0 20
+ctl wait 60 >/dev/null
+expect_info 1 100 1 "color mask red"
+au_east1=$(count 5 100 0 minecraft:stone)
+au_north1=$(count 4 100 -1 minecraft:stone)
+echo "  mask red: east destination stone $au_east1, north destination stone $au_north1"
+if [ "$SELFTEST" = colourmask ]; then
+    [ "$au_east1" = 0 ] || fail "SELFTEST: the red-masked inserter moved $au_east1 stone with the controller mask red, so the check is alive"
+else
+    [ "$au_east1" -ge 3 ] || fail "the red-masked inserter moved only $au_east1 stone"
+    [ "$au_north1" = 0 ] || fail "the blue-masked inserter moved $au_north1 stone while the mask was red"
+fi
+# Switch the sensor's colour: the controller mask becomes blue, the other
+# inserter takes over and the first destination keeps its count.
+say "xnet color 1 100 1 1 1 100 0 north blue"
+ctl wait 40 >/dev/null
+expect_info 1 100 1 "color mask blue"
+ctl wait 100 >/dev/null
+au_east2=$(count 5 100 0 minecraft:stone)
+au_north2=$(count 4 100 -1 minecraft:stone)
+echo "  mask blue: east destination stone $au_east2, north destination stone $au_north2"
+[ "$au_north2" -ge 3 ] || fail "the blue-masked inserter moved only $au_north2 stone after the switch"
+[ "$au_east2" = "$au_east1" ] || fail "the red-masked inserter kept moving after the switch ($au_east1 -> $au_east2)"
+# A sensor that reads false clears the mask: every masked inserter is gated.
+fresh_chest 1 -1
+ctl wait 40 >/dev/null
+expect_info 1 100 1 "color mask none"
+au_east3=$(count 5 100 0 minecraft:stone)
+au_north3=$(count 4 100 -1 minecraft:stone)
+ctl wait 60 >/dev/null
+au_east4=$(count 5 100 0 minecraft:stone)
+au_north4=$(count 4 100 -1 minecraft:stone)
+echo "  mask none: east $au_east3 -> $au_east4, north $au_north3 -> $au_north4"
+[ "$au_east4" = "$au_east3" ] && [ "$au_north4" = "$au_north3" ] \
+    || fail "an entry moved with the controller mask empty"
+# Restore the A fixture for D: the extra inserter, the logic channel and both
+# masks go.
+say "xnet enablecolor 1 100 1 0 4 100 0 east 0 off"
+say "xnet enablecolor 1 100 1 0 4 100 0 north 0 off"
+say "xnet remove 1 100 1 0 4 100 0 north"
+say "xnet channel 1 100 1 1 none"
+ctl wait 4 >/dev/null
+fresh_chest 0 0
+ctl wait 2 >/dev/null
 
 echo "== V: the advanced connector runs at the 5-tick floor (normal floors at 10) =="
 # advanced net: chest(50,2) - advanced connector(51,2) - cable(52,2) -
@@ -1444,6 +3064,333 @@ say "xnet charge 51 100 2 1"
 ctl wait 3 >/dev/null
 expect_chat "charged 51,100,2 with 0 FE (500000 FE stored)"
 echo "  advanced buffer: 500000/500000 FE parsed, overcharge refused"
+
+echo "== AG: the advanced connector's rate ceilings (energy 100000, fluid 5000) =="
+# Advanced energy lane: herculean storage(0,7) - advanced connector(1,7) -
+# cable(2,7) - cable(3,7) - advanced connector(4,7) - herculean storage(5,7);
+# controller(1,8) on the first connector. Both ends are advanced so the
+# operation is not capped by the far side's rate. The entry defaults are the
+# advanced ceilings (`EnergyChannelSettings.getRateOrMax` reads
+# `Config.maxRfRateAdvanced` on an advanced connector); replacing the
+# extractor's block with a normal connector is the differential: the same
+# request clamps to the normal ceiling and the same window moves a tenth.
+block_at 0 7 fluxnetworks:herculean_flux_storage
+block_at 1 7 xnet:advanced_connector
+block_at 2 7 xnet:netcable
+block_at 3 7 xnet:netcable
+block_at 4 7 xnet:advanced_connector
+block_at 5 7 fluxnetworks:herculean_flux_storage
+block_at 1 8 xnet:controller
+ctl wait 8
+state=$(ctl block 0 100 7 | jq -r '.state // .name // "unknown"')
+echo "  energy source block at 0,100,7: $state"
+FLUX_OK=0
+case "$state" in fluxnetworks:herculean_flux_storage*) FLUX_OK=1 ;; esac
+if [ "$FLUX_OK" = 1 ]; then
+say "fluxnetworks network 30 0 100 7"
+ctl wait 2 >/dev/null
+say "fluxnetworks network 40 5 100 7"
+ctl wait 2 >/dev/null
+say "fluxnetworks energy 6000000 0 100 7"
+ctl wait 3 >/dev/null
+say "fluxnetworks energy 0 5 100 7"
+ctl wait 2 >/dev/null
+read -r src0 src_t0 <<< "$(snap_flux 0 100 7)"
+read -r sink0 sink_t0 <<< "$(snap_flux 5 100 7)"
+echo "  energy source known FE: $src0 (parsed), sink $sink0"
+[ "$src0" = 6000000 ] || fail "the energy source did not hold the known 6000000 FE ($src0)"
+say "xnet channel 1 100 8 0 energy"
+ctl wait 2 >/dev/null
+say "xnet connector 1 100 8 0 1 100 7 west ext"
+ctl wait 2 >/dev/null
+say "xnet connector 1 100 8 0 4 100 7 east ins"
+ctl wait 2 >/dev/null
+expect_info 1 100 8 "1,100,7 west extract, 100000 FE/tick, priority 0"
+expect_info 1 100 8 "4,100,7 east insert, 100000 FE/tick, priority 0"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 1 100 8)"
+[ "$c_held0" = 0 ] || fail "the advancedrate controller was not at 0 FE before the window ($c_held0)"
+# 150 FE is exactly 50 paid ticks (one channel + one operation each).
+charge_xnet 1 100 8 150
+drain_frozen 1 100 8
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 1 100 8)"
+read -r src1 src_t1 <<< "$(snap_flux 0 100 7)"
+read -r sink1 sink_t1 <<< "$(snap_flux 5 100 7)"
+adv_ops=$(( c_ops1 - c_ops0 ))
+adv_src=$(( src0 - src1 ))
+adv_sink=$(( sink1 - sink0 ))
+adv_expected=$(( 100000 * adv_ops ))
+echo "  advanced window: $adv_ops paid energy tick(s) at 100000 FE/tick: source lost $adv_src FE, sink gained $adv_sink FE, expected $adv_expected; buffer $c_held1"
+if [ "$SELFTEST" = advancedrate ]; then
+    fail "SELFTEST: the advanced energy connector moved $adv_sink FE into the sink (source lost $adv_src FE) in $adv_ops paid ticks at 100000 FE/tick, so the check is alive"
+fi
+[ "$adv_ops" = 50 ] || fail "the 150 FE window paid $adv_ops advanced energy ticks, expected exactly 50"
+[ "$adv_src" = "$adv_expected" ] || fail "the advanced source lost $adv_src FE in $adv_ops ticks at 100000 FE/tick, expected $adv_expected"
+[ "$adv_sink" = "$adv_expected" ] || fail "the advanced sink gained $adv_sink FE in $adv_ops ticks at 100000 FE/tick, expected $adv_expected"
+[ "$adv_src" = "$adv_sink" ] || fail "advanced transport was not conserved: source lost $adv_src FE, sink gained $adv_sink FE"
+[ "$c_held1" = 0 ] || fail "the advancedrate controller buffer did not end the window at 0 FE ($c_held1)"
+# The differential on the same lane: a normal connector clamps the request.
+block_at 1 7 xnet:connector
+ctl wait 4
+say "xnet rate 1 100 8 0 1 100 7 west 100000"
+ctl wait 2 >/dev/null
+expect_info 1 100 8 "1,100,7 west extract, 10000 FE/tick, priority 0"
+read -r src0 src_t0 <<< "$(snap_flux 0 100 7)"
+read -r sink0 sink_t0 <<< "$(snap_flux 5 100 7)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 1 100 8)"
+[ "$c_held0" = 0 ] || fail "the normal differential controller was not at 0 FE ($c_held0)"
+charge_xnet 1 100 8 150
+drain_frozen 1 100 8
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 1 100 8)"
+read -r sink1 sink_t1 <<< "$(snap_flux 5 100 7)"
+norm_ops=$(( c_ops1 - c_ops0 ))
+norm_moved=$(( sink1 - sink0 ))
+echo "  normal window (differential): $norm_ops paid energy tick(s) at 10000 FE/tick: sink gained $norm_moved FE"
+[ "$norm_ops" = 50 ] || fail "the normal 150 FE window paid $norm_ops energy ticks, expected exactly 50"
+[ "$norm_moved" = 500000 ] || fail "the normal connector moved $norm_moved FE in $norm_ops ticks, expected exactly 500000"
+else
+echo "  BLOCKED(parent-pin): advancedrate energy leg skipped — the herculean flux storage did not register in this game"
+fi
+
+echo "== AH: the advanced fluid connector takes 5000 mB (normal clamps to 1000) =="
+# rancher(0,3) - advanced connector(1,3) - cable(2,3) - cable(3,3) -
+# advanced connector(4,3) - rancher(5,3); controller(1,4).
+block_at 0 3 industrialforegoing:animal_rancher
+block_at 1 3 xnet:advanced_connector
+block_at 2 3 xnet:netcable
+block_at 3 3 xnet:netcable
+block_at 4 3 xnet:advanced_connector
+block_at 5 3 industrialforegoing:animal_rancher
+block_at 1 4 xnet:controller
+ctl wait 8
+state=$(ctl block 0 100 3 | jq -r '.state // .name // "unknown"')
+echo "  fluid source block at 0,100,3: $state"
+IF_OK=0
+case "$state" in industrialforegoing:animal_rancher*) IF_OK=1 ;; esac
+if [ "$IF_OK" = 1 ]; then
+say "industrialforegoing milk 0 100 3 8000"
+ctl wait 3 >/dev/null
+read -r src0 srcf0 src_t0 <<< "$(snap_rancher 0 100 3)"
+read -r sink0 sinkf0 sink_t0 <<< "$(snap_rancher 5 100 3)"
+echo "  fluid source known mB: $src0 (parsed, $srcf0), sink $sink0"
+[ "$src0" = 8000 ] || fail "the fluid source did not hold the known 8000 mB ($src0)"
+say "xnet channel 1 100 4 0 fluid"
+ctl wait 2 >/dev/null
+say "xnet connector 1 100 4 0 4 100 3 east ins"
+ctl wait 2 >/dev/null
+say "xnet connector 1 100 4 0 1 100 3 west ext"
+ctl wait 3 >/dev/null
+# The jar's fluid default has no advanced branch
+# (`FluidConnectorSettings.getRate`): 1,000 on both connectors, then the
+# advanced cap is an explicit rate the clamp admits.
+expect_info 1 100 4 "1,100,3 west extract, 1000 mB per operation every 20 ticks, priority 0"
+expect_info 1 100 4 "4,100,3 east insert, 1000 mB per operation every 20 ticks, priority 0"
+say "xnet rate 1 100 4 0 1 100 3 west 5000"
+ctl wait 2 >/dev/null
+say "xnet rate 1 100 4 0 4 100 3 east 5000"
+ctl wait 2 >/dev/null
+expect_info 1 100 4 "1,100,3 west extract, 5000 mB per operation every 20 ticks, priority 0"
+expect_info 1 100 4 "4,100,3 east insert, 5000 mB per operation every 20 ticks, priority 0"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 1 100 4)"
+[ "$c_held0" = 0 ] || fail "the fluid advancedrate controller was not at 0 FE ($c_held0)"
+# 22 FE = 20 channel ticks + one due operation (one every 20 ticks).
+charge_xnet 1 100 4 22
+drain_frozen 1 100 4
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 1 100 4)"
+read -r src1 srcf1 src_t1 <<< "$(snap_rancher 0 100 3)"
+read -r sink1 sinkf1 sink_t1 <<< "$(snap_rancher 5 100 3)"
+fluid_ops=$(( c_ops1 - c_ops0 ))
+fluid_moved=$(( sink1 - sink0 ))
+echo "  advanced fluid window: $fluid_ops paid operation(s) at 5000 mB: source lost $(( src0 - src1 )) mB, sink gained $fluid_moved mB"
+[ "$fluid_ops" = 1 ] || fail "the 22 FE window paid $fluid_ops advanced fluid operations, expected exactly 1"
+[ "$fluid_moved" = 5000 ] || fail "the advanced fluid connector moved $fluid_moved mB in one operation, expected exactly 5000"
+[ "$sinkf1" = "industrialforegoing:milk" ] || fail "the advanced fluid sink did not hold the transported milk ($sinkf1)"
+# The differential on the same lane: a normal connector clamps the request.
+block_at 1 3 xnet:connector
+ctl wait 4
+say "xnet rate 1 100 4 0 1 100 3 west 5000"
+ctl wait 2 >/dev/null
+expect_info 1 100 4 "1,100,3 west extract, 1000 mB per operation every 20 ticks, priority 0"
+read -r sink0 sinkf0 sink_t0 <<< "$(snap_rancher 5 100 3)"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 1 100 4)"
+[ "$c_held0" = 0 ] || fail "the normal fluid differential controller was not at 0 FE ($c_held0)"
+charge_xnet 1 100 4 22
+drain_frozen 1 100 4
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 1 100 4)"
+read -r sink1 sinkf1 sink_t1 <<< "$(snap_rancher 5 100 3)"
+norm_fluid_ops=$(( c_ops1 - c_ops0 ))
+norm_fluid=$(( sink1 - sink0 ))
+echo "  normal fluid window (differential): $norm_fluid_ops paid operation(s) at 1000 mB: sink gained $norm_fluid mB"
+[ "$norm_fluid_ops" = 1 ] || fail "the normal 22 FE window paid $norm_fluid_ops fluid operations, expected exactly 1"
+[ "$norm_fluid" = 1000 ] || fail "the normal fluid connector moved $norm_fluid mB in one operation, expected exactly 1000"
+else
+echo "  BLOCKED(parent-pin): advancedrate fluid leg skipped — the industrialforegoing rancher did not register in this game"
+fi
+
+echo "== AI: the advanced connector's access side =="
+# `getAccessSide` (`ItemChannelSettings.java:548-554`): an advanced connector
+# reaches `settings.getFacing()` - with no GUI facing override, the entry's own
+# side - while a normal connector reaches `side.getOpposite()`. The fixture is
+# a furnace, the pin's side-sensitive vanilla container
+# (`AbstractFurnaceBlockEntity.getSlotsForFace`): its top face reaches only the
+# input slot (0), its bottom face the output (2) and fuel (1) slots. The
+# extractor connector sits at 20,100,7 with the furnace above it, so the
+# entry's `up` side is the advanced access side and the normal one is `down`.
+# The controller stands south of the extractor connector (20,100,8), off the
+# cable run 20-21-22-23, so its network is the whole run.
+block_at 20 7 xnet:advanced_connector
+ctl command "execute in minecraft:the_end run setblock 20 101 7 minecraft:furnace" >/dev/null
+block_at 20 8 xnet:controller
+block_at 21 7 xnet:netcable
+block_at 22 7 xnet:netcable
+block_at 23 7 xnet:connector
+block_at 24 7 minecraft:chest
+ctl wait 8
+state=$(ctl block 20 100 7 | jq -r '.state // .name // "unknown"')
+echo "  extractor connector at 20,100,7: $state"
+case "$state" in xnet:advanced_connector*) ;; *) fail "the advanced extractor connector did not register: $state" ;; esac
+state=$(ctl block 20 101 7 | jq -r '.state // .name // "unknown"')
+echo "  side-sensitive fixture at 20,101,7: $state"
+case "$state" in minecraft:furnace*) ;; *) fail "the furnace fixture did not register: $state" ;; esac
+# Two faces, two item ids: the input slot (top face) 16 emerald, the output
+# slot (bottom face) 32 diamond. `/item replace` is not used because a
+# furnace's canPlaceItem refuses both; the block entity's own saved items are
+# written instead.
+ctl command 'execute in minecraft:the_end run data merge block 20 101 7 {Items:[{Slot:0b,id:"minecraft:emerald",count:16},{Slot:2b,id:"minecraft:diamond",count:32}]}' >/dev/null
+ctl wait 3
+in0=$(count 20 101 7 minecraft:emerald)
+out0=$(count 20 101 7 minecraft:diamond)
+echo "  furnace seeded: input $in0 emerald, output $out0 diamond"
+[ "$in0" = 16 ] || fail "the furnace input was not seeded with 16 emerald ($in0)"
+[ "$out0" = 32 ] || fail "the furnace output was not seeded with 32 diamond ($out0)"
+say "xnet channel 20 100 8 0 item"
+ctl wait 2 >/dev/null
+say "xnet connector 20 100 8 0 20 100 7 up ext"
+ctl wait 2 >/dev/null
+say "xnet connector 20 100 8 0 23 100 7 east ins"
+ctl wait 3 >/dev/null
+expect_info 20 100 8 "20,100,7 up extract, 1 item every 10 ticks"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 20 100 8)"
+[ "$c_held0" = 0 ] || fail "the accessside controller was not at 0 FE before the advanced window ($c_held0)"
+charge_xnet 20 100 8 120
+drain_frozen 20 100 8
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 20 100 8)"
+ai_ops=$(( c_ops1 - c_ops0 ))
+ai_allowed=$(count 24 100 7 minecraft:emerald)
+ai_refused=$(count 24 100 7 minecraft:diamond)
+echo "  advanced window: $ai_ops paid operation(s): destination got $ai_allowed emerald (entry side), $ai_refused diamond (refused side); furnace input $(count 20 101 7 minecraft:emerald), output $(count 20 101 7 minecraft:diamond)"
+if [ "$SELFTEST" = accessside ]; then
+    fail "SELFTEST: the advanced extractor moved $ai_allowed emerald(s) from its entry side and $ai_refused diamond(s) from the refused opposite face in $ai_ops paid operation(s), so the check is alive"
+fi
+[ "$ai_ops" = 10 ] || fail "the 120 FE window paid $ai_ops advanced operations, expected exactly 10"
+[ "$ai_allowed" = 10 ] || fail "the advanced extractor moved $ai_allowed emerald from its entry side, expected exactly 10"
+[ "$ai_refused" = 0 ] || fail "the advanced extractor moved $ai_refused diamond from the refused opposite face, expected exactly 0"
+[ "$(count 20 101 7 minecraft:diamond)" = 32 ] || fail "the advanced extractor touched the furnace output (the refused face): $(count 20 101 7 minecraft:diamond) diamond left"
+# The differential: the same entry on a normal connector reaches the
+# opposite face, so the same window moves the output item instead.
+fresh_chest 24 7
+block_at 20 7 xnet:connector
+ctl wait 4
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 20 100 8)"
+[ "$c_held0" = 0 ] || fail "the normal differential controller was not at 0 FE ($c_held0)"
+charge_xnet 20 100 8 120
+drain_frozen 20 100 8
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 20 100 8)"
+ai_norm_ops=$(( c_ops1 - c_ops0 ))
+ai_norm_moved=$(count 24 100 7 minecraft:diamond)
+ai_norm_other=$(count 24 100 7 minecraft:emerald)
+echo "  normal window (differential): $ai_norm_ops paid operation(s): destination got $ai_norm_moved diamond, $ai_norm_other emerald; furnace input $(count 20 101 7 minecraft:emerald), output $(count 20 101 7 minecraft:diamond)"
+[ "$ai_norm_ops" = 10 ] || fail "the 120 FE normal window paid $ai_norm_ops operations, expected exactly 10"
+[ "$ai_norm_moved" = 10 ] || fail "the normal extractor moved $ai_norm_moved diamond from the opposite face, expected exactly 10"
+[ "$ai_norm_other" = 0 ] || fail "the normal extractor moved $ai_norm_other emerald from the entry side, expected exactly 0"
+[ "$(count 20 101 7 minecraft:emerald)" = 6 ] || fail "the furnace input changed across the normal window ($(count 20 101 7 minecraft:emerald) emerald left, expected 6)"
+
+echo "== AJ: the advanced inserter's access side =="
+# The destination call site of `getAccessSide` (`ItemChannelSettings.java:349`,
+# `getItemHandlerAt(consumer.getConnectedEntity(), getAccessSide(consumer))`):
+# AI proved the extractor arm (`:226`); this proves the inserter. The same
+# side-sensitive furnace fixture: its top face reaches only the input slot (0),
+# its bottom face the output (2) and fuel (1) slots. The advanced inserter sits
+# below the furnace with its entry side `up`, so its access side is the top face
+# while a normal connector's is the bottom face.
+ctl command "execute in minecraft:the_end run fill 29 100 13 35 102 15 minecraft:air" >/dev/null
+block_at 30 14 xnet:advanced_connector
+ctl command "execute in minecraft:the_end run setblock 30 101 14 minecraft:furnace" >/dev/null
+block_at 30 15 xnet:controller
+block_at 31 14 xnet:netcable
+block_at 32 14 xnet:netcable
+block_at 33 14 xnet:connector
+block_at 34 14 minecraft:chest
+ctl wait 8
+state=$(ctl block 30 100 14 | jq -r '.state // .name // "unknown"')
+echo "  inserter connector at 30,100,14: $state"
+case "$state" in xnet:advanced_connector*) ;; *) fail "the advanced inserter connector did not register: $state" ;; esac
+state=$(ctl block 30 101 14 | jq -r '.state // .name // "unknown"')
+echo "  side-sensitive fixture at 30,101,14: $state"
+case "$state" in minecraft:furnace*) ;; *) fail "the furnace fixture did not register: $state" ;; esac
+# The input slot stays empty (an occupied slot of another item refuses the
+# insert); the fuel and output slots are seeded so the refused bottom face
+# would show if it were reached.
+ctl command 'execute in minecraft:the_end run data merge block 30 101 14 {Items:[{Slot:1b,id:"minecraft:coal",count:3},{Slot:2b,id:"minecraft:gold_ingot",count:7}]}' >/dev/null
+fresh_chest 34 14
+ctl container 34 100 14 minecraft:emerald 16 >/dev/null
+ctl wait 3
+echo "  furnace seeded: input empty, fuel $(count 30 101 14 minecraft:coal) coal, output $(count 30 101 14 minecraft:gold_ingot) gold; source chest $(count 34 100 14 minecraft:emerald) emerald"
+echo "  furnace slots after seeding: $(ctl container 30 101 14 | jq -c '.slots')"
+say "xnet channel 30 100 15 0 item"
+ctl wait 2 >/dev/null
+say "xnet connector 30 100 15 0 33 100 14 east ext"
+ctl wait 2 >/dev/null
+say "xnet connector 30 100 15 0 30 100 14 up ins"
+ctl wait 3 >/dev/null
+expect_info 30 100 15 "33,100,14 east extract, 1 item every 10 ticks"
+expect_info 30 100 15 "30,100,14 up insert, 1 item every 10 ticks"
+echo "  furnace slots before the advanced window: $(ctl container 30 101 14 | jq -c '.slots')"
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 30 100 15)"
+[ "$c_held0" = 0 ] || fail "the inserter accessside controller was not at 0 FE before the advanced window ($c_held0)"
+charge_xnet 30 100 15 120
+drain_frozen 30 100 15
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 30 100 15)"
+aj_ops=$(( c_ops1 - c_ops0 ))
+# Item-based reads, not slot-indexed ones: emerald is accepted only by the
+# furnace's top face (input slot 0) - the bottom face's fuel slot takes fuel
+# and the output slot refuses everything - so 10 emerald anywhere in the
+# furnace proves the top face was reached, and the seeded coal/gold staying
+# proves the bottom face was not.
+aj_furnace=$(count 30 101 14 minecraft:emerald)
+aj_fuel=$(count 30 101 14 minecraft:coal)
+aj_out=$(count 30 101 14 minecraft:gold_ingot)
+aj_left=$(count 34 100 14 minecraft:emerald)
+echo "  furnace slots after the advanced window: $(ctl container 30 101 14 | jq -c '.slots')"
+echo "  fixture after the advanced window: $(ctl block 30 101 14 | jq -r '.state // .name // "unknown"')"
+echo "  advanced window: $aj_ops paid operation(s): furnace got $aj_furnace emerald (entry side), fuel $aj_fuel coal, output $aj_out gold (refused side), source left $aj_left"
+if [ "$SELFTEST" = accessside-insert ]; then
+    fail "SELFTEST: the advanced inserter delivered $aj_furnace emerald(s) to the entry-side input and left $aj_fuel coal + $aj_out gold in the refused opposite-face slots in $aj_ops paid operation(s), so the check is alive"
+fi
+[ "$aj_ops" = 10 ] || fail "the 120 FE window paid $aj_ops advanced inserter operations, expected exactly 10"
+[ "$aj_furnace" = 10 ] || fail "the advanced inserter delivered $aj_furnace emerald to the entry-side input, expected exactly 10"
+[ "$aj_fuel" = 3 ] || fail "the refused fuel slot changed ($aj_fuel coal left, expected 3)"
+[ "$aj_out" = 7 ] || fail "the refused output slot changed ($aj_out gold left, expected 7)"
+[ "$aj_left" = 6 ] || fail "the source chest holds $aj_left emerald after the window, expected 6"
+# The differential: the same entry on a normal connector reaches the opposite
+# face, whose slots refuse emerald, so the item never leaves the source and the
+# furnace keeps what the advanced window delivered.
+fresh_chest 34 14
+ctl container 34 100 14 minecraft:emerald 16 >/dev/null
+block_at 30 14 xnet:connector
+ctl wait 4
+aj_norm_before=$(count 30 101 14 minecraft:emerald)
+read -r c_held0 c_ops0 c_tick0 <<< "$(snap_energy 30 100 15)"
+[ "$c_held0" = 0 ] || fail "the normal inserter differential controller was not at 0 FE ($c_held0)"
+charge_xnet 30 100 15 120
+drain_frozen 30 100 15
+read -r c_held1 c_ops1 c_tick1 <<< "$(snap_energy 30 100 15)"
+aj_norm_ops=$(( c_ops1 - c_ops0 ))
+aj_norm_furnace=$(count 30 101 14 minecraft:emerald)
+aj_norm_left=$(count 34 100 14 minecraft:emerald)
+echo "  normal window (differential): $aj_norm_ops paid operation(s): furnace emerald $aj_norm_before -> $aj_norm_furnace, source left $aj_norm_left emerald"
+[ "$aj_norm_ops" = 10 ] || fail "the 120 FE normal inserter window paid $aj_norm_ops operations, expected exactly 10"
+[ "$aj_norm_furnace" = "$aj_norm_before" ] || fail "the normal inserter reached the entry side (furnace emerald $aj_norm_before -> $aj_norm_furnace), expected exactly 0 more"
+[ "$aj_norm_left" = 16 ] || fail "the normal inserter moved items ($aj_norm_left emerald left in the source, expected 16)"
 
 echo "== W: red and blue networks touch without joining (colours) =="
 # red net: chest(50,4) - connector_red(51,4) - netcable_red(52,4) -
@@ -2020,6 +3967,27 @@ expect_info 45 101 12 "channel 0 energy, 0 connector(s)"
 ctl close >/dev/null
 ctl wait 5
 
+echo "== AF: the connector name is saved and read back (name) =="
+# Upstream writes ConnectorData.name from GuiConnector's text field; the
+# pin's server-built menu carries clicks only, so /xnet name is the port's
+# GUI stand-in (gate: ports/_shared/evidence/xnet-namefield/gate.log). The
+# name is saved on the connector's block entity; D proves it survives the
+# relaunch, and the second connector is the unnamed differential.
+say "xnet name 1 100 0 Main Intake"
+ctl wait 3 >/dev/null
+expect_info 1 100 0 "name Main Intake"
+expect_info 4 100 0 "name none"
+name_read=$(ctl messages 12 | jq -r '.chat[]' | grep "at 1,100,0: name" | head -1)
+echo "  name read back: $name_read"
+if [ "$SELFTEST" = name ]; then
+    fail "SELFTEST: the connector at 1,100,0 reads back '$name_read' after /xnet name, so the check is alive"
+fi
+say "xnet name 1 100 0 -"
+ctl wait 3 >/dev/null
+expect_info 1 100 0 "name none"
+say "xnet name 1 100 0 Main Intake"
+ctl wait 3 >/dev/null
+
 echo "== D: the channel, its sides and its interval survive a relaunch =="
 ctl quit >/dev/null
 sleep 2
@@ -2027,6 +3995,10 @@ launch
 expect_info 1 100 1 "channel 0 item, 2 connector(s)"
 expect_info 1 100 1 "1,100,0 west extract, 1 item every 10 ticks"
 expect_info 1 100 1 "4,100,0 east insert, 1 item every 10 ticks"
+# The connector name set in AF survived the relaunch too (saved on the
+# connector's block entity), and the unnamed connector is still unnamed.
+expect_info 1 100 0 "name Main Intake"
+expect_info 4 100 0 "name none"
 before=$(count 5 100 0 minecraft:stone)
 refill 0 100 0 4
 for _ in $(seq 1 60); do
@@ -2062,12 +4034,20 @@ if [ "${IF_OK:-0}" = 1 ]; then
 expect_info 57 100 9 "channel 0 fluid, 2 connector(s)"
 expect_info 57 100 9 "57,100,8 west extract, 1000 mB per operation every 20 ticks, priority 0"
 expect_info 57 100 9 "60,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0"
+# The Q3 lane's distribution mode and its speed setting persist too.
+expect_info 9 100 4 "channel 0 fluid, 3 connector(s), roundrobin"
+expect_info 9 100 4 "9,100,5 west extract, 1000 mB per operation every 40 ticks, priority 0"
+# The filter and minmax settings of the Q4 channel survive too.
+expect_info 15 100 7 "18,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0, filter all, minmax 500"
 fi
 
-# The logic channel's kind, sides, threshold and configured level survive it too.
+# The logic channel's kind, sides, threshold and configured level survive it too
+# (only when the ID legs ran: the sibling gate above).
+if [ "${ID_OK:-0}" = 1 ]; then
 expect_info 56 100 1 "channel 0 logic, 2 connector(s)"
-expect_info 56 100 1 "56,100,0 west sensor gt 5"
+expect_info 56 100 1 "56,100,0 west sensor rs gt 5"
 expect_info 56 100 1 "59,100,0 east output 7 direct"
+fi
 
 # The advanced connector's channel, its 5-tick floor and its FE buffer survive it too.
 expect_info 51 100 3 "channel 0 item, 2 connector(s)"
@@ -2094,6 +4074,51 @@ expect_info 48 101 10 "level 0"
 expect_info 45 101 12 "channel 0 energy, 0 connector(s)"
 expect_info 51 100 6 "colour blue"
 expect_info 51 100 6 "channel 0 item, 2 connector(s)"
+
+echo "== AE: the connector screen toggles a side (connector-screen) =="
+# The A-phase west connector (1,100,0) carries channel 0 west extract.
+# Its screen lists the six sides by arm state; one click on the west
+# slot toggles that arm (parsed redraw + block state + info sides
+# line), a second click restores it.
+ctl command "execute in minecraft:the_end run tp @s 1.5 101 1.5" >/dev/null
+ctl wait 10
+ctl look-at block 1 100 0 >/dev/null
+ctl wait 5
+west_before=$(ctl block 1 100 0 | jq -r '.state' | grep -o 'west=[a-z]*' | cut -d= -f2)
+echo "  west arm before: $west_before"
+ctl interact 1 100 0 >/dev/null
+ctl wait 15
+screen_json=$(ctl screen)
+echo "  screen: $screen_json"
+case "$screen_json" in *"XNet Connector"*) ;; *) fail "the connector screen did not open with its title (screen: $screen_json)" ;; esac
+slot_item() { ctl screen | jq -r --argjson n "$1" '[.slots[] | select(.slot >= 300)] | sort_by(.slot)[$n].item // "none"'; }
+s_west=$(slot_item 4)
+echo "  menu west slot (4): $s_west"
+if [ "$west_before" = true ]; then want_west="minecraft:lime_dye"; want_after="minecraft:gray_dye"; want_after_state="west=false"; else want_west="minecraft:gray_dye"; want_after="minecraft:lime_dye"; want_after_state="west=true"; fi
+[ "$s_west" = "$want_west" ] || fail "west slot is $s_west, expected $want_west for west=$west_before"
+expect_info 1 100 0 "west=$west_before"
+west_slot=$(ctl screen | jq -r '[.slots[] | select(.slot >= 300)] | sort_by(.slot)[4].slot // -1')
+[ "$west_slot" != "-1" ] || fail "no west slot to click in the connector screen"
+ctl click-slot "$west_slot" >/dev/null
+ctl wait 15
+s_west_after=$(slot_item 4)
+west_after=$(ctl block 1 100 0 | jq -r '.state' | grep -o 'west=[a-z]*' | cut -d= -f2)
+echo "  after toggle: slot4=$s_west_after west=$west_after"
+if [ "$SELFTEST" = connector-screen ]; then
+    fail "SELFTEST: after the west-slot click the connector screen slot shows $s_west_after with west=$west_after, so the check is alive"
+fi
+[ "$s_west_after" = "$want_after" ] || fail "the connector menu did not redraw after the toggle (slot4=$s_west_after, expected $want_after)"
+[ "$west_after" != "$west_before" ] || fail "the west arm did not toggle (still $west_after)"
+expect_info 1 100 0 "$want_after_state"
+ctl screenshot "$(dirname "$SOCK")/xnet-connectorscreen.png" >/dev/null
+echo "  screenshot: $(dirname "$SOCK")/xnet-connectorscreen.png"
+ctl click-slot "$west_slot" >/dev/null
+ctl wait 15
+west_restored=$(ctl block 1 100 0 | jq -r '.state' | grep -o 'west=[a-z]*' | cut -d= -f2)
+echo "  after toggle-back: west=$west_restored"
+[ "$west_restored" = "$west_before" ] || fail "the toggle-back did not restore west=$west_before (got $west_restored)"
+ctl close >/dev/null
+ctl wait 5
 
 echo "== P: the carried ids, recipes, loot and tags (the parity rule) =="
 echo "  every carried item is give-able and reads back"
@@ -2351,6 +4376,10 @@ echo "  24/24 loot tables drop their item"
 
 echo "== E: one package — the .hmod carries the content and the code =="
 [ ! -e "$PORT/xnet.hnmod" ] || fail "the retired .hnmod is still in the port"
+# An explicit precondition, not a python traceback: the delivered package must
+# be at the port root (the hosted workflow builds it in-workflow when the
+# branch carries none, detected from this line).
+[ -f "$PORT/xnet.hmod" ] || fail "missing the package $PORT/xnet.hmod (the hosted workflow builds it: cargo horizon-mod build)"
 python3 - "$PORT/xnet.hmod" "$PORT/src/runtime.rs" <<'PY'
 import hashlib
 import sys
@@ -2387,4 +4416,9 @@ if packed != on_disk:
 print(f"  {package}: {len(names)} entries, src/runtime.rs sha256 {packed}")
 PY
 
-echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a logic channel drove its sink to the configured redstoneOut 7 parsed from the reader cable with the source at level 12 over a gt 5 sensor (the buffer dropping only 1 FE a tick and the paid-operation counter unmoved), fell to 0 below threshold and resumed on restore, an advanced connector extractor at the 5-tick floor moved exactly 20 stone in a 100-tick window where the normal connector at its 10-tick floor moved exactly 10 (a request for 5 on the normal side clamped to 10 in its readout), and its own FE buffer held exactly 500000/500000 FE with an overcharge refused, red and blue networks whose cables touch each other stayed separate (each controller inheriting its own colour, exactly 10 stone moved in each colour's own sink and none across), yellow touching blue and green touching red did the same with exact windows and distinct colour info lines while a routing run inherited only colour routing on its own positions, an advanced yellow extractor touching blue moved exactly 20 stone in 20 paid operations at the 5-tick floor with its buffer holding exactly 500000/500000 FE and an advanced routing run inheriting only colour routing, a router publishing blue bridged a routing channel to exactly 10 stone into the blue sink with none to red and switching the published colour moved the next window exactly to red, and blue published wirelessly with tier-1 antennas and no wired path did the same exactly with the switch following to red, a facaded cable still routed exactly 10 in its colour and a redstone proxy set to level 7 lit its lamp exactly while a stone differential stayed dark and clearing it darkened the lamp, the controller screen listed its configured channel kind in slot 0 and one click cycled it to energy with the menu redrawn and the readout changed exactly, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source"
+if [ "$PARENT_OK" = 1 ]; then
+    recipe_claim="every carried recipe crafted with its declared id and count and its ingredients consumed, the controller included in the two-package game (rftoolsbase content as the second --dev-mod) crafting x1 from rftoolsbase:machine_frame with every ingredient consumed to zero while a stone centre and a stick crafted nothing"
+else
+    recipe_claim="every self-contained carried recipe crafted with its declared id and count and its ingredients consumed (the controller, router, wireless router and redstone proxy recipes need the parent's rftoolsbase:machine_frame, absent here, and were skipped)"
+fi
+echo "PASS: an item channel moved 20 stone through a cable run from one connector to the other at the jar's default one item per 10 ticks, /xnet speed 40 slowed it to one per 40 ticks, a whitelist and a blacklist filter each decided what it took, the higher-priority inserter took the items and the lower one only after the priorities changed, stack mode moved a whole slot in one operation where single moves one, count mode 16 moved sixteen an operation, a stock of 5 capped the destination and a keep of 5 held the source, round robin used both inserters while priority filled one, an unknown stack mode was refused, the controller's buffer dropped by exactly one FE a tick plus two FE a paid operation over a tick-stamped window at one enabled channel, stopped at zero with the source keeping its stone and resumed after a 500 FE charge through its energy capability, the channel and its stack and distribution modes survived a relaunch, an energy channel moved exactly 100 FE per paid tick from a charged flux storage to an empty one (source lost equals sink gained, the controller buffer dropping only its 1+2 FE per tick), stopped at a drained source and resumed on a capability recharge while an extractor on a charged receive-only controller moved nothing, a fluid channel moved exactly 1000 mB per paid operation (one every 20 ticks at the default speed) from a seeded industrialforegoing rancher tank to an empty one (source lost equals sink gained, an 88 FE window paying exactly 80 channel ticks plus 4 operations), stopped at a drained 250 mB source and resumed exactly on reseeding, a logic channel drove its sink to the configured redstoneOut 7 parsed from the reader cable with the source at level 12 over a gt 5 sensor (the buffer dropping only 1 FE a tick and the paid-operation counter unmoved), fell to 0 below threshold and resumed on restore, an advanced connector extractor at the 5-tick floor moved exactly 20 stone in a 100-tick window where the normal connector at its 10-tick floor moved exactly 10 (a request for 5 on the normal side clamped to 10 in its readout), and its own FE buffer held exactly 500000/500000 FE with an overcharge refused, red and blue networks whose cables touch each other stayed separate (each controller inheriting its own colour, exactly 10 stone moved in each colour's own sink and none across), yellow touching blue and green touching red did the same with exact windows and distinct colour info lines while a routing run inherited only colour routing on its own positions, an advanced yellow extractor touching blue moved exactly 20 stone in 20 paid operations at the 5-tick floor with its buffer holding exactly 500000/500000 FE and an advanced routing run inheriting only colour routing, a router publishing blue bridged a routing channel to exactly 10 stone into the blue sink with none to red and switching the published colour moved the next window exactly to red, and blue published wirelessly with tier-1 antennas and no wired path did the same exactly with the switch following to red, a facaded cable still routed exactly 10 in its colour and a redstone proxy set to level 7 lit its lamp exactly while a stone differential stayed dark and clearing it darkened the lamp, the controller screen listed its configured channel kind in slot 0 and one click cycled it to energy with the menu redrawn and the readout changed exactly, the connector screen listed its six sides by arm state and one click toggled the west arm with redraw and readout changed exactly and back, a network with no controller / a controller that touches only a cable / a full destination moved nothing and lost nothing, the three carried items gave and read back while the two cable blocks refused an item id and an unknown id was refused, the controller item placed its block, the item, block and vanilla tags matched what they list with dirt negatives, $recipe_claim, the blue items placed their connector and cable blocks where a plain paper item placed nothing, every loot table dropped the item it declares, and the one delivered .hmod carried the content and the code together, with the packaged runtime.rs byte-identical to its source, and the connector name set by command read back exactly, cleared, and kept across the relaunch while a second connector stayed unnamed, an advanced connector carried exactly 100000 FE a paid energy tick from a herculean flux storage where the normal connector's clamped request carried 10000, and its fluid side moved exactly 5000 mB in one operation where the normal connector's clamped request moved 1000, a fresh fluid channel distributed round robin by default (four paid operations split exactly 2000/2000 mB across two sinks where priority filled one with all 4000), and /xnet speed 40 halved its extractor's due operations (one operation in the 44 FE window where the default pays two), a fluid filter naming the source's fluid kept the channel moving while a filter for a fluid it did not hold moved exactly 0 mB in a window that still paid its operations, minmax 5000 on an 8,000 mB extractor kept exactly 5000 mB, and minmax 500 on both inserters stocked each sink to exactly 500 mB, an advanced item extractor reached its entry side (10 emerald moved from a furnace's top face, exactly 0 diamond from the refused bottom face) where the same entry on a normal connector reached the opposite face (10 diamond, 0 emerald), an energy-mode logic sensor over a flux storage holding 1000 FE drove its DIRECT output to the configured 7 parsed from the reader cable, dropped it to 0 with the threshold above the stored amount, and resumed on restore, a logic channel's red sensor set only its own colour bit so a DIRECT output on input1 red drove the configured 7 parsed from the reader cable while INVERTED drove 0 on the same sensor state and an input on an unset colour drove 0, the two-input filters answered from both bits (AND 0 with the second channel unset and OR 7; with both set AND 7 and XOR 0), a latch held its 7 across the falling edge and flipped back on the second rising edge, a counter of 2 moved one stone on every second rising edge (none after one, one after two, one after three, two after four), a timer moved about twice the stone at holder 5 than at holder 10 in the same window, and an impulse held the output 7 after its input fell until its duration ran out while the same fall without impulse dropped at once, an item channel's extract cursor started FIRST at slot 0 on every operation (the second source slot stayed untouched) while ORDER alternated so both slots drained, and RND over twenty operations drained both, each counted from the destination chest)"

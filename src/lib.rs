@@ -25,8 +25,8 @@ use mod_api::{
 };
 
 use crate::network::{
-    AdvancedConnectorEntity, ConnectorSignal, ControllerClick, ControllerEntity, Controllers,
-    FacadeEntity, ProxyEntity, RouterEntity, WirelessRouterEntity,
+    AdvancedConnectorEntity, ConnectorClick, ConnectorEntity, ConnectorSignal, ControllerClick,
+    ControllerEntity, Controllers, FacadeEntity, ProxyEntity, RouterEntity, WirelessRouterEntity,
 };
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
@@ -126,6 +126,22 @@ impl Hooks for Mod {
             ])
             .build();
         let _ = registrar.block_entity_part(&advanced_kind, AdvancedConnectorEntity);
+        // The connector's name (`ConnectorData.name`, upstream's connector GUI
+        // text field, here `/xnet name`): every connector block saves it in a
+        // block entity. The five normal connectors get their own type; the
+        // advanced ones share the part on theirs.
+        let connector_kind = registrar
+            .block_entity_type("connector")
+            .blocks(&[
+                "connector",
+                "connector_red",
+                "connector_yellow",
+                "connector_green",
+                "connector_routing",
+            ])
+            .build();
+        let _ = registrar.block_entity_part(&connector_kind, ConnectorEntity);
+        let _ = registrar.block_entity_part(&advanced_kind, ConnectorEntity);
         // The router (`TileEntityRouter` upstream): its own block-entity
         // type with a passive part; the published colour it saves is
         // written by `/xnet publish` from the level tick's command path,
@@ -164,16 +180,34 @@ impl Hooks for Mod {
             .block_entity_type("redstone_proxy")
             .blocks(&["redstone_proxy", "redstone_proxy_upd"])
             .build();
-        let _ = registrar.block_entity_part(
-            &proxy_kind,
-            ProxyEntity::new(Arc::clone(&self.controllers)),
-        );
+        let _ = registrar
+            .block_entity_part(&proxy_kind, ProxyEntity::new(Arc::clone(&self.controllers)));
         // The controller screen: a click part on the controller block
         // opens its channel menu (upstream's controller GUI open).
         registrar.block_part(
             controller,
             ControllerClick::new(Arc::clone(&self.controllers)),
         );
+        // The connector screen: the same click part shape on every
+        // connector block, normal and advanced, all colours.
+        for connector_id in [
+            "xnet:connector",
+            "xnet:connector_red",
+            "xnet:connector_yellow",
+            "xnet:connector_green",
+            "xnet:connector_routing",
+            "xnet:advanced_connector",
+            "xnet:advanced_connector_red",
+            "xnet:advanced_connector_yellow",
+            "xnet:advanced_connector_green",
+            "xnet:advanced_connector_routing",
+        ] {
+            let connector = registrar.block_key(connector_id);
+            registrar.block_part(
+                connector,
+                ConnectorClick::new(Arc::clone(&self.controllers)),
+            );
+        }
     }
 
     /// A sneaking click must still reach the controller's screen part,
@@ -183,7 +217,7 @@ impl Hooks for Mod {
         if let HostSide::Server(server) = host {
             let click = event.click;
             if let Some(level) = server.level(click.dimension.key().id())
-                && network::is_controller_at(&*server, level, click.pos)
+                && network::is_screen_block_at(&*server, level, click.pos)
             {
                 *event.use_block = TriState::True;
             }
@@ -191,14 +225,17 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
-    /// A screen click: cycle the bound channel's kind and redraw.
+    /// A screen click: cycle the bound channel (controller screen) or
+    /// toggle the bound side (connector screen), then redraw.
     fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
         network::on_menu_clicked(host, &self.controllers, event);
+        network::on_connector_menu_clicked(host, &self.controllers, event);
     }
 
     /// A screen close: forget its binding.
     fn menu_closed(&self, _host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
         network::on_menu_closed(&self.controllers, event);
+        network::on_connector_menu_closed(&self.controllers, event);
     }
 
     /// After the level's tick: run every item channel of the controllers that
