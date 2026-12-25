@@ -9,32 +9,48 @@
 // extractors that are due, handing one item per operation to the channel's
 // inserters, highest priority first.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use mod_api::{
     BlockClick, BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent, BlockKey, BlockPart,
     BlockSignalEvent, BlockState, BlockUpdateFlags, Capability, Command, CommandArgumentValue,
-    CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow, Host, HostTransaction,
-    Identifier, InteractionResult, ItemStack, ITEMS, HostBlockStates, IsSignalSourceEvent,
-    ItemResource, LevelHost, LevelRef, MenuClickedEvent, MenuClosedEvent, MenuReplace,
-    MenuSlotBacking, NeighbourUpdate, RegisterCommandsEvent, ResourceHandler, ServerHost, Tag,
-    Text, UseItemOnEvent, UseWithoutItemEvent, move_energy, move_resources,
+    CommandInvocation, Compound, Direction, ENERGY, FLUIDS, Flow, FluidKey, FluidResource, Host,
+    HostBlockStates, HostTransaction, ITEMS, Identifier, InteractionResult, IsSignalSourceEvent,
+    ItemKey, ItemResource, ItemStack, LevelHost, LevelRef, MenuClickedEvent, MenuClosedEvent,
+    MenuReplace, MenuSlotBacking, NeighbourUpdate, RegisterCommandsEvent, ResourceHandler,
+    ServerHost, SetPlacedByEvent, StateForPlacementEvent, Tag, Tags, Text, UseItemOnEvent,
+    UseWithoutItemEvent, move_energy, move_resources,
 };
 
 use crate::runtime::{
-    ADVANCED_CONNECTOR_CAPACITY_FE, CHANNEL_COST_FE_PER_TICK, CONTROLLER_CAPACITY_FE,
-    CONTROLLER_MAX_RECEIVE_FE, CableColor, Channel, ChannelMode, ChannelType, Controller,
-    EnergyEntry, EnergySettings, Entry, FACE_COUNT, FACE_NAMES, FluidEntry, FluidSettings,
-    ItemSettings, LogicEntry, LogicRole, LogicSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS,
-    MAX_NETWORK_VISITS, OPERATION_CAPACITY, OPERATION_COST_FE, Pos, SINGLE_AMOUNT, SensorOperator,
-    StackMode, TransferMode, channel_logic_bit, clamp_speed, consume, destination_plan,
-    diagnostics_permitted, enabled_channels, energy_extractors, energy_inserters, energy_offer,
-    face_named, face_normal, fluid_extractors, fluid_inserters, fluid_interval, fluid_offer,
-    antenna_range, channel_slot_item, clamp_proxy_level, cycle_channel_kind, is_operation_tick,
-    next_offset, on_network, opposite, parse_published,
-    phase_of, prune_known, routes_through, same_network_colour, screen_channel, step,
-    walk_network, wireless_in_range,
+    ADVANCED_CONNECTOR_CAPACITY_FE, CHANNEL_COST_FE_PER_TICK, CONNECTOR_FILTER_SLOT_START,
+    CONNECTOR_MENU_ROWS, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE, CableColor, Channel,
+    ChannelMode, ChannelType, ClipboardAction, Controller, EnergyEntry, EnergySettings, Entry,
+    ExtractMode, FACE_COUNT, FACE_NAMES, FILTER_SLOT_START, FilterClick, FilterStack, FluidEntry,
+    FluidSettings, INDEX_SLOT_START, INDEXED_FILTER_SLOTS, ItemSettings, LogicColour, LogicEntry,
+    LogicFilter, LogicOutputState, LogicRole, LogicSettings, MAX_CHANNELS, MAX_KNOWN_CONTROLLERS,
+    MAX_NETWORK_VISITS, MENU_ROWS, NORTH, NameEdit, OPERATION_CAPACITY, OPERATION_COST_FE, Pos,
+    PulseCounter, RsMode, SINGLE_AMOUNT, ScreenClick, SensorMode, SensorOperator, StackMode,
+    TransferMode, WIRELESS_ROUTER_CAPACITY_FE, access_side, antenna_range, blacklist_click,
+    channel_logic_colors, channel_slot_item, clamp_proxy_level, clamp_rate, clamp_speed,
+    clipboard_action, colour_names, consume, controller_colors, controller_error,
+    controller_facing, cycle_channel_kind, destination_plan, diagnostics_permitted, drop_click,
+    enabled_channels, energy_extract_limit, energy_extractors, energy_insert_limit,
+    energy_inserters, energy_offer, extract_seed, face_named, face_normal, filter_click,
+    fluid_destination_plan, fluid_extract_limit, fluid_extractors, fluid_insert_limit,
+    fluid_interval, fluid_offer, fluid_speed_for, index_click, indexed_filter_after,
+    indexed_filter_for, is_operation_tick, match_color, matching_fluid, matching_items, name_line,
+    next_offset, next_random, on_network, opposite, parse_access, parse_name, parse_published,
+    pasted_channel, phase_of, prune_known, publish_cycle, removed_channel, routes_through, rs_gate,
+    same_network_colour, screen_channel, screen_click, screen_connector_filter_slot,
+    screen_filter_slot, screen_index_slot, screen_side, side_mode_click, side_priority_click,
+    side_slot_item, slot_walk, start_extract_index, step, toggle_side, toggled_channel,
+    toggled_mode, walk_network, wireless_in_range, wireless_owner_key, wireless_publish_cost,
+    wireless_visible,
+};
+use crate::runtime::{
+    CONNECTOR_SIDES, held_item, saved_sides, side_enabled, side_with, toggle_state,
 };
 
 /// The controller block (and its item).
@@ -162,6 +178,26 @@ impl Keys {
     }
 }
 
+/// One item extractor's extract-mode cursor: the slot upstream remembers in
+/// `extractIndices` (`ItemChannelSettings:86,151-155`) and the state of its
+/// RND sequence.
+#[derive(Debug, Clone, Copy)]
+struct ExtractCursor {
+    index: usize,
+    rnd: u64,
+}
+
+impl ExtractCursor {
+    /// A fresh cursor at slot 0, its RND sequence seeded from the connector's
+    /// position so the sequence is reproducible and per-extractor.
+    fn new(connector: Pos) -> Self {
+        ExtractCursor {
+            index: 0,
+            rnd: extract_seed(connector),
+        }
+    }
+}
+
 /// Controllers known to the level tick, per level.
 ///
 /// `pending` is drained at the end of each level tick. `known` keeps every
@@ -177,6 +213,13 @@ pub(crate) struct Controllers {
     /// memory. A write into the block entity from the pass would be reverted at this
     /// pin, and upstream's offset restarts at zero on load too.
     offsets: HashMap<(LevelRef, Pos, usize), usize>,
+    /// Each item extractor's extract-mode cursor, upstream's
+    /// `ItemChannelSettings.extractIndices` (saved in the channel's NBT there),
+    /// keyed by controller, channel and connector - its `ConsumerId` - with the
+    /// RND sequence's state. Session state: a block-entity write inside the tick
+    /// is reverted at this pin, and the indices start at zero on load as the
+    /// jar's map does.
+    extract_cursors: HashMap<(LevelRef, Pos, usize, Pos), ExtractCursor>,
     /// Paid operation attempts per controller, for the `/xnet info` readout:
     /// session state like the offsets (the buffer itself is saved; the count
     /// of what was spent is a diagnostic, not machine state).
@@ -193,6 +236,33 @@ pub(crate) struct Controllers {
     /// must fall silent on the next tick instead of holding its last level
     /// forever, and this set is what the pass zeroes.
     logic_outputs: HashMap<(LevelRef, Pos, usize), BTreeSet<(Pos, usize)>>,
+    /// The runtime state of each logic output, by controller, channel,
+    /// connector and side: upstream keeps it on the connector's settings and
+    /// saves it in its NBT (`RSOutput.java:36-41`, `:244-258`), but a
+    /// block-entity write inside a tick is reverted at this pin, so the port
+    /// keeps it here (the round-robin offsets' precedent); it starts fresh
+    /// on load, as the jar's constructor does.
+    logic_state: HashMap<(LevelRef, Pos, usize, Pos, usize), LogicOutputState>,
+    /// The redstone pulse counter at each connector a gate consults:
+    /// upstream's `ConnectorTileEntity.pulseCounter`, which rises on each
+    /// 0 -> >0 edge of the connector's power (`:156-162`). Session state:
+    /// upstream saves it in the connector's NBT, but a block-entity write
+    /// inside the tick is reverted at this pin.
+    pulses: HashMap<(LevelRef, Pos), PulseCounter>,
+    /// Each gated entry's previous pulse count, upstream's
+    /// `AbstractConnectorSettings.prevPulse` (saved in its NBT upstream):
+    /// session state for the same reason, so it starts equal to the counter
+    /// on load instead of firing a false pulse.
+    prev_pulses: HashMap<(LevelRef, Pos, usize, Pos, usize), u32>,
+    /// The controller's derived colour mask, upstream's `ControllerData.colors`
+    /// (recomputed every tick from the enabled channels' `getColors()`,
+    /// `TileEntityController.java:295-307`): session state, because a
+    /// block-entity write inside the tick is reverted at this pin. It starts at
+    /// 0 on load, where the jar's saved value would persist until the first tick.
+    colours: HashMap<(LevelRef, Pos), u16>,
+    /// Each logic channel's sensor-derived colour mask from its last tick,
+    /// upstream's `LogicChannelSettings.colors` field (saved in its NBT there).
+    logic_colours: HashMap<(LevelRef, Pos, usize), u16>,
     /// Redstone proxies queued by their block-entity tick for the
     /// level-tick mirror pass (their saved level re-enters the power
     /// map after a relaunch, when the session mirror is empty).
@@ -200,6 +270,23 @@ pub(crate) struct Controllers {
     /// Open controller screens by player: window id, controller
     /// position and dimension id (the elevatorid options-menu pattern).
     menus: HashMap<u128, (i32, Pos, String)>,
+    /// Open connector screens by player: window id, connector
+    /// position and dimension id.
+    conn_menus: HashMap<u128, (i32, Pos, String)>,
+    /// The controller screen's channel clipboard, upstream's system clipboard
+    /// for a copied channel (`GuiController.toClipboard`): one saved channel
+    /// for every screen. Session state like the offsets; a `Channel` clone
+    /// keeps the whole settings object, which `Channel::save`/`load` would not
+    /// (they write the entries of one kind only, not the kind, mode, name or
+    /// switch).
+    channel_clipboard: Option<Channel>,
+    /// The last 10-tick publish cycle each wireless router paid for, by
+    /// router position: upstream pays `Config.wirelessRouterRfPerChannel`
+    /// out of the router's own buffer on every cycle it publishes; the port
+    /// pays when the bridge is resolved and remembers the cycle so one cycle
+    /// is paid once. Session state: the buffer is saved, the cycle record is
+    /// not (the jar's `counter` restarts on load too).
+    publish_cycles: HashMap<(LevelRef, Pos), u64>,
 }
 
 impl Controllers {
@@ -219,6 +306,17 @@ impl Controllers {
         self.pending_proxies.entry(level).or_default().insert(pos);
     }
 
+    /// The publish cycle the wireless router at `pos` last paid for.
+    fn paid_publish_cycle(&self, level: LevelRef, pos: Pos) -> Option<u64> {
+        self.publish_cycles.get(&(level, pos)).copied()
+    }
+
+    /// Remember that the wireless router at `pos` paid its publish cost for
+    /// `cycle`.
+    fn remember_publish_cycle(&mut self, level: LevelRef, pos: Pos, cycle: u64) {
+        self.publish_cycles.insert((level, pos), cycle);
+    }
+
     /// The proxies queued for `level`, in position order (empty afterwards).
     fn take_proxies(&mut self, level: LevelRef) -> BTreeSet<Pos> {
         self.pending_proxies.remove(&level).unwrap_or_default()
@@ -232,6 +330,46 @@ impl Controllers {
             .unwrap_or(0)
     }
 
+    /// The controller at `pos`'s derived colour mask, as its last tick left it.
+    fn colour_mask_at(&self, level: LevelRef, pos: Pos) -> u16 {
+        self.colours.get(&(level, pos)).copied().unwrap_or(0)
+    }
+
+    /// Remember the controller's derived colour mask for the next tick.
+    fn remember_colour_mask(&mut self, level: LevelRef, pos: Pos, mask: u16) {
+        self.colours.insert((level, pos), mask);
+    }
+
+    /// Logic channel `channel`'s colour mask from its last tick.
+    fn logic_colours_at(&self, level: LevelRef, pos: Pos, channel: usize) -> u16 {
+        self.logic_colours
+            .get(&(level, pos, channel))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Remember a logic channel's sensor-derived colour mask.
+    fn remember_logic_colours(&mut self, level: LevelRef, pos: Pos, channel: usize, mask: u16) {
+        self.logic_colours.insert((level, pos, channel), mask);
+    }
+
+    /// Recompute the controller at `pos`'s colour mask from its channels, as
+    /// upstream's tick does after its channel loop
+    /// (`TileEntityController.java:295-307`): every enabled channel's
+    /// `getColors()` ORed, which only the logic channel fills (its last tick's
+    /// sensor bits). A disabled channel contributes nothing, as upstream's
+    /// loop never reaches `newcolors |= …` for it.
+    fn derive_colour_mask(&mut self, level: LevelRef, pos: Pos, controller: &Controller) {
+        let mut channels = Vec::with_capacity(MAX_CHANNELS);
+        for (index, channel) in controller.channels() {
+            if !channel.enabled() {
+                continue;
+            }
+            channels.push((channel.kind(), self.logic_colours_at(level, pos, index)));
+        }
+        self.remember_colour_mask(level, pos, controller_colors(channels.into_iter()));
+    }
+
     /// Remember `offset` as channel `channel`'s round-robin offset.
     pub(crate) fn remember_offset(
         &mut self,
@@ -241,6 +379,14 @@ impl Controllers {
         offset: usize,
     ) {
         self.offsets.insert((level, pos, channel), offset);
+    }
+
+    /// One item extractor's cursor, created at its seed on first use.
+    fn extract_cursor(&mut self, key: (LevelRef, Pos, usize, Pos)) -> &mut ExtractCursor {
+        let connector = key.3;
+        self.extract_cursors
+            .entry(key)
+            .or_insert_with(|| ExtractCursor::new(connector))
     }
 
     /// Paid operation attempts of the controller at `pos` this session.
@@ -284,6 +430,36 @@ impl Controllers {
             .unwrap_or_default()
     }
 
+    /// The runtime state of one logic output, created fresh on first use.
+    fn logic_state(
+        &mut self,
+        level: LevelRef,
+        pos: Pos,
+        channel: usize,
+        connector: Pos,
+        side: usize,
+    ) -> &mut LogicOutputState {
+        self.logic_state
+            .entry((level, pos, channel, connector, side))
+            .or_default()
+    }
+
+    /// Observe the power reaching the connector at `pos` and answer its pulse
+    /// count (upstream's `pulseCounter`, one per rising edge).
+    fn observe_pulse(&mut self, level: LevelRef, pos: Pos, power: i32) -> u32 {
+        self.pulses.entry((level, pos)).or_default().observe(power)
+    }
+
+    /// One gated entry's previous pulse count (upstream's `prevPulse`).
+    fn prev_pulse(&self, key: (LevelRef, Pos, usize, Pos, usize)) -> u32 {
+        self.prev_pulses.get(&key).copied().unwrap_or(0)
+    }
+
+    /// Remember one gated entry's consumed pulse count.
+    fn set_prev_pulse(&mut self, key: (LevelRef, Pos, usize, Pos, usize), value: u32) {
+        self.prev_pulses.insert(key, value);
+    }
+
     /// Every controller of `level` seen so far, in position order.
     fn known(&self, level: LevelRef) -> Vec<Pos> {
         self.known
@@ -307,11 +483,23 @@ impl Controllers {
         self.offsets.retain(|(offset_level, pos, _), _| {
             *offset_level != level || live.is_some_and(|live| live.contains(pos))
         });
+        self.extract_cursors.retain(|(cursor_level, pos, _, _), _| {
+            *cursor_level != level || live.is_some_and(|live| live.contains(pos))
+        });
         self.operations.retain(|(ops_level, pos), _| {
             *ops_level != level || live.is_some_and(|live| live.contains(pos))
         });
         self.logic_outputs.retain(|(out_level, pos, _), _| {
             *out_level != level || live.is_some_and(|live| live.contains(pos))
+        });
+        self.logic_state.retain(|(state_level, pos, _, _, _), _| {
+            *state_level != level || live.is_some_and(|live| live.contains(pos))
+        });
+        // The per-entry pulse memory is controller-keyed like the logic state;
+        // the per-connector counters are keyed by the connector itself (the
+        // `power` mirror's shape) and live for the session.
+        self.prev_pulses.retain(|(prev_level, pos, _, _, _), _| {
+            *prev_level != level || live.is_some_and(|live| live.contains(pos))
         });
     }
 }
@@ -346,8 +534,9 @@ pub(crate) struct RouterEntity;
 
 /// The part attached to the wireless router's block entity type: it
 /// never ticks in this port (upstream tick-publishes into a global
-/// registry every 10 ticks paid per channel; the reduced model reads
-/// the saved published colour directly), it only makes the entity
+/// registry every 10 ticks paid per channel; the reduced model resolves
+/// the bridge from the saved published colour and pays that cycle's cost
+/// from the router's own saved FE buffer), it only makes the entity
 /// exist so that state has a compound to live in.
 pub(crate) struct WirelessRouterEntity;
 
@@ -376,6 +565,18 @@ impl BlockPart for FacadeEntity {}
 
 #[mod_api::horizon_part]
 impl BlockEntityPart for FacadeEntity {}
+
+/// The part attached to the connectors' block entity types: it never
+/// ticks; the entity saves the connector's name and its six enabled sides
+/// (upstream's `ConnectorData`, written by `/xnet name` and `/xnet side`
+/// from the connector GUI's text field and direction toggles).
+pub(crate) struct ConnectorEntity;
+
+#[mod_api::horizon_part]
+impl BlockPart for ConnectorEntity {}
+
+#[mod_api::horizon_part]
+impl BlockEntityPart for ConnectorEntity {}
 
 /// The part attached to the redstone proxies' shared block entity
 /// type: it ticks only to queue the proxy for the level-tick mirror
@@ -443,26 +644,529 @@ impl BlockPart for ControllerClick {
     }
 }
 
-/// The screen items for a controller: one slot per channel (0..8 of a
-/// 1-row menu), the item encoding its kind; an unused channel is empty.
-fn screen_items(host: &dyn ServerHost, controller: &Controller) -> Vec<Option<ItemStack>> {
-    let mut items: Vec<Option<ItemStack>> = vec![None; 9];
-    for (index, channel) in controller.channels() {
-        let Some(id) = channel_slot_item(channel.kind()) else {
-            continue;
+/// The placement part on the controller block: it sets the block's `facing`
+/// from the placer's direction (`BaseBlock.getStateForPlacement` in McJtyLib,
+/// `RotationType.ROTATION` -> `OrientationTools.getFacingFromEntity`), so the
+/// front of the model turns toward the player who placed it.
+pub(crate) struct ControllerPlacement;
+
+#[mod_api::horizon_part]
+impl BlockPart for ControllerPlacement {
+    fn state_for_placement(
+        &self,
+        level: &dyn LevelHost,
+        event: &mut StateForPlacementEvent<'_>,
+    ) -> Option<Option<BlockState>> {
+        let face = match event.context.source {
+            mod_api::PlacementSource::Player { yaw, .. } => controller_facing(yaw),
+            // A directional placer (a dispenser) has no view angle; upstream's
+            // null-player branch faces north, and the non-exhaustive enum's
+            // future sources keep that default.
+            _ => NORTH,
         };
+        level
+            .state_with_property(event.state, "facing", FACE_NAMES[face])
+            .map(Some)
+    }
+}
+
+/// The placement part on the wireless router block: it saves the placing
+/// player as the router's owner (upstream's `getOwnerUUID`, which the
+/// wireless channel key carries at publish time), so a player's own
+/// publication is private to them until `/xnet access` makes it public.
+pub(crate) struct WirelessRouterPlacement;
+
+#[mod_api::horizon_part]
+impl BlockPart for WirelessRouterPlacement {
+    fn set_placed_by(&self, host: &mut dyn ServerHost, event: &mut SetPlacedByEvent<'_>) {
+        let Some(placer) = event.placer else {
+            return;
+        };
+        let Some(uuid) = placer.known_uuid(host) else {
+            return;
+        };
+        let Some(entity) = host.block_entity(event.level, event.pos) else {
+            return;
+        };
+        let mut data = Compound::new();
+        // The UUID as 32 lowercase hex digits: one stable text form the
+        // pairing compares and `/xnet owner` accepts back.
+        let hex = format!("{uuid:032x}");
+        data.insert(OWNER_KEY.into(), Tag::String(hex.as_str().into()));
+        let _ = entity.merge_data(host, data);
+    }
+}
+
+/// The click part on every connector block: a right click opens that
+/// connector's screen (upstream's `GuiConnector` open).
+pub(crate) struct ConnectorClick {
+    controllers: Arc<Mutex<Controllers>>,
+}
+
+impl ConnectorClick {
+    pub(crate) fn new(controllers: Arc<Mutex<Controllers>>) -> ConnectorClick {
+        ConnectorClick { controllers }
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for ConnectorClick {
+    fn use_item_on(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut UseItemOnEvent<'_>,
+    ) -> Option<InteractionResult> {
+        open_connector_screen(host, &self.controllers, event.click)
+    }
+
+    fn use_without_item(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut UseWithoutItemEvent<'_>,
+    ) -> Option<InteractionResult> {
+        open_connector_screen(host, &self.controllers, event.click)
+    }
+}
+
+/// Whether `pos` holds a connector of any colour or kind (the blocks
+/// the connector screen attaches to).
+fn is_connector_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> bool {
+    let Some(block) = level.block(host, pos) else {
+        return false;
+    };
+    block == keys.connector
+        || block == keys.connector_red
+        || block == keys.connector_yellow
+        || block == keys.connector_green
+        || block == keys.connector_routing
+        || keys.is_advanced(block)
+}
+
+/// Whether one side of the connector at `pos` is enabled: the bit in its
+/// saved mask (upstream's `ConnectorData.enabled` read through
+/// `ConnectorTileEntity.isEnabled`).
+fn side_enabled_at(host: &dyn Host, level: LevelRef, pos: Pos, face: usize) -> bool {
+    side_enabled(connector_mask_at(host, level, pos), face)
+}
+
+/// The block-entity key a connector saves its six enabled sides under
+/// (upstream's `ConnectorData.enabled` byte, `Constants.TAG_ENABLED`).
+const CONNECTOR_SIDES_KEY: &str = "enabled";
+
+/// The enabled-side mask saved on the connector at `pos`: all six sides on
+/// when the key is absent (upstream's `ConnectorData.EMPTY`), only the six
+/// side bits kept from a saved value.
+fn connector_mask_at(host: &dyn Host, level: LevelRef, pos: Pos) -> u8 {
+    let saved = host
+        .block_entity(level, pos)
+        .and_then(|entity| entity.data(host))
+        .and_then(|data| match data.get(&CONNECTOR_SIDES_KEY.into()) {
+            Some(Tag::Byte(value)) => Some(i64::from(*value)),
+            Some(Tag::Short(value)) => Some(i64::from(*value)),
+            Some(Tag::Int(value)) => Some(i64::from(*value)),
+            Some(Tag::Long(value)) => Some(*value),
+            _ => None,
+        });
+    saved_sides(saved)
+}
+
+/// Save one connector's enabled-side mask, merging only that key (as
+/// `/xnet name` merges the name): the connector's other data is untouched.
+fn write_connector_mask(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, mask: u8) -> bool {
+    let Some(entity) = host.block_entity(level, pos) else {
+        return false;
+    };
+    let mut data = Compound::new();
+    data.insert(
+        CONNECTOR_SIDES_KEY.into(),
+        Tag::Byte(i8::try_from(mask & CONNECTOR_SIDES).unwrap_or(0x3f)),
+    );
+    entity.merge_data(host, data).is_ok()
+}
+
+/// Set one connector side on or off: the saved mask bit (upstream's
+/// `ConnectorData.enabled`, the state) and the block's visual arm (upstream
+/// derives the arm from the same mask in `calculateState`). The mask is
+/// written first; the arm is only its display at this port. Answers the new
+/// state, or `None` when the connector refused the write.
+fn set_connector_side(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    face: usize,
+    on: bool,
+) -> Option<bool> {
+    let next = side_with(connector_mask_at(host, level, pos), face, on);
+    if !write_connector_mask(host, level, pos, next) {
+        return None;
+    }
+    let _ = host.set_block_property(pos, FACE_NAMES[face], if on { "true" } else { "false" });
+    Some(side_enabled(next, face))
+}
+
+/// The connector screen items: the first row's slots 0..6 are the six faces,
+/// lime dye for an enabled side, gray dye for a disabled one; the second row's
+/// slots 9..14 are the same sides' filter ghost slots, each showing the first
+/// filter entry of the item channel entries that name it.
+fn connector_screen_items(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    controllers: &Mutex<Controllers>,
+) -> Vec<Option<ItemStack>> {
+    let mut items: Vec<Option<ItemStack>> = vec![None; usize::from(CONNECTOR_MENU_ROWS) * 9];
+    for (face, slot) in items.iter_mut().take(FACE_COUNT).enumerate() {
+        let id = side_slot_item(side_enabled_at(host, level, pos, face));
         if let Ok(parsed) = Identifier::parse(id)
             && let Some(key) = host.item_key(&parsed)
         {
-            items[index] = Some(ItemStack::of(key));
+            *slot = Some(ItemStack::of(key));
+        }
+    }
+    for face in 0..FACE_COUNT {
+        let Some(id) = connector_side_filter(host, level, pos, controllers, face) else {
+            continue;
+        };
+        if let Ok(parsed) = Identifier::parse(&id)
+            && let Some(key) = host.item_key(&parsed)
+        {
+            items[CONNECTOR_FILTER_SLOT_START + face] = Some(ItemStack::of(key));
         }
     }
     items
 }
 
-/// Open the clicked controller's screen on the server: a 1-row menu
-/// whose slots are its channels (upstream's `GuiController`, reduced).
-/// The click is consumed only when the menu actually opened.
+/// The item one connector side's filter ghost slot shows: the first filter
+/// entry of the first item channel entry naming that side, across the
+/// controllers the level tick has seen (upstream keeps the per-side settings
+/// on the controller's channel connector map).
+fn connector_side_filter(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    controllers: &Mutex<Controllers>,
+    face: usize,
+) -> Option<String> {
+    let keys = keys(host)?;
+    for controller_pos in known_controllers(host, &keys, level, controllers) {
+        let Some(controller) = controller_at(host, &keys, level, controller_pos) else {
+            continue;
+        };
+        for (_, channel) in controller.channels() {
+            if let Some(item) = channel
+                .entry(pos, face)
+                .and_then(ItemSettings::first_filter)
+            {
+                return Some(item.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Write one connector side's filter ghost slot: every item channel entry
+/// naming that side (across the controllers the level tick has seen) takes
+/// `item` into its filter list, or loses its list for `None`; each edited
+/// channel's round-robin offset restarts, as upstream's `update` resets it.
+/// Answers whether any entry was written.
+fn write_connector_filter(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    controllers: &Mutex<Controllers>,
+    face: usize,
+    item: Option<&str>,
+) -> bool {
+    let Some(keys) = keys(host) else {
+        return false;
+    };
+    let mut targets = Vec::new();
+    for controller_pos in known_controllers(host, &keys, level, controllers) {
+        let Some(controller) = controller_at(host, &keys, level, controller_pos) else {
+            continue;
+        };
+        for (index, channel) in controller.channels() {
+            if channel.entry(pos, face).is_some() {
+                targets.push((controller_pos, index));
+            }
+        }
+    }
+    let mut written = false;
+    for (controller_pos, index) in targets {
+        let edited = edit_channel(host, level, controller_pos, index, |channel| {
+            let settings = channel.entry(pos, face)?.clone();
+            let settings = match item {
+                Some(item) => settings.with_filter(item),
+                None => settings.without_filters(),
+            };
+            Some(channel.with_entry(Entry {
+                connector: pos,
+                side: face,
+                settings,
+            }))
+        });
+        if edited.is_ok() {
+            reset_offset(controllers, level, controller_pos, index);
+            written = true;
+        }
+    }
+    written
+}
+
+/// Flip one connector side's transfer mode: every item channel entry naming
+/// that side (across the controllers the level tick has seen) switches
+/// insert <-> extract, upstream's `TAG_MODE` choice of the per-side connector
+/// editor. Each edited channel's round-robin offset restarts, as upstream's
+/// `update` resets it. Answers whether any entry was written.
+fn write_connector_mode(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    controllers: &Mutex<Controllers>,
+    face: usize,
+) -> bool {
+    let Some(keys) = keys(host) else {
+        return false;
+    };
+    let mut targets = Vec::new();
+    for controller_pos in known_controllers(host, &keys, level, controllers) {
+        let Some(controller) = controller_at(host, &keys, level, controller_pos) else {
+            continue;
+        };
+        for (index, channel) in controller.channels() {
+            if channel.entry(pos, face).is_some() {
+                targets.push((controller_pos, index));
+            }
+        }
+    }
+    let mut written = false;
+    for (controller_pos, index) in targets {
+        let edited = edit_channel(host, level, controller_pos, index, |channel| {
+            Some(channel.with_side_mode_flipped(pos, face))
+        });
+        if edited.is_ok() {
+            reset_offset(controllers, level, controller_pos, index);
+            written = true;
+        }
+    }
+    written
+}
+
+/// Cycle one connector side's priority: every item channel entry naming that
+/// side (across the controllers the level tick has seen) advances one step of
+/// the connector screen's 0..9 widget cycle, upstream's `TAG_PRIORITY` field
+/// of the per-side connector editor. The channel re-sorts its inserters by
+/// priority on every operation, so the next window reads the new order; the
+/// round-robin offset is left alone, as upstream's `update` leaves it.
+/// Answers whether any entry was written.
+fn write_connector_priority(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    controllers: &Mutex<Controllers>,
+    face: usize,
+) -> bool {
+    let Some(keys) = keys(host) else {
+        return false;
+    };
+    let mut targets = Vec::new();
+    for controller_pos in known_controllers(host, &keys, level, controllers) {
+        let Some(controller) = controller_at(host, &keys, level, controller_pos) else {
+            continue;
+        };
+        for (index, channel) in controller.channels() {
+            if channel.entry(pos, face).is_some() {
+                targets.push((controller_pos, index));
+            }
+        }
+    }
+    let mut written = false;
+    for (controller_pos, index) in targets {
+        let edited = edit_channel(host, level, controller_pos, index, |channel| {
+            Some(channel.with_side_priority_cycled(pos, face))
+        });
+        if edited.is_ok() {
+            written = true;
+        }
+    }
+    written
+}
+
+/// Open the clicked connector's screen on the server.
+fn open_connector_screen(
+    host: &mut dyn ServerHost,
+    controllers: &Mutex<Controllers>,
+    click: &BlockClick<'_>,
+) -> Option<InteractionResult> {
+    let dimension = click.dimension.key().id();
+    let level = host.level(dimension)?;
+    let keys = keys(host)?;
+    if !is_connector_at(host, &keys, level, click.pos) {
+        return None;
+    }
+    let items = connector_screen_items(host, level, click.pos, controllers);
+    let window = match host.open_menu(
+        click.player,
+        CONNECTOR_MENU_ROWS,
+        Text::literal("XNet Connector"),
+        items,
+        MenuReplace::CloseFirst,
+    ) {
+        Ok(Some(window)) => window,
+        _ => return None,
+    };
+    controllers
+        .lock()
+        .expect("the menu lock is held for one insert")
+        .conn_menus
+        .insert(click.player, (window, click.pos, dimension.to_owned()));
+    Some(InteractionResult::SuccessServer)
+}
+
+/// A connector screen click: on a side slot, the plain click toggles the bound
+/// side's arm property (upstream's `CMD_ENABLE` direction toggles), the
+/// shift-left click flips that side's transfer mode (upstream's `TAG_MODE`
+/// INS/EXT choice) and the shift-right click cycles its priority (upstream's
+/// `TAG_PRIORITY` integer field); on a filter ghost slot, write the held or
+/// carried item on that side's entry (the right click clears it), upstream's
+/// per-side ghost filter grid. The menu is redrawn after either.
+pub(crate) fn on_connector_menu_clicked(
+    host: &mut dyn ServerHost,
+    controllers: &Mutex<Controllers>,
+    event: &MenuClickedEvent,
+) {
+    let bound = controllers
+        .lock()
+        .expect("the menu lock is held for one read")
+        .conn_menus
+        .get(&event.uuid)
+        .cloned();
+    let Some((window, pos, dimension)) = bound else {
+        return;
+    };
+    if window != event.window {
+        return;
+    }
+    let Some(menu) = host.menu(event.uuid, window) else {
+        return;
+    };
+    let Ok(slot) = usize::try_from(event.slot) else {
+        return;
+    };
+    let Some(MenuSlotBacking::Native(index)) = menu.slot_backing(host, slot) else {
+        return;
+    };
+    let index = i32::try_from(index).unwrap_or(-1);
+    let Some(level) = host.level(&dimension) else {
+        return;
+    };
+    if let Some(face) = screen_side(index) {
+        if side_priority_click(event.button, event.mode) {
+            if !write_connector_priority(host, level, pos, controllers, face) {
+                return;
+            }
+        } else if side_mode_click(event.button, event.mode) {
+            if !write_connector_mode(host, level, pos, controllers, face) {
+                return;
+            }
+        } else {
+            let next = toggle_side(side_enabled_at(host, level, pos, face));
+            if set_connector_side(host, level, pos, face, next).is_none() {
+                return;
+            }
+        }
+    } else if let Some(face) = screen_connector_filter_slot(index) {
+        // The slot's source: the click's carried stack, or the held item when
+        // the cursor is empty (as on the controller screen).
+        let carried = menu
+            .carried(host)
+            .flatten()
+            .map(|stack| stack.item().id(host));
+        let source = match carried {
+            Some(id) => Some(id),
+            None => held_item_at(host, event.uuid),
+        };
+        let Some(action) = filter_click(event.button, event.mode, source.is_some()) else {
+            return;
+        };
+        let item = match action {
+            FilterClick::Add => source.as_deref(),
+            FilterClick::Clear => None,
+        };
+        if !write_connector_filter(host, level, pos, controllers, face, item) {
+            return;
+        }
+    } else {
+        return;
+    }
+    let items = connector_screen_items(host, level, pos, controllers);
+    let _ = host.menu_set_items(event.uuid, window, items);
+}
+
+/// A connector screen close: forget its binding for that window only.
+pub(crate) fn on_connector_menu_closed(controllers: &Mutex<Controllers>, event: &MenuClosedEvent) {
+    let mut guard = controllers
+        .lock()
+        .expect("the menu lock is held for one forget");
+    if guard
+        .conn_menus
+        .get(&event.uuid)
+        .is_some_and(|(window, _, _)| *window == event.window)
+    {
+        guard.conn_menus.remove(&event.uuid);
+    }
+}
+
+/// The item in the clicked player's main hand: the filter ghost slot's source
+/// when the cursor is empty.
+fn held_item_at(host: &dyn ServerHost, uuid: u128) -> Option<String> {
+    let player = host.player(uuid)?;
+    let selected = player.selected_slot(host)?;
+    let slots: Vec<(u32, String)> = player
+        .inventory_slots(host)?
+        .into_iter()
+        .map(|(slot, stack)| (slot, stack.item().id(host)))
+        .collect();
+    held_item(&slots, selected).map(|id| id.to_string())
+}
+
+/// The screen items for a controller: the first row is one slot per channel,
+/// the item encoding its kind (an unused channel is empty); the second row is
+/// one filter ghost slot per channel, the item its first filter entry; the
+/// third row is the controller's four indexed filter slots, each showing its
+/// first entry.
+fn screen_items(host: &dyn ServerHost, controller: &Controller) -> Vec<Option<ItemStack>> {
+    let mut items: Vec<Option<ItemStack>> = vec![None; INDEX_SLOT_START + INDEXED_FILTER_SLOTS];
+    for (index, channel) in controller.channels() {
+        if let Some(id) = channel_slot_item(channel.kind())
+            && let Ok(parsed) = Identifier::parse(id)
+            && let Some(key) = host.item_key(&parsed)
+        {
+            items[index] = Some(ItemStack::of(key));
+        }
+        if let Some(id) = channel.filter_slot_item()
+            && let Ok(parsed) = Identifier::parse(id)
+            && let Some(key) = host.item_key(&parsed)
+        {
+            items[FILTER_SLOT_START + index] = Some(ItemStack::of(key));
+        }
+    }
+    for (slot, entries) in controller.indexed_filters().iter().enumerate() {
+        if let Some(id) = entries.first()
+            && let Ok(parsed) = Identifier::parse(id)
+            && let Some(key) = host.item_key(&parsed)
+        {
+            items[INDEX_SLOT_START + slot] = Some(ItemStack::of(key));
+        }
+    }
+    items
+}
+
+/// Open the clicked controller's screen on the server: a three-row menu whose
+/// first row is its channels, second row their filter ghost slots and third
+/// row the four indexed filter ghost slots (upstream's `GuiController` plus
+/// its filter-module slots, reduced). The click is consumed only when the menu
+/// actually opened.
 fn open_controller_screen(
     host: &mut dyn ServerHost,
     controllers: &Mutex<Controllers>,
@@ -475,7 +1179,7 @@ fn open_controller_screen(
     let items = screen_items(host, &controller);
     let window = match host.open_menu(
         click.player,
-        1,
+        MENU_ROWS,
         Text::literal("XNet Controller"),
         items,
         MenuReplace::CloseFirst,
@@ -491,10 +1195,20 @@ fn open_controller_screen(
     Some(InteractionResult::SuccessServer)
 }
 
-/// A screen click: cycle the bound channel's kind through the same
-/// save path `/xnet channel` uses, then redraw the menu. Clicks that
-/// are not channel slots (the player's inventory below the menu)
-/// change nothing.
+/// A screen click: on a channel slot, cycle the bound channel's kind on the
+/// left button, flip its own switch on the right, flip its distribution mode
+/// on a shift click, copy or paste on a shift-right click and remove it (back
+/// to none, dropping its entries) on the middle click; on a filter
+/// ghost slot, add the carried item on a left click, empty the filter on a
+/// left click without one or on a right click, advance the item entries'
+/// index choice (Off/1/2/3/4) on a shift click, drop the shown entry on a
+/// shift-right click and flip every item side's blacklist on the middle
+/// click; on an indexed filter ghost
+/// slot, the same add/clear click rule writing the controller's indexed
+/// filter. Every edit goes through the same save path `/xnet channel`,
+/// `/xnet filter` and `/xnet indexfilter` use, then the menu is redrawn.
+/// Clicks that are not channel or filter slots (the player's inventory below
+/// the menu) change nothing.
 pub(crate) fn on_menu_clicked(
     host: &mut dyn ServerHost,
     controllers: &Mutex<Controllers>,
@@ -521,30 +1235,187 @@ pub(crate) fn on_menu_clicked(
     let Some(MenuSlotBacking::Native(index)) = menu.slot_backing(host, slot) else {
         return;
     };
-    let Some(index) = screen_channel(i32::try_from(index).unwrap_or(-1)) else {
-        return;
-    };
+    let index = i32::try_from(index).unwrap_or(-1);
     let Some(level) = host.level(&dimension) else {
         return;
     };
     let Some(keys) = keys(host) else {
         return;
     };
-    let Some(controller) = controller_at(host, &keys, level, pos) else {
+    if let Some(channel_index) = screen_channel(index) {
+        let Some(click) = screen_click(event.button, event.mode) else {
+            return;
+        };
+        let Some(controller) = controller_at(host, &keys, level, pos) else {
+            return;
+        };
+        let Some((_, channel)) = controller.channels().find(|(i, _)| *i == channel_index) else {
+            return;
+        };
+        // The clipboard gesture (shift-right): upstream's channel editor
+        // copies a used channel and pastes onto an unused one.
+        if click == ScreenClick::Clipboard {
+            let saved = {
+                controllers
+                    .lock()
+                    .expect("the clipboard lock is held for one read")
+                    .channel_clipboard
+                    .clone()
+            };
+            match clipboard_action(channel.kind(), saved.is_some()) {
+                Some(ClipboardAction::Copy) => {
+                    controllers
+                        .lock()
+                        .expect("the clipboard lock is held for one write")
+                        .channel_clipboard = Some(channel.clone());
+                    return;
+                }
+                Some(ClipboardAction::Paste) => {
+                    let Some(saved) = saved else { return };
+                    // The paste replaces the channel wholesale, as a kind
+                    // change in `/xnet channel` does: the new settings restart
+                    // the offset and the extract cursors, and a channel that
+                    // stops being logic stops driving its outputs.
+                    if edit_channel(host, level, pos, channel_index, |_| {
+                        Some(pasted_channel(&saved))
+                    })
+                    .is_err()
+                    {
+                        return;
+                    }
+                    reset_offset(controllers, level, pos, channel_index);
+                    reset_extract_cursors(controllers, level, pos, channel_index);
+                    if channel.kind() == ChannelType::Logic {
+                        silence_logic_outputs(host, level, controllers, pos, channel_index);
+                    }
+                }
+                None => return,
+            }
+        } else {
+            let (edited, was_logic) = match click {
+                ScreenClick::CycleKind => {
+                    let next = cycle_channel_kind(channel.kind());
+                    let was_logic = channel.kind() == ChannelType::Logic;
+                    (
+                        edit_channel(host, level, pos, channel_index, |_| {
+                            Some(Channel::new(next))
+                        }),
+                        was_logic,
+                    )
+                }
+                ScreenClick::ToggleEnabled => {
+                    let Some(toggled) = toggled_channel(channel) else {
+                        return;
+                    };
+                    (
+                        edit_channel(host, level, pos, channel_index, |_| Some(toggled)),
+                        false,
+                    )
+                }
+                ScreenClick::ToggleMode => {
+                    let Some(toggled) = toggled_mode(channel) else {
+                        return;
+                    };
+                    (
+                        edit_channel(host, level, pos, channel_index, |_| Some(toggled)),
+                        false,
+                    )
+                }
+                ScreenClick::Remove => {
+                    let was_logic = channel.kind() == ChannelType::Logic;
+                    let removed = removed_channel(channel);
+                    let saved = edit_channel(host, level, pos, channel_index, |_| removed);
+                    (saved, was_logic)
+                }
+                // Handled above.
+                ScreenClick::Clipboard => return,
+            };
+            if edited.is_err() {
+                return;
+            }
+            reset_offset(controllers, level, pos, channel_index);
+            if was_logic {
+                silence_logic_outputs(host, level, controllers, pos, channel_index);
+            }
+        }
+    } else if let Some(channel_index) = screen_filter_slot(index) {
+        let edited = if index_click(event.button, event.mode) {
+            // The shift click carries the item entry's Off/1/2/3/4 index
+            // choice: one click on the slot forwards to every item side's
+            // widget, so each side advances its own cycle.
+            edit_channel(host, level, pos, channel_index, |channel| {
+                Some(channel.with_cycled_filter_index())
+            })
+        } else if drop_click(event.button, event.mode) {
+            // The shift-right click drops the slot's shown entry from every
+            // item side's filter list: upstream's ghost slot empties on a
+            // click without a carried stack, and the settings rebuild their
+            // matcher from what remains.
+            edit_channel(host, level, pos, channel_index, |channel| {
+                Some(channel.with_first_filter_dropped())
+            })
+        } else if blacklist_click(event.button, event.mode) {
+            // The middle click carries the `TAG_BLACKLIST` toggle: upstream's
+            // item connector editor draws it beside the filter grid, and its
+            // `update` stores the boolean and drops the cached matcher, so
+            // every item side's filter flips at once.
+            edit_channel(host, level, pos, channel_index, |channel| {
+                Some(channel.with_toggled_blacklist())
+            })
+        } else {
+            // The filter ghost slot's source: the click's carried stack (a
+            // native menu moves nothing, so the cursor is still what the
+            // player holds when the hook hears the click), or the held item
+            // when the cursor is empty (a screen close returns the cursor
+            // stack to the inventory, so a carried stack cannot reach a menu
+            // opened afterwards).
+            let carried = menu
+                .carried(host)
+                .flatten()
+                .map(|stack| stack.item().id(host));
+            let source = match carried {
+                Some(id) => Some(id),
+                None => held_item_at(host, event.uuid),
+            };
+            let Some(action) = filter_click(event.button, event.mode, source.is_some()) else {
+                return;
+            };
+            let item = match action {
+                FilterClick::Add => source.as_deref(),
+                FilterClick::Clear => None,
+            };
+            edit_channel(host, level, pos, channel_index, |channel| {
+                Some(channel.with_filtered(item))
+            })
+        };
+        if edited.is_err() {
+            return;
+        }
+        reset_offset(controllers, level, pos, channel_index);
+    } else if let Some(slot) = screen_index_slot(index) {
+        // The indexed filter's ghost slot, the same click rule as the channel
+        // filter: a click with an item adds it to the slot, a right click (or
+        // a click without one) empties it. The write merges only that slot's
+        // key, the same path `/xnet indexfilter` uses, so no channel changes.
+        let carried = menu
+            .carried(host)
+            .flatten()
+            .map(|stack| stack.item().id(host));
+        let source = match carried {
+            Some(id) => Some(id),
+            None => held_item_at(host, event.uuid),
+        };
+        let Some(action) = filter_click(event.button, event.mode, source.is_some()) else {
+            return;
+        };
+        let edited = edit_indexed_filter(host, level, pos, slot, |entries| {
+            indexed_filter_after(entries, action, source.as_deref())
+        });
+        if edited.is_err() {
+            return;
+        }
+    } else {
         return;
-    };
-    let Some((_, channel)) = controller.channels().find(|(i, _)| *i == index) else {
-        return;
-    };
-    let next = cycle_channel_kind(channel.kind());
-    let was_logic = channel.kind() == ChannelType::Logic;
-    let edited = edit_channel(host, level, pos, index, |_| Some(Channel::new(next)));
-    if edited.is_err() {
-        return;
-    }
-    reset_offset(controllers, level, pos, index);
-    if was_logic {
-        silence_logic_outputs(host, level, controllers, pos, index);
     }
     let Some(updated) = controller_at(host, &keys, level, pos) else {
         return;
@@ -644,14 +1515,23 @@ impl BlockPart for ConnectorSignal {
     }
 }
 
-/// The three keys one channel saves under: its kind, its connector sides and its
-/// distribution mode.
-fn channel_keys(index: usize) -> (String, String, String) {
+/// The five keys one channel saves under: its kind, its connector sides, its
+/// distribution mode, its own enabled switch and its name (upstream's
+/// `ChannelInfo` codec fields, `ChannelInfo.java:49-54`).
+fn channel_keys(index: usize) -> (String, String, String, String, String) {
     (
         format!("ch{index}.type"),
         format!("ch{index}"),
         format!("ch{index}.mode"),
+        format!("ch{index}.enabled"),
+        format!("ch{index}.name"),
     )
+}
+
+/// The block-entity key one indexed filter slot saves under (upstream's four
+/// filter module slots of the controller).
+fn indexed_filter_key(slot: usize) -> String {
+    format!("filter{slot}")
 }
 
 /// The string a compound holds under `name`, if it holds one.
@@ -662,12 +1542,25 @@ fn text(nbt: &Compound, name: &str) -> Option<String> {
     }
 }
 
+/// The boolean a compound holds under `name`, if it holds one: upstream saves
+/// `ChannelInfo.enabled` as a boolean codec field, which is a byte in NBT. A
+/// missing key answers `default` (an old save keeps the behaviour it had).
+fn flag(nbt: &Compound, name: &str, default: bool) -> bool {
+    match nbt.get(&name.into()) {
+        Some(Tag::Byte(value)) => *value != 0,
+        Some(Tag::Short(value)) => *value != 0,
+        Some(Tag::Int(value)) => *value != 0,
+        Some(Tag::Long(value)) => *value != 0,
+        _ => default,
+    }
+}
+
 /// The channels a controller's block entity holds; a fresh controller has eight
 /// unused ones.
 fn read_controller(nbt: &Compound) -> Controller {
     let mut controller = Controller::new();
     for index in 0..MAX_CHANNELS {
-        let (type_key, entries_key, mode_key) = channel_keys(index);
+        let (type_key, entries_key, mode_key, enabled_key, name_key) = channel_keys(index);
         let Some(kind) = text(nbt, &type_key).and_then(|name| ChannelType::named(&name)) else {
             continue;
         };
@@ -675,10 +1568,35 @@ fn read_controller(nbt: &Compound) -> Controller {
             continue;
         }
         let saved = text(nbt, &entries_key).unwrap_or_default();
-        let mode = text(nbt, &mode_key)
-            .and_then(|name| ChannelMode::named(&name))
+        let channel = Channel::load(kind, &saved);
+        // A missing mode key keeps the kind's own default (a fluid channel is
+        // round robin upstream, `FluidChannelSettings.java:49`).
+        let channel = match text(nbt, &mode_key).and_then(|name| ChannelMode::named(&name)) {
+            Some(mode) => channel.with_mode(mode),
+            None => channel,
+        };
+        // A missing enabled key is an old save, where every typed channel ran.
+        let channel = channel.with_enabled(flag(nbt, &enabled_key, true));
+        // A missing name key is an old save: the codec's own "" default.
+        let channel = match text(nbt, &name_key) {
+            Some(name) => channel.with_name(&name),
+            None => channel,
+        };
+        controller = controller.with_channel(index, channel);
+    }
+    // The controller's four indexed filters: one comma-joined item-id list per
+    // slot, absent when the slot holds none.
+    for slot in 0..INDEXED_FILTER_SLOTS {
+        let entries = text(nbt, &indexed_filter_key(slot))
+            .map(|saved| {
+                saved
+                    .split(',')
+                    .filter(|entry| !entry.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default();
-        controller = controller.with_channel(index, Channel::load(kind, &saved).with_mode(mode));
+        controller = controller.with_indexed_filter(slot, entries);
     }
     controller
 }
@@ -689,29 +1607,62 @@ fn read_controller(nbt: &Compound) -> Controller {
 fn controller_data(controller: &Controller) -> Compound {
     let mut data = Compound::new();
     for index in 0..MAX_CHANNELS {
-        let (type_key, entries_key, mode_key) = channel_keys(index);
-        let (kind, saved, mode) = match controller.channel(index) {
-            Some(channel) => (channel.kind(), channel.save(), channel.mode()),
-            None => (ChannelType::None, String::new(), ChannelMode::Priority),
+        let (type_key, entries_key, mode_key, enabled_key, name_key) = channel_keys(index);
+        let (kind, saved, mode, enabled, name) = match controller.channel(index) {
+            Some(channel) => (
+                channel.kind(),
+                channel.save(),
+                channel.mode(),
+                channel.enabled(),
+                channel.name().to_string(),
+            ),
+            None => (
+                ChannelType::None,
+                String::new(),
+                ChannelMode::Priority,
+                false,
+                String::new(),
+            ),
         };
         data.insert(type_key.as_str().into(), Tag::String(kind.name().into()));
         data.insert(mode_key.as_str().into(), Tag::String(mode.name().into()));
-        if kind != ChannelType::None && !saved.is_empty() {
-            data.insert(
-                entries_key.as_str().into(),
-                Tag::String(saved.as_str().into()),
-            );
-        }
+        // Always written, like the type and mode, so a merge can never leave a
+        // switched-on or -off channel behind.
+        data.insert(
+            enabled_key.as_str().into(),
+            Tag::Byte(if enabled { 1 } else { 0 }),
+        );
+        // Always written too: an empty name clears a renamed channel.
+        data.insert(name_key.as_str().into(), Tag::String(name.as_str().into()));
+        // And the entries: a channel set back to none must clear the previous
+        // kind's saved connector sides, or cycling it to item again would
+        // resurrect them (upstream replaces the whole ChannelInfo).
+        data.insert(
+            entries_key.as_str().into(),
+            Tag::String(saved.as_str().into()),
+        );
+    }
+    // The indexed filters are always written (an empty list clears a slot), so
+    // a channel edit can never leave a removed filter behind.
+    for slot in 0..INDEXED_FILTER_SLOTS {
+        let entries = controller.indexed_filter(slot).unwrap_or(&[]).join(",");
+        data.insert(
+            indexed_filter_key(slot).as_str().into(),
+            Tag::String(entries.as_str().into()),
+        );
     }
     data
 }
 
 /// A controller's channels, read out of its block entity; `None` when `pos`
 /// holds no controller or its entity has no data yet.
-/// Whether `pos` holds a controller block (the screen-open sneak
-/// allowance in `lib.rs`).
-pub(crate) fn is_controller_at(host: &dyn ServerHost, level: LevelRef, pos: Pos) -> bool {
-    keys(host).is_some_and(|keys| level.block(host, pos) == Some(keys.controller))
+/// Whether `pos` holds a block whose screen opens on a sneaking click:
+/// a controller or any connector.
+pub(crate) fn is_screen_block_at(host: &dyn ServerHost, level: LevelRef, pos: Pos) -> bool {
+    let Some(keys) = keys(host) else {
+        return false;
+    };
+    level.block(host, pos) == Some(keys.controller) || is_connector_at(host, &keys, level, pos)
 }
 
 fn controller_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<Controller> {
@@ -726,11 +1677,13 @@ fn controller_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Opt
 /// keeps its amount under, as upstream's storage saves it: `energy`.
 const ENERGY_KEY: &str = "energy";
 
-/// The FE the controller at `pos` holds: the saved `energy` int of its block
-/// entity, clamped to the buffer's capacity (a hand-edited save reads as
-/// what it can hold, never more).
-fn energy_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> u32 {
-    if level.block(host, pos) != Some(keys.controller) {
+/// The FE the energy block at `pos` holds: the saved `energy` int of its
+/// block entity, clamped to `capacity` (a hand-edited save reads as what it
+/// can hold, never more). The controller and the wireless router both declare
+/// the pin's energy buffer, which keeps the amount under the same key.
+fn energy_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos, capacity: u32) -> u32 {
+    let block = level.block(host, pos);
+    if block != Some(keys.controller) && block != Some(keys.wireless_router) {
         return 0;
     }
     let Some(entity) = host.block_entity(level, pos) else {
@@ -744,7 +1697,7 @@ fn energy_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> u32 {
         Some(Tag::Long(energy)) => *energy,
         _ => 0,
     };
-    u32::try_from(held.clamp(0, i64::from(CONTROLLER_CAPACITY_FE))).unwrap_or(0)
+    u32::try_from(held.clamp(0, i64::from(capacity))).unwrap_or(0)
 }
 
 /// Save `amount` as the controller at `pos`'s buffer, merging only the
@@ -775,6 +1728,18 @@ const FACADE_COLOUR_KEY: &str = "colour";
 const FACADE_MIMIC_KEY: &str = "mimic";
 /// The block-entity key a redstone proxy saves its level under.
 const PROXY_LEVEL_KEY: &str = "level";
+/// The block-entity key a connector saves its name under (upstream's
+/// `ConnectorData.name`, written by the connector GUI's text field, here by
+/// `/xnet name`).
+const CONNECTOR_NAME_KEY: &str = "name";
+
+/// The name saved on the connector at `pos`, or `None` when it has none
+/// (upstream's default is the empty string).
+fn connector_name_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<String> {
+    let entity = host.block_entity(level, pos)?;
+    let data = entity.data(host)?;
+    text(&data, CONNECTOR_NAME_KEY).filter(|name| !name.is_empty())
+}
 
 /// The colour saved on the facade at `pos` (its fitted cable colour;
 /// upstream keeps it in the block state, the port in the entity).
@@ -859,16 +1824,32 @@ fn colour_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) -> Option<
         return facade_colour_at(host, level, pos);
     }
     match level.block(host, pos) {
-        Some(block) if block == keys.cable_red || block == keys.connector_red || block == keys.advanced_red => {
+        Some(block)
+            if block == keys.cable_red
+                || block == keys.connector_red
+                || block == keys.advanced_red =>
+        {
             Some(CableColor::Red)
         }
-        Some(block) if block == keys.cable_yellow || block == keys.connector_yellow || block == keys.advanced_yellow => {
+        Some(block)
+            if block == keys.cable_yellow
+                || block == keys.connector_yellow
+                || block == keys.advanced_yellow =>
+        {
             Some(CableColor::Yellow)
         }
-        Some(block) if block == keys.cable_green || block == keys.connector_green || block == keys.advanced_green => {
+        Some(block)
+            if block == keys.cable_green
+                || block == keys.connector_green
+                || block == keys.advanced_green =>
+        {
             Some(CableColor::Green)
         }
-        Some(block) if block == keys.cable_routing || block == keys.connector_routing || block == keys.advanced_routing => {
+        Some(block)
+            if block == keys.cable_routing
+                || block == keys.connector_routing
+                || block == keys.advanced_routing =>
+        {
             Some(CableColor::Routing)
         }
         Some(block)
@@ -941,6 +1922,99 @@ fn controller_network(
     Some(network_of(host, keys, level, start))
 }
 
+/// The controller at `pos`'s ERROR state, upstream's
+/// `worldBlob.getNetworksAt(pos).size() > 1` (`TileEntityController.tickServer`
+/// `:276-286`): the blob it owns carries a second network provider. Every
+/// controller is a provider of its own network id at its position
+/// (`findNeighbourConnector` -> `createNetworkProvider`, `:1082-1112`), and a
+/// position's network set is the providers on its blob
+/// (`ChunkBlob.fixNetworkAllocations`). The blob is the wire run through every
+/// connector touching `pos` in its colour - its own segment merges all of them
+/// (`ChunkBlob.createCableSegment`) - and `pos` itself is part of it too.
+fn controller_in_error(
+    host: &dyn Host,
+    keys: &Keys,
+    level: LevelRef,
+    pos: Pos,
+    colour: Option<CableColor>,
+    controllers: &Mutex<Controllers>,
+) -> bool {
+    let Some(colour) = colour else {
+        return false;
+    };
+    let mut blob: BTreeSet<Pos> = BTreeSet::new();
+    for face in 0..FACE_COUNT {
+        let beside = step(pos, face);
+        let beside_colour = colour_at(host, keys, level, beside);
+        if is_connector_at(host, keys, level, beside)
+            && beside_colour.is_some_and(|at| same_network_colour(at, colour))
+        {
+            blob.extend(network_of(host, keys, level, beside));
+        }
+    }
+    let known = controllers
+        .lock()
+        .expect("the controller list lock is held for one read")
+        .known(level);
+    controller_error(pos, Some(colour), &blob, known.into_iter(), |other| {
+        if level.block(host, other) == Some(keys.controller) {
+            controller_colour(host, keys, level, other)
+        } else {
+            None
+        }
+    })
+}
+
+/// The item tags of `item`, by name (`ItemStack.getTags`). The merged-tag
+/// service answers none before the world's tags load, which reads as no tags.
+fn item_tag_names(tags: &dyn Tags, item: ItemKey) -> Vec<String> {
+    tags.item_tags(item)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|tag| tags.name(tag))
+        .map(|name| name.to_string())
+        .collect()
+}
+
+/// The item tags of every filter entry as one list, by name (upstream
+/// `ItemFilterCache`'s `tagMatches`, the union over its ghost stacks). An id
+/// the registry does not know contributes nothing. Empty unless tag matching
+/// is on.
+fn filter_tags(host: &dyn Host, settings: &ItemSettings) -> Vec<String> {
+    if !settings.tags_mode() {
+        return Vec::new();
+    }
+    let tags = host.tags();
+    let mut names: Vec<String> = Vec::new();
+    for id in settings.filters() {
+        let Some(item) = Identifier::parse(id).ok().and_then(|id| host.item_key(&id)) else {
+            continue;
+        };
+        for name in item_tag_names(tags, item) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
+/// A stack as the item filter's toggles read it: its id, its damage, whether
+/// its components differ from the item's default, and - only when a tags
+/// filter asks - its item tags.
+fn filter_stack(host: &dyn Host, settings: &ItemSettings, resource: &ItemResource) -> FilterStack {
+    let item = resource.item();
+    let stack = resource.as_stack();
+    let facts = FilterStack::of(&item.id(host))
+        .with_damage(stack.damage())
+        .with_custom_components(!stack.same_components(&ItemStack::of(item)));
+    if settings.tags_mode() && !settings.filters().is_empty() {
+        facts.with_tags(item_tag_names(host.tags(), item))
+    } else {
+        facts
+    }
+}
+
 /// How many items a container holds that pass `settings`' filter (upstream's
 /// `countItems`, which a stock-keeping count reads). An empty filter matches
 /// everything, as `getMatcher` does, so a count with no filter limits the whole
@@ -949,13 +2023,17 @@ fn count_matching(
     host: &mut dyn ServerHost,
     container: &Capability<dyn ResourceHandler<ItemResource>>,
     settings: &ItemSettings,
+    filters: &[Vec<String>; INDEXED_FILTER_SLOTS],
 ) -> u32 {
+    let tags = filter_tags(host, settings);
+    let indexed = indexed_filter_for(settings, filters);
     let mut total: u32 = 0;
     for slot in 0..container.size(host) {
         let Some(resource) = container.resource(host, slot) else {
             continue;
         };
-        if settings.matches(&resource.item().id(host)) {
+        let stack = filter_stack(host, settings, &resource);
+        if settings.matches_with_index(&stack, &tags, indexed) {
             total = total.saturating_add(container.amount(host, slot));
         }
     }
@@ -972,6 +2050,13 @@ struct Operation<'a> {
     entries: &'a [Entry],
     plan: &'a [usize],
     energy: &'a mut u32,
+    /// The channel's identity, for the redstone gate's per-entry session state.
+    controllers: &'a Mutex<Controllers>,
+    controller: Pos,
+    channel: usize,
+    /// The controller's four indexed filters, which an entry's `filterIndex`
+    /// matches through.
+    indexed_filters: &'a [Vec<String>; INDEXED_FILTER_SLOTS],
 }
 
 /// One channel of one controller, for this tick: where it lives, its network and the
@@ -985,6 +2070,8 @@ struct ChannelRun<'a> {
     controllers: &'a Mutex<Controllers>,
     game_time: u64,
     energy: &'a mut u32,
+    /// The controller's four indexed filters, read with its channels.
+    indexed_filters: &'a [Vec<String>; INDEXED_FILTER_SLOTS],
 }
 
 /// Run one extractor's operation: the first matching slot whose items a destination
@@ -1003,34 +2090,85 @@ fn run_operation(
 ) -> (usize, u64) {
     let source = &operation.entries[index];
     let from = step(source.connector, source.side);
-    let from_face = Direction::ALL[opposite(source.side)];
+    // The face the extractor reaches: an advanced connector's own entry side,
+    // a normal connector's opposite face (upstream `getAccessSide`).
+    let from_face = Direction::ALL[access_side(
+        connector_is_advanced(host, operation.level, source.connector),
+        source.side,
+    )];
     let Some(source_container) = operation
         .level
         .capability(host, &ITEMS, from, Some(from_face))
     else {
         return (0, 0);
     };
+    let slots = source_container.size(host);
+    if slots == 0 {
+        return (0, 0);
+    }
+    let key = (
+        operation.level,
+        operation.controller,
+        operation.channel,
+        source.connector,
+    );
+    // The extract-mode cursor and the RND sequence, read once and written back
+    // once: a block-entity write inside the tick is reverted at this pin, so the
+    // cursor is session state, as the round-robin offset is.
+    let (remembered, mut rnd) = {
+        let mut held = operation
+            .controllers
+            .lock()
+            .expect("the extract-mode lock is held for one read");
+        let cursor = held.extract_cursor(key);
+        (cursor.index, cursor.rnd)
+    };
+    let non_empty: Vec<usize> = (0..slots)
+        .filter(|&slot| source_container.resource(host, slot).is_some())
+        .collect();
+    let start = start_extract_index(
+        source.settings.extract_mode(),
+        remembered,
+        &non_empty,
+        slots,
+        &mut || {
+            rnd = next_random(rnd);
+            rnd
+        },
+    );
+    // Where the scan resumes if the operation ends without a move: upstream's
+    // `fetchItem` index, one past the last slot it tried.
+    let mut resume = start;
     let mut attempts: u64 = 0;
-    for slot in 0..source_container.size(host) {
+    let tags = filter_tags(host, &source.settings);
+    let indexed = indexed_filter_for(&source.settings, operation.indexed_filters);
+    for slot in slot_walk(start, slots) {
         let Some(resource) = source_container.resource(host, slot) else {
             continue;
         };
-        // The filter is by item id, as upstream's ghost slots are: the stack
-        // itself (components and all) is what moves.
-        let item = resource.item().id(host);
-        if !source.settings.matches(&item) {
+        // The filter matches the stack itself (id, and with its toggles the
+        // damage, components or item tags, ORed with the controller's indexed
+        // filter): the stack (components and all) is what moves.
+        let stack = filter_stack(host, &source.settings, &resource);
+        if !source.settings.matches_with_index(&stack, &tags, indexed) {
             continue;
         }
         // A stock-keeping count needs the whole source's total of this item, not
         // just the slot's; with no count it is never read.
         let matching_total = match source.settings.count() {
-            Some(_) => count_matching(host, &source_container, &source.settings),
+            Some(_) => count_matching(
+                host,
+                &source_container,
+                &source.settings,
+                operation.indexed_filters,
+            ),
             None => 0,
         };
         let take = source
             .settings
             .take_amount(source_container.amount(host, slot), matching_total);
         if take == 0 {
+            resume = (slot + 1) % slots;
             continue;
         }
         // The operation cost is paid before the attempt, as upstream pays
@@ -1041,22 +2179,38 @@ fn run_operation(
                 *operation.energy = rest;
                 attempts += 1;
             }
-            None => return (0, attempts),
+            None => {
+                remember_extract_index(operation.controllers, key, slot, rnd, slots);
+                return (0, attempts);
+            }
         }
-        let used = move_up_to(
-            host,
-            operation,
-            &source_container,
-            slot,
-            &resource,
-            &item,
-            take,
-        );
+        let used = move_up_to(host, operation, &source_container, slot, &resource, take);
         if used > 0 {
+            remember_extract_index(operation.controllers, key, slot, rnd, slots);
             return (used, attempts);
         }
+        resume = (slot + 1) % slots;
     }
+    remember_extract_index(operation.controllers, key, resume, rnd, slots);
     (0, attempts)
+}
+
+/// Remember where the next operation of this extractor starts: upstream saves
+/// `(index + 1) % slots` after every operation, whatever the mode
+/// (`ItemChannelSettings:226-228`); only `ORDER` reads it back.
+fn remember_extract_index(
+    controllers: &Mutex<Controllers>,
+    key: (LevelRef, Pos, usize, Pos),
+    tried: usize,
+    rnd: u64,
+    slots: usize,
+) {
+    let mut held = controllers
+        .lock()
+        .expect("the extract-mode lock is held for one write");
+    let cursor = held.extract_cursor(key);
+    cursor.index = (tried + 1) % slots;
+    cursor.rnd = rnd;
 }
 
 /// Move up to `take` of `resource` from `slot` of `from` into the plan's destinations,
@@ -1070,7 +2224,6 @@ fn move_up_to(
     from: &Capability<dyn ResourceHandler<ItemResource>>,
     slot: usize,
     resource: &ItemResource,
-    item: &str,
     take: u32,
 ) -> usize {
     // Where this operation may go, with each destination's room: resolved before the
@@ -1085,19 +2238,46 @@ fn move_up_to(
         // A saved connector is only a destination while it is still on the
         // controller's live network: its cable or connector may be gone since the
         // channel was saved (the review finding).
-        if !target.settings.matches(item)
+        let stack = filter_stack(host, &target.settings, resource);
+        let tags = filter_tags(host, &target.settings);
+        let indexed = indexed_filter_for(&target.settings, operation.indexed_filters);
+        if !target.settings.matches_with_index(&stack, &tags, indexed)
             || !(on_network(operation.network, target.connector)
                 || on_network(operation.routed_network, target.connector))
         {
             continue;
         }
+        // The destination's redstone gate (`ItemChannelSettings.java:355`).
+        if !rs_open(
+            &*host,
+            operation.controllers,
+            (
+                operation.level,
+                operation.controller,
+                operation.channel,
+                target.connector,
+                target.side,
+            ),
+            target.settings.rs_mode(),
+            target.settings.colors().bits(),
+        ) {
+            continue;
+        }
         let to = step(target.connector, target.side);
-        let to_face = Direction::ALL[opposite(target.side)];
+        let to_face = Direction::ALL[access_side(
+            connector_is_advanced(host, operation.level, target.connector),
+            target.side,
+        )];
         let Some(container) = operation.level.capability(host, &ITEMS, to, Some(to_face)) else {
             continue;
         };
         let stocked = match target.settings.count() {
-            Some(_) => count_matching(host, &container, &target.settings),
+            Some(_) => count_matching(
+                host,
+                &container,
+                &target.settings,
+                operation.indexed_filters,
+            ),
             None => 0,
         };
         let room = target.settings.accept_amount(unplaced, stocked);
@@ -1145,6 +2325,14 @@ fn move_up_to(
 
 /// The block-entity key a router saves its published colour under.
 const PUBLISHED_KEY: &str = "published";
+/// The block-entity key a wireless router saves its owner under: the
+/// placing player's UUID (`getOwnerUUID` upstream), or what `/xnet owner`
+/// writes.
+const OWNER_KEY: &str = "owner";
+/// The block-entity key a wireless router saves its access under,
+/// `public` or `private` (upstream's `WirelessRouterData.publicAccess`,
+/// the wireless router GUI's toggle, here `/xnet access`).
+const ACCESS_KEY: &str = "access";
 
 /// The colour the router at `pos` publishes, read from its saved state:
 /// `None` publishes nothing (upstream's published-name map reduced to
@@ -1156,6 +2344,35 @@ fn published_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<CableColor
         Some(Tag::String(value)) => parse_published(&value.to_string_lossy()),
         _ => None,
     }
+}
+
+/// The owner saved on the block entity at `pos`: empty when none was
+/// written (a setblock'd router, or one placed by a dispenser).
+fn owner_at(host: &dyn Host, level: LevelRef, pos: Pos) -> String {
+    let Some(data) = host.block_entity(level, pos).and_then(|e| e.data(host)) else {
+        return String::new();
+    };
+    match data.get(&OWNER_KEY.into()) {
+        Some(Tag::String(value)) => value.to_string_lossy(),
+        _ => String::new(),
+    }
+}
+
+/// Whether the wireless router at `pos` published publicly
+/// (`WirelessRouterData.publicAccess`; private is the default).
+fn is_public_at(host: &dyn Host, level: LevelRef, pos: Pos) -> bool {
+    let Some(data) = host.block_entity(level, pos).and_then(|e| e.data(host)) else {
+        return false;
+    };
+    matches!(data.get(&ACCESS_KEY.into()), Some(Tag::String(value)) if value.to_string_lossy() == "public")
+}
+
+/// The owner key the wireless publication at `pos` is filed under
+/// (upstream's `WirelessChannelKey(name, type, owner)`): no owner for a
+/// public router or one nobody owns, its owner otherwise.
+fn publication_owner_at(host: &dyn Host, level: LevelRef, pos: Pos) -> Option<String> {
+    wireless_owner_key(is_public_at(host, level, pos), &owner_at(host, level, pos))
+        .map(str::to_owned)
 }
 
 /// Every router block standing next to a position of `network`
@@ -1214,19 +2431,54 @@ fn wireless_range_at(host: &dyn Host, keys: &Keys, level: LevelRef, pos: Pos) ->
 
 /// Whether wireless routers at `a` and `b` reach each other at their
 /// antenna ranges (`inRange` upstream, same level here).
-fn wireless_reachable(
-    host: &dyn Host,
-    keys: &Keys,
-    level: LevelRef,
-    a: Pos,
-    b: Pos,
-) -> bool {
+fn wireless_reachable(host: &dyn Host, keys: &Keys, level: LevelRef, a: Pos, b: Pos) -> bool {
     let dist_sq = (0..3).fold(0i64, |acc, i| acc + i64::from(a[i] - b[i]).pow(2));
     wireless_in_range(
         wireless_range_at(host, keys, level, a),
         wireless_range_at(host, keys, level, b),
         i32::try_from(dist_sq).unwrap_or(i32::MAX),
     )
+}
+
+/// Pay the wireless publish cost of the router at `pos` for the current
+/// 10-tick cycle, once per cycle: upstream's `publishChannels` checks the
+/// router's own buffer for `Config.wirelessRouterRfPerChannel[tier]` before
+/// transmitting each published channel. `channels` is how many channels the
+/// cycle publishes. Returns whether the publication is funded.
+fn pay_wireless_publish(
+    host: &mut dyn ServerHost,
+    run: &ChannelRun<'_>,
+    pos: Pos,
+    channels: usize,
+) -> bool {
+    let range = wireless_range_at(host, run.keys, run.level, pos);
+    let Some(cost) = wireless_publish_cost(range) else {
+        return false;
+    };
+    let cycle = publish_cycle(run.game_time);
+    {
+        let paid = run
+            .controllers
+            .lock()
+            .expect("the publish-cycle lock is held for one read");
+        if paid.paid_publish_cycle(run.level, pos) == Some(cycle) {
+            return true;
+        }
+    }
+    let channels = u32::try_from(channels.max(1)).unwrap_or(u32::MAX);
+    let Some(total) = cost.checked_mul(channels) else {
+        return false;
+    };
+    let held = energy_at(host, run.keys, run.level, pos, WIRELESS_ROUTER_CAPACITY_FE);
+    let Some(rest) = consume(held, total) else {
+        return false;
+    };
+    write_energy(host, run.level, pos, rest);
+    run.controllers
+        .lock()
+        .expect("the publish-cycle lock is held for one write")
+        .remember_publish_cycle(run.level, pos, cycle);
+    true
 }
 
 /// The connectors a routing network's channel reaches through its
@@ -1246,21 +2498,16 @@ fn routed_entries(
     if own_colour != Some(CableColor::Routing) {
         return (routed, routed_network);
     }
-    let own_published: Vec<Option<CableColor>> = routers_on_network(
-        host,
-        run.keys,
-        run.level,
-        run.network,
-    )
-    .into_iter()
-    .map(|pos| published_at(host, run.level, pos))
-    .collect();
+    let own_published: Vec<Option<CableColor>> =
+        routers_on_network(host, run.keys, run.level, run.network)
+            .into_iter()
+            .map(|pos| published_at(host, run.level, pos))
+            .collect();
     for remote_pos in known_controllers(host, run.keys, run.level, run.controllers) {
         if remote_pos == run.controller {
             continue;
         }
-        let Some(remote_colour) = controller_colour(host, run.keys, run.level, remote_pos)
-        else {
+        let Some(remote_colour) = controller_colour(host, run.keys, run.level, remote_pos) else {
             continue;
         };
         if !own_published
@@ -1269,8 +2516,7 @@ fn routed_entries(
         {
             continue;
         }
-        let Some(remote_network) = controller_network(host, run.keys, run.level, remote_pos)
-        else {
+        let Some(remote_network) = controller_network(host, run.keys, run.level, remote_pos) else {
             continue;
         };
         let remote_network: BTreeSet<Pos> = remote_network.into_iter().collect();
@@ -1282,41 +2528,60 @@ fn routed_entries(
         // the same colour on this routing network within antenna range
         // (upstream's registry pull, reduced to the saved colours).
         let wireless_publishes = {
-            let own_wireless: Vec<Pos> = wireless_routers_on_network(
-                host,
-                run.keys,
-                run.level,
-                run.network,
-            )
-            .into_iter()
-            .filter(|&pos| {
-                routes_through(true, published_at(host, run.level, pos), remote_colour)
-                    && wireless_range_at(host, run.keys, run.level, pos) >= 0
-            })
-            .collect();
-            let remote_wireless: Vec<Pos> = wireless_routers_on_network(
-                host,
-                run.keys,
-                run.level,
-                &remote_network,
-            )
-            .into_iter()
-            .filter(|&pos| {
-                routes_through(true, published_at(host, run.level, pos), remote_colour)
-                    && wireless_range_at(host, run.keys, run.level, pos) >= 0
-            })
-            .collect();
-            own_wireless.iter().any(|&own| {
-                remote_wireless
-                    .iter()
-                    .any(|&remote| wireless_reachable(host, run.keys, run.level, own, remote))
-            })
+            let own_wireless: Vec<Pos> =
+                wireless_routers_on_network(host, run.keys, run.level, run.network)
+                    .into_iter()
+                    .filter(|&pos| {
+                        routes_through(true, published_at(host, run.level, pos), remote_colour)
+                            && wireless_range_at(host, run.keys, run.level, pos) >= 0
+                    })
+                    .collect();
+            let remote_wireless: Vec<Pos> =
+                wireless_routers_on_network(host, run.keys, run.level, &remote_network)
+                    .into_iter()
+                    .filter(|&pos| {
+                        routes_through(true, published_at(host, run.level, pos), remote_colour)
+                            && wireless_range_at(host, run.keys, run.level, pos) >= 0
+                    })
+                    .collect();
+            // Owner pairing (upstream's pull side, `forEachChannel`): the
+            // remote publication must be public or filed under this
+            // router's own owner, never another owner's.
+            let mut pulling: Option<Pos> = None;
+            for &own in &own_wireless {
+                let own_owner = owner_at(host, run.level, own);
+                for &remote in &remote_wireless {
+                    if wireless_reachable(host, run.keys, run.level, own, remote)
+                        && wireless_visible(
+                            publication_owner_at(host, run.level, remote).as_deref(),
+                            &own_owner,
+                        )
+                    {
+                        pulling = Some(own);
+                        break;
+                    }
+                }
+                if pulling.is_some() {
+                    break;
+                }
+            }
+            // Upstream pays each published channel of the routers on the
+            // network from the wireless router's own buffer, once per
+            // 10-tick publish cycle (`publishChannels`); this model has one
+            // publication per router, so the count is the published routers.
+            let channels = own_published
+                .iter()
+                .filter(|colour| colour.is_some())
+                .count();
+            match pulling {
+                Some(own) => pay_wireless_publish(host, run, own, channels),
+                None => false,
+            }
         };
         if !remote_publishes && !wireless_publishes {
             continue;
         }
-        let Some(remote_controller) = controller_at(host, run.keys, run.level, remote_pos)
-        else {
+        let Some(remote_controller) = controller_at(host, run.keys, run.level, remote_pos) else {
             continue;
         };
         let Some((_, remote_channel)) = remote_controller
@@ -1340,6 +2605,91 @@ fn routed_entries(
         routed_network.extend(remote_network);
     }
     (routed, routed_network)
+}
+
+/// The redstone power reaching the connector from blocks other than the sides
+/// it emits on: the live `getBestNeighborSignal`, with the connector's own
+/// output faces skipped.
+///
+/// Upstream reads the full signal cached on the connector's `powerLevel`
+/// (`ConnectorBlock.checkRedstone:175-180`). A live full read here also sees
+/// the connector's own output conducted back through the block it powers (a
+/// dropper is a solid conductor, and a connector answers direct signal too),
+/// which makes the `OFF` gate oscillate the moment its output turns on.
+/// Excluding the emitting faces is the smallest faithful fix; the cached
+/// upstream value is the same external power as long as nothing changes.
+fn external_power(
+    host: &dyn Host,
+    level: LevelRef,
+    controllers: &Mutex<Controllers>,
+    dimension: &'static str,
+    connector: Pos,
+) -> i32 {
+    // Only this expression runs under the lock: one read of the port's own state.
+    let own = controllers
+        .lock()
+        .expect("the signal lock is held for one read")
+        .power_at(dimension, connector);
+    let mut best = 0;
+    for (face, &emitted) in own.iter().enumerate() {
+        if emitted != 0 {
+            continue;
+        }
+        let direction = Direction::ALL[face];
+        best = best.max(
+            level
+                .signal(host, step(connector, face), direction)
+                .unwrap_or(0),
+        );
+    }
+    best
+}
+
+/// Whether the redstone gate of the entry at `(connector, side)` is open this
+/// tick: upstream's `checkRedstone` (`DefaultChannelSettings.java:33-43`),
+/// shared by every channel kind. It is both halves:
+///
+/// - the colour half, `context.matchColor(settings.getColorsMask())`
+///   (`TileEntityController.java:261-264`): the controller's derived colour
+///   mask must hold every bit the entry demands ([`match_color`]);
+/// - the redstone half: the connector's power is [`external_power`]; the pulse
+///   count and each entry's consumed count are session state, as
+///   `ConnectorTileEntity.pulseCounter` and `AbstractConnectorSettings.prevPulse`
+///   are upstream (see [`Controllers`]).
+///
+/// Upstream computes the redstone condition before it ANDs the colour answer,
+/// so a PULSE consumes its counter even when the colour gate refuses; the
+/// order here keeps that side effect.
+///
+/// `key` names the entry: level, controller, channel, connector and side.
+fn rs_open(
+    host: &dyn Host,
+    controllers: &Mutex<Controllers>,
+    key: (LevelRef, Pos, usize, Pos, usize),
+    mode: RsMode,
+    mask: u16,
+) -> bool {
+    let (level, controller, _, connector, _) = key;
+    // Only this expression runs under the lock: one read of the port's own state.
+    let colours_open = {
+        let state = controllers
+            .lock()
+            .expect("the colour gate lock is held for one read");
+        match_color(state.colour_mask_at(level, controller), mask)
+    };
+    if mode == RsMode::Ignored {
+        return colours_open;
+    }
+    let power = external_power(host, level, controllers, host.dimension(), connector);
+    // Only these expressions run under the lock: the port's own state.
+    let mut state = controllers
+        .lock()
+        .expect("the redstone gate lock is held for one read");
+    let pulse = state.observe_pulse(level, connector, power);
+    let prev = state.prev_pulse(key);
+    let (open, next) = rs_gate(mode, power, pulse, prev);
+    state.set_prev_pulse(key, next);
+    colours_open && open
 }
 
 /// Run every extractor of one channel that is due this tick and still on the
@@ -1369,6 +2719,22 @@ fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Ch
         {
             continue;
         }
+        // The extractor's redstone gate (`ItemChannelSettings.java:219`).
+        if !rs_open(
+            &*host,
+            run.controllers,
+            (
+                run.level,
+                run.controller,
+                run.index,
+                entry.connector,
+                entry.side,
+            ),
+            entry.settings.rs_mode(),
+            entry.settings.colors().bits(),
+        ) {
+            continue;
+        }
         // Only this expression runs under the lock: one read of the port's own state.
         let offset = run
             .controllers
@@ -1383,6 +2749,10 @@ fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Ch
             entries,
             plan: &plan,
             energy: &mut *run.energy,
+            controllers: run.controllers,
+            controller: run.controller,
+            channel: run.index,
+            indexed_filters: run.indexed_filters,
         };
         let (used, attempts) = run_operation(host, &mut operation, index);
         if attempts > 0 {
@@ -1406,9 +2776,11 @@ fn run_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Ch
 /// whether or not a producer holds FE), then move FE from its extractors to
 /// its inserters, each transfer bounded by both ends' rates and atomic in
 /// one transaction (`move_energy`), so a source loses exactly what a sink
-/// gains. A side whose block answers no `ENERGY` handler, or a connector
-/// off the live network, is skipped, as upstream's cache requires an
-/// energy block entity behind the connector (`:107-109,180`).
+/// gains. The entries' `minmax` stock level gates both ends (`:117-123,
+/// 184-190`): an extractor under its count is disabled and an inserter at
+/// its count is skipped. A side whose block answers no `ENERGY` handler, or a
+/// connector off the live network, is skipped, as upstream's cache requires
+/// an energy block entity behind the connector (`:107-109,180`).
 fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
     let entries = channel.energy_entries();
     if entries.is_empty() {
@@ -1429,12 +2801,37 @@ fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, chann
         if !on_network(run.network, source.connector) {
             continue;
         }
+        // The extractor's redstone gate (`EnergyChannelSettings.java:113`).
+        if !rs_open(
+            &*host,
+            run.controllers,
+            (
+                run.level,
+                run.controller,
+                run.index,
+                source.connector,
+                source.side,
+            ),
+            source.settings.rs_mode(),
+            source.settings.colors().bits(),
+        ) {
+            continue;
+        }
         let from = step(source.connector, source.side);
         let from_face = Direction::ALL[opposite(source.side)];
         let Some(source_cap) = run.level.capability(host, &ENERGY, from, Some(from_face)) else {
             continue;
         };
-        let mut offered = source.settings.rate();
+        // The extractor's minmax gate (`:117-123`): under the count the
+        // source side is disabled for this tick.
+        let mut offered = energy_extract_limit(
+            source.settings.rate(),
+            source_cap.amount(host),
+            source.settings.minmax(),
+        );
+        if offered == 0 {
+            continue;
+        }
         for &target_index in &energy_inserters(entries, source) {
             if offered == 0 {
                 break;
@@ -1443,8 +2840,20 @@ fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, chann
             if !on_network(run.network, target.connector) {
                 continue;
             }
-            let want = energy_offer(offered, budgets[target_index]);
-            if want == 0 {
+            // The inserter's redstone gate (`EnergyChannelSettings.java:180`).
+            if !rs_open(
+                &*host,
+                run.controllers,
+                (
+                    run.level,
+                    run.controller,
+                    run.index,
+                    target.connector,
+                    target.side,
+                ),
+                target.settings.rs_mode(),
+                target.settings.colors().bits(),
+            ) {
                 continue;
             }
             let to = step(target.connector, target.side);
@@ -1452,6 +2861,17 @@ fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, chann
             let Some(target_cap) = run.level.capability(host, &ENERGY, to, Some(to_face)) else {
                 continue;
             };
+            // The destination's minmax gate (`:184-190`): a sink at the
+            // count is skipped.
+            let want = energy_insert_limit(
+                budgets[target_index],
+                energy_offer(offered, budgets[target_index]),
+                target_cap.amount(host),
+                target.settings.minmax(),
+            );
+            if want == 0 {
+                continue;
+            }
             let moved = host
                 .transaction(|host, tx| {
                     move_energy(host, &source_cap, &target_cap, want, tx).map_err(|_| ())
@@ -1467,11 +2887,16 @@ fn run_energy_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, chann
 /// tick (one operation every `speed * 10` ticks, spread by the extractor's
 /// phase as the item channel's are), pay the operation cost once
 /// (`FluidChannelSettings.java:139-145` — before the transfer, spent even
-/// when the source simulates empty), then move fluid to its inserters, each
-/// transfer bounded by both ends' rates and atomic in one transaction
-/// (`move_resources` over the `FLUIDS` capability), so a source loses
-/// exactly what a sink gains. A side whose block answers no `FLUIDS`
-/// handler, or a connector off the live network, moves nothing.
+/// when the source simulates empty), then move fluid to its inserters in the
+/// channel's mode order, each transfer bounded by both ends' rates and atomic
+/// in one transaction (`move_resources` over the `FLUIDS` capability), so a
+/// source loses exactly what a sink gains. The extractor's filter is the
+/// matcher of its drain and its count, and its `minmax` keeps that much
+/// (`:145-157`); a destination whose filter names another fluid is skipped
+/// and its `minmax` stocks it (`:208-211,272-294`). Round robin advances the
+/// channel's session offset once per destination that accepted fluid
+/// (`:255-269`), as the item channel does. A side whose block answers no
+/// `FLUIDS` handler, or a connector off the live network, moves nothing.
 fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
     let entries = channel.fluid_entries();
     if entries.is_empty() {
@@ -1490,6 +2915,22 @@ fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
         {
             continue;
         }
+        // The extractor's redstone gate (`FluidChannelSettings.java:128`).
+        if !rs_open(
+            &*host,
+            run.controllers,
+            (
+                run.level,
+                run.controller,
+                run.index,
+                source.connector,
+                source.side,
+            ),
+            source.settings.rs_mode(),
+            source.settings.colors().bits(),
+        ) {
+            continue;
+        }
         match consume(*run.energy, OPERATION_COST_FE) {
             Some(rest) => *run.energy = rest,
             None => continue,
@@ -1503,13 +2944,72 @@ fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
         let Some(source_cap) = run.level.capability(host, &FLUIDS, from, Some(from_face)) else {
             continue;
         };
-        let mut offered = source.settings.rate();
-        for &target_index in &fluid_inserters(entries, source) {
+        // The extractor's filter resolved once: an unknown saved id stops the
+        // operation (the command refuses unknown fluids; a hand-edited save
+        // matches nothing). Its canonical id is what the minmax counts.
+        let source_key = match source.settings.filter() {
+            Some(id) => match host.fluid_key(id) {
+                Some(key) => Some(key),
+                None => continue,
+            },
+            None => None,
+        };
+        let source_id = source_key.map(|key| key.id(host));
+        let source_matching = matching_fluid_at(host, &source_cap, source_id.as_deref());
+        let take = fluid_extract_limit(
+            source.settings.rate(),
+            source_matching,
+            source.settings.minmax(),
+        );
+        if take == 0 {
+            continue;
+        }
+        let Some(offered_key) = first_matching_fluid(host, &source_cap, source_key) else {
+            continue;
+        };
+        // Only this expression runs under the lock: one read of the port's own state.
+        let offset = run
+            .controllers
+            .lock()
+            .expect("the round-robin lock is held for one read")
+            .offset(run.level, run.controller, run.index);
+        let plan = fluid_destination_plan(entries, source, channel.mode(), offset);
+        let mut offered = take;
+        let mut used = 0;
+        for &target_index in &plan {
             if offered == 0 {
                 break;
             }
             let target = &entries[target_index];
             if !on_network(run.network, target.connector) {
+                continue;
+            }
+            // The destination's redstone gate (`FluidChannelSettings.java:238`).
+            if !rs_open(
+                &*host,
+                run.controllers,
+                (
+                    run.level,
+                    run.controller,
+                    run.index,
+                    target.connector,
+                    target.side,
+                ),
+                target.settings.rs_mode(),
+                target.settings.colors().bits(),
+            ) {
+                continue;
+            }
+            // The destination's filter (`:208-211`): set and not the offered
+            // fluid, it takes nothing (an unknown saved id matches nothing).
+            let target_key = match target.settings.filter() {
+                Some(id) => match host.fluid_key(id) {
+                    Some(key) => Some(key),
+                    None => continue,
+                },
+                None => None,
+            };
+            if target_key.is_some_and(|wanted| wanted != offered_key) {
                 continue;
             }
             let want = fluid_offer(offered, budgets[target_index]);
@@ -1521,16 +3021,112 @@ fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
             let Some(target_cap) = run.level.capability(host, &FLUIDS, to, Some(to_face)) else {
                 continue;
             };
+            // The destination's minmax (`:272-294`) stocks it to the count.
+            let target_id = target_key.map(|key| key.id(host));
+            let target_matching = matching_fluid_at(host, &target_cap, target_id.as_deref());
+            let want = fluid_insert_limit(
+                budgets[target_index],
+                want,
+                target_matching,
+                target.settings.minmax(),
+            );
+            if want == 0 {
+                continue;
+            }
             let moved = host
                 .transaction(|host, tx| {
-                    move_resources(host, &source_cap, &target_cap, |_| true, want, tx)
-                        .map_err(|_| ())
+                    move_resources(
+                        host,
+                        &source_cap,
+                        &target_cap,
+                        |resource| source_key.is_none_or(|key| resource.fluid().key() == Some(key)),
+                        want,
+                        tx,
+                    )
+                    .map_err(|_| ())
                 })
                 .unwrap_or(0);
+            if moved > 0 {
+                used += 1;
+            }
             offered -= moved;
             budgets[target_index] -= moved;
         }
+        if used > 0 {
+            let next = next_offset(offset, plan.len(), used);
+            run.controllers
+                .lock()
+                .expect("the round-robin lock is held for one write")
+                .remember_offset(run.level, run.controller, run.index, next);
+        }
     }
+}
+
+/// How much fluid in `handler`'s tanks `filter` accepts, as the canonical id
+/// text (`countFluid`, `FluidChannelSettings.java:296-304`): the matcher's
+/// total a `minmax` compares against.
+fn matching_fluid_at(
+    host: &mut dyn ServerHost,
+    handler: &Capability<dyn ResourceHandler<FluidResource>>,
+    filter: Option<&str>,
+) -> u32 {
+    let mut tanks: Vec<(String, u32)> = Vec::new();
+    for index in 0..handler.size(host) {
+        let Some(resource) = handler.resource(host, index) else {
+            continue;
+        };
+        let Some(key) = resource.fluid().key() else {
+            continue;
+        };
+        tanks.push((key.id(host), handler.amount(host, index)));
+    }
+    matching_fluid(
+        tanks.iter().map(|(id, amount)| (id.as_str(), *amount)),
+        filter,
+    )
+}
+
+/// The fluid in `handler`'s tanks that `filter` accepts, first tank wins: the
+/// fluid one operation moves (upstream's simulated drain stack).
+fn first_matching_fluid(
+    host: &mut dyn ServerHost,
+    handler: &Capability<dyn ResourceHandler<FluidResource>>,
+    filter: Option<FluidKey>,
+) -> Option<FluidKey> {
+    for index in 0..handler.size(host) {
+        let Some(resource) = handler.resource(host, index) else {
+            continue;
+        };
+        let Some(key) = resource.fluid().key() else {
+            continue;
+        };
+        if handler.amount(host, index) > 0 && filter.is_none_or(|wanted| wanted == key) {
+            return Some(key);
+        }
+    }
+    None
+}
+
+/// How many items the container holds that `filter` accepts: the logic
+/// sensor's item mode (upstream's `countItem`, `RSSensor.java:204-226`, read
+/// through the `ITEMS` capability on the connector's access side).
+fn count_items_at(
+    host: &mut dyn ServerHost,
+    container: &Capability<dyn ResourceHandler<ItemResource>>,
+    filter: Option<&str>,
+) -> u32 {
+    let mut stacks: Vec<(String, u32)> = Vec::new();
+    for slot in 0..container.size(host) {
+        let Some(resource) = container.resource(host, slot) else {
+            continue;
+        };
+        let item = resource.item().id(host);
+        stacks.push((item, container.amount(host, slot)));
+    }
+    matching_items(
+        stacks.iter().map(|(item, amount)| (item.as_str(), *amount)),
+        filter,
+    )
 }
 
 /// Run one tick of one logic channel: first its sensors, then its outputs,
@@ -1538,15 +3134,25 @@ fn run_fluid_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
 /// and **no operation cost**: the logic package pays no `checkAndConsumeRF`,
 /// so nothing is deducted here beyond the 1 FE per enabled channel the
 /// caller already paid, and the paid-operation counter does not move).
-/// A sensor thresholds the signal of the block behind its connector
-/// (`RSSensor.java:177-180`, the level's `signal` read); any true sensor
-/// sets the channel's one implicit colour bit. Each output then emits its
-/// configured `redstoneOut` or 0 (DIRECT filter, `:129`) on its own side,
-/// mirrored for the connector's `block_signal` part; sides this channel
-/// drove last tick but no longer drives fall silent.
+/// A sensor scans what its mode names (`RSSensor.java:147-186`) and, when
+/// it reads true, sets the bit of its output colour (`:104-111`): the
+/// redstone signal of the block behind its connector (`:177-180`), the FE
+/// stored there (`:171-175`), or the items/fluid counted there
+/// (`:149-170`). Each output reads the two channel bits it names and
+/// combines them through its filter (`:126-132`, `LogicOperations.java:8-17`),
+/// emitting its configured `redstoneOut` or 0 on its own side, mirrored for
+/// the connector's `block_signal` part; sides this channel drove last tick
+/// but no longer drives fall silent.
 fn run_logic_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channel: &Channel) {
     let entries = channel.logic_entries();
     if entries.is_empty() {
+        // A ticking logic channel with no sensors answers 0 colours
+        // (`LogicChannelSettings.tick` resets the field), so a removed
+        // sensor stops feeding the controller's mask.
+        run.controllers
+            .lock()
+            .expect("the logic colours lock is held for one write")
+            .remember_logic_colours(run.level, run.controller, run.index, 0);
         return;
     }
     let dimension = host.dimension();
@@ -1556,18 +3162,94 @@ fn run_logic_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
     // `level/redstone.rs:1438-1448`), so the block behind the west side is
     // asked with `West`, and the part hook is handed the flipped emitting
     // face. (Measured in game: the opposite direction read a permanent 0
-    // from a writer cable whose probe read 12.)
-    let bit = channel_logic_bit(
+    // from a writer cable whose probe read 12.) The energy read follows the
+    // energy channel's measured convention (the capability is queried on the
+    // face of the target block that faces the connector,
+    // `opposite(entry.side)`; `run_energy_channel`), not upstream's literal
+    // `getFacing()` in the sensor.
+    // One redstone-gate answer per entry for this tick: upstream asks
+    // `checkRedstone` once for each sensor and once for each output
+    // (`LogicChannelSettings.java:101,124`), and the gated entry neither sets
+    // its colour bit nor drives its level.
+    let mut gates: BTreeMap<(Pos, usize), bool> = BTreeMap::new();
+    for entry in entries
+        .iter()
+        .filter(|entry| on_network(run.network, entry.connector))
+    {
+        let open = rs_open(
+            &*host,
+            run.controllers,
+            (
+                run.level,
+                run.controller,
+                run.index,
+                entry.connector,
+                entry.side,
+            ),
+            entry.settings.rs_mode(),
+            entry.settings.colors().bits(),
+        );
+        gates.insert((entry.connector, entry.side), open);
+    }
+    let colors = channel_logic_colors(
         entries
             .iter()
-            .filter(|entry| on_network(run.network, entry.connector)),
+            .filter(|entry| on_network(run.network, entry.connector))
+            .filter(|entry| {
+                gates
+                    .get(&(entry.connector, entry.side))
+                    .copied()
+                    .unwrap_or(true)
+            }),
         |entry| {
             let target = step(entry.connector, entry.side);
-            run.level
-                .signal(&*host, target, Direction::ALL[entry.side])
-                .unwrap_or(0)
+            // The item/fluid modes read the container on the connector's
+            // access side, exactly as the item and fluid channels do
+            // (`ItemChannelSettings.getAccessSide`, `run_operation`): the
+            // entry side on an advanced connector, its opposite otherwise.
+            let access = Direction::ALL[access_side(
+                connector_is_advanced(host, run.level, entry.connector),
+                entry.side,
+            )];
+            match entry.settings.sensor_mode() {
+                SensorMode::Rs => run
+                    .level
+                    .signal(&*host, target, Direction::ALL[entry.side])
+                    .unwrap_or(0),
+                SensorMode::Energy => {
+                    let face = Direction::ALL[opposite(entry.side)];
+                    run.level
+                        .capability(&mut *host, &ENERGY, target, Some(face))
+                        .map_or(0, |cap| {
+                            i32::try_from(cap.amount(&mut *host)).unwrap_or(i32::MAX)
+                        })
+                }
+                SensorMode::Item => run
+                    .level
+                    .capability(&mut *host, &ITEMS, target, Some(access))
+                    .map_or(0, |cap| {
+                        let count = count_items_at(&mut *host, &cap, entry.settings.filter());
+                        i32::try_from(count).unwrap_or(i32::MAX)
+                    }),
+                SensorMode::Fluid => run
+                    .level
+                    .capability(&mut *host, &FLUIDS, target, Some(access))
+                    .map_or(0, |cap| {
+                        let count = matching_fluid_at(&mut *host, &cap, entry.settings.filter());
+                        i32::try_from(count).unwrap_or(i32::MAX)
+                    }),
+                SensorMode::Off => 0,
+            }
         },
     );
+    // The channel's `getColors()` for the controller's own mask: the jar keeps
+    // this field on the channel settings and the controller ORs it after every
+    // channel ticked (`LogicChannelSettings.java:78-80`,
+    // `TileEntityController.java:295-307`).
+    run.controllers
+        .lock()
+        .expect("the logic colours lock is held for one write")
+        .remember_logic_colours(run.level, run.controller, run.index, colors);
     let mut now: BTreeSet<(Pos, usize)> = BTreeSet::new();
     let mut changed: BTreeSet<Pos> = BTreeSet::new();
     for entry in entries {
@@ -1584,7 +3266,34 @@ fn run_logic_channel(host: &mut dyn ServerHost, run: &mut ChannelRun<'_>, channe
         // the entry side and a per-side-only mirror reads 0 there. The
         // mirror therefore also carries the opposite face, which a
         // correctly-reading neighbour on that side would not see upstream.
-        let level = entry.settings.output_level(bit);
+        // The output's filter carries its runtime state (the latch's flip,
+        // the counter and timer currents, the impulse remainder) in the
+        // session map, one entry per connector side.
+        // The output's redstone gate (`LogicChannelSettings.java:124`): a
+        // closed gate drives 0 and does not advance the filter's state, as
+        // upstream's `else powerOut = 0` skips `applyFilter`.
+        let open = gates
+            .get(&(entry.connector, entry.side))
+            .copied()
+            .unwrap_or(true);
+        let level = {
+            let mut controllers = run
+                .controllers
+                .lock()
+                .expect("the signal lock is held for one write");
+            let state = controllers.logic_state(
+                run.level,
+                run.controller,
+                run.index,
+                entry.connector,
+                entry.side,
+            );
+            if open {
+                entry.settings.output_level(state, colors)
+            } else {
+                0
+            }
+        };
         for side in [entry.side, opposite(entry.side)] {
             let did = run
                 .controllers
@@ -1682,22 +3391,39 @@ pub(crate) fn run_controllers(
         let Some(controller) = controller_at(host, &keys, level, controller_pos) else {
             continue;
         };
+        // Upstream's ERROR (`TileEntityController.tickServer:276-286`): a
+        // controller sharing its blob with another network provider has the
+        // block's `error` property set and returns before power, channels and
+        // colour. Written every tick as upstream writes it on a change: an
+        // unchanged property writes nothing (`native_set_block_property` returns
+        // false for it, vanilla's `Level.setBlock`).
+        let colour = controller_colour(host, &keys, level, controller_pos);
+        let error = controller_in_error(host, &keys, level, controller_pos, colour, controllers);
+        let _ = host.set_block_property(
+            controller_pos,
+            "error",
+            if error { "true" } else { "false" },
+        );
+        if error {
+            continue;
+        }
         // The controller's power, as upstream's `tickServer` pays it
         // (`TileEntityController.java:297-301`): per enabled channel, 1 FE
         // before that channel ticks, nothing when the buffer is short. A
         // channel that cannot pay does not tick this tick at all.
-        let mut buffer = energy_at(host, &keys, level, controller_pos);
+        let mut buffer = energy_at(host, &keys, level, controller_pos, CONTROLLER_CAPACITY_FE);
         let stored = buffer;
         let mut runnable: Vec<(usize, Channel)> = Vec::new();
         for (index, channel) in controller.channels() {
-            if channel.kind() == ChannelType::None {
+            // Upstream's `if (data.channels().get(i).isEnabled())`
+            // (`TileEntityController.java:298`): a disabled channel pays
+            // nothing and does not tick, entries or not.
+            if channel.kind() == ChannelType::None || !channel.enabled() {
                 continue;
             }
             if let Some(rest) = consume(buffer, CHANNEL_COST_FE_PER_TICK) {
                 buffer = rest;
-                if channel.kind() != ChannelType::None {
-                    runnable.push((index, channel.clone()));
-                }
+                runnable.push((index, channel.clone()));
             }
         }
         if !runnable.iter().all(|(_, channel)| channel.is_empty())
@@ -1714,6 +3440,7 @@ pub(crate) fn run_controllers(
                     controllers,
                     game_time,
                     energy: &mut buffer,
+                    indexed_filters: controller.indexed_filters(),
                 };
                 match channel.kind() {
                     ChannelType::Energy => run_energy_channel(host, &mut run, &channel),
@@ -1723,6 +3450,13 @@ pub(crate) fn run_controllers(
                 }
             }
         }
+        // The controller's colour mask for the next tick, derived after its
+        // channels ran (upstream recomputes it at the end of `tickServer`; the
+        // gate reads the previous tick's value).
+        controllers
+            .lock()
+            .expect("the colour mask lock is held for one write")
+            .derive_colour_mask(level, controller_pos, &controller);
         // One merge for the tick's whole spend (tick costs and operation
         // costs alike), only when something was deducted.
         if buffer != stored {
@@ -1766,6 +3500,66 @@ fn stock_phrase(entry: &Entry) -> String {
     phrase
 }
 
+/// The redstone gate mode as the readout adds it, when it is not the
+/// default: `, rs on`. The default `IGNORED` stays out so a line that does
+/// not use the gate reads exactly as it did before the slice.
+fn rs_phrase(mode: RsMode) -> String {
+    if mode == RsMode::Ignored {
+        String::new()
+    } else {
+        format!(", rs {}", mode.name())
+    }
+}
+
+/// The "enable on color" slots as the readout adds them: `, enable on red blue`
+/// when any is set, in slot order. All off adds nothing, so a line that does
+/// not use them reads exactly as it did before the slice.
+fn colour_phrase(mask: u16) -> String {
+    let names = colour_names(mask);
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(", enable on {}", names.join(" "))
+    }
+}
+
+/// The extract mode as the readout adds it, when it is not the default:
+/// `, xm order`. `FIRST` stays out, as the gate's default does.
+fn extract_mode_phrase(mode: ExtractMode) -> String {
+    if mode == ExtractMode::First {
+        String::new()
+    } else {
+        format!(", xm {}", mode.name())
+    }
+}
+
+/// The matching toggles as the readout adds them, in the jar's screen order:
+/// `, tags`, `, meta`, `, nbt` for each one on. All off adds nothing, so a
+/// line that does not use them reads exactly as it did before the slice.
+fn match_mode_phrase(settings: &ItemSettings) -> String {
+    let mut phrase = String::new();
+    for (on, word) in [
+        (settings.tags_mode(), "tags"),
+        (settings.meta_mode(), "meta"),
+        (settings.component_mode(), "nbt"),
+    ] {
+        if on {
+            phrase.push_str(&format!(", {word}"));
+        }
+    }
+    phrase
+}
+
+/// The indexed filter as the readout adds it: `, idx N` when the entry names
+/// one (the jar's Off/1/2/3/4 choice). Off adds nothing, so a line that does
+/// not use it reads exactly as it did before the slice.
+fn index_phrase(settings: &ItemSettings) -> String {
+    match settings.filter_index() {
+        -1 => String::new(),
+        index => format!(", idx {index}"),
+    }
+}
+
 /// A connector side's settings as one readout line: side, mode, rate, priority,
 /// filter, and how much one operation carries.
 fn settings_line(entry: &Entry) -> String {
@@ -1778,7 +3572,7 @@ fn settings_line(entry: &Entry) -> String {
         (false, true) => format!("not {}", entry.settings.filters().join(" ")),
     };
     format!(
-        "{x},{y},{z} {side} {mode}, {amount} every {interval} ticks, priority {priority}, filter {filter}, {stock}",
+        "{x},{y},{z} {side} {mode}, {amount} every {interval} ticks, priority {priority}, filter {filter}{toggles}{idx}, {stock}{rs}{xm}{col}",
         x = entry.connector[0],
         y = entry.connector[1],
         z = entry.connector[2],
@@ -1787,14 +3581,19 @@ fn settings_line(entry: &Entry) -> String {
         amount = amount_phrase(&entry.settings),
         interval = entry.settings.interval(),
         priority = entry.settings.priority(),
+        toggles = match_mode_phrase(&entry.settings),
+        idx = index_phrase(&entry.settings),
         stock = stock_phrase(entry),
+        rs = rs_phrase(entry.settings.rs_mode()),
+        xm = extract_mode_phrase(entry.settings.extract_mode()),
+        col = colour_phrase(entry.settings.colors().bits()),
     )
 }
 
 /// An energy connector side's settings as one readout line: side, mode,
-/// rate in FE per tick, and priority.
+/// rate in FE per tick, priority and, when set, the `minmax` stock level.
 fn energy_settings_line(entry: &EnergyEntry) -> String {
-    format!(
+    let mut line = format!(
         "{x},{y},{z} {side} {mode}, {rate} FE/tick, priority {priority}",
         x = entry.connector[0],
         y = entry.connector[1],
@@ -1803,14 +3602,21 @@ fn energy_settings_line(entry: &EnergyEntry) -> String {
         mode = mode_word(entry.settings.mode()),
         rate = entry.settings.rate(),
         priority = entry.settings.priority(),
-    )
+    );
+    if let Some(minmax) = entry.settings.minmax() {
+        line.push_str(&format!(", minmax {minmax}"));
+    }
+    line.push_str(&rs_phrase(entry.settings.rs_mode()));
+    line.push_str(&colour_phrase(entry.settings.colors().bits()));
+    line
 }
 
 /// A fluid connector side's settings as one readout line: side, mode,
-/// rate in mB per operation, the ticks between operations, and priority.
+/// rate in mB per operation, the ticks between operations, priority, the
+/// fluid filter and, when set, the `minmax` stock level.
 fn fluid_settings_line(entry: &FluidEntry) -> String {
-    format!(
-        "{x},{y},{z} {side} {mode}, {rate} mB per operation every {interval} ticks, priority {priority}",
+    let mut line = format!(
+        "{x},{y},{z} {side} {mode}, {rate} mB per operation every {interval} ticks, priority {priority}, filter {filter}",
         x = entry.connector[0],
         y = entry.connector[1],
         z = entry.connector[2],
@@ -1819,20 +3625,67 @@ fn fluid_settings_line(entry: &FluidEntry) -> String {
         rate = entry.settings.rate(),
         interval = fluid_interval(entry.settings.speed()),
         priority = entry.settings.priority(),
-    )
+        filter = entry.settings.filter().unwrap_or("all"),
+    );
+    if let Some(minmax) = entry.settings.minmax() {
+        line.push_str(&format!(", minmax {minmax}"));
+    }
+    line.push_str(&rs_phrase(entry.settings.rs_mode()));
+    line.push_str(&colour_phrase(entry.settings.colors().bits()));
+    line
 }
 
 /// A logic connector side's settings as one readout line: side, role, and
-/// the sensor's operator and amount or the output's configured level.
+/// the sensor's mode, operator and amount (with its filter and colour when
+/// set) or the output's configured level, filter and the input channels it
+/// reads.
 fn logic_settings_line(entry: &LogicEntry) -> String {
-    let role = match entry.settings.role() {
-        LogicRole::Sensor => format!(
-            "sensor {} {}",
-            entry.settings.operator().name(),
-            entry.settings.amount()
-        ),
-        LogicRole::Output => format!("output {} direct", entry.settings.redstone_out()),
+    let mut role = match entry.settings.role() {
+        LogicRole::Sensor => {
+            let mut line = format!(
+                "sensor {} {} {}",
+                entry.settings.sensor_mode().name(),
+                entry.settings.operator().name(),
+                entry.settings.amount()
+            );
+            if let Some(filter) = entry.settings.filter() {
+                line.push_str(&format!(", filter {filter}"));
+            }
+            if entry.settings.output_colour() != LogicColour::Off {
+                line.push_str(&format!(
+                    ", colour {}",
+                    entry.settings.output_colour().name()
+                ));
+            }
+            line
+        }
+        LogicRole::Output => {
+            let mut line = format!(
+                "output {} {} {}",
+                entry.settings.redstone_out(),
+                entry.settings.logic_filter().name(),
+                entry.settings.input1().name()
+            );
+            if entry.settings.logic_filter().two_input() {
+                line.push_str(&format!(" {}", entry.settings.input2().name()));
+            }
+            match entry.settings.logic_filter() {
+                LogicFilter::Counter => {
+                    line.push_str(&format!(", counter {}", entry.settings.counting_holder()));
+                }
+                LogicFilter::Timer => {
+                    line.push_str(&format!(", timer {}", entry.settings.ticks_holder()));
+                }
+                _ => {}
+            }
+            if entry.settings.impulse() {
+                line.push_str(&format!(", impulse {}", entry.settings.impulse_duration()));
+            }
+            line
+        }
     };
+    role.push_str(&rs_phrase(entry.settings.rs_mode()));
+    role.push_str(&colour_phrase(entry.settings.colors().bits()));
     format!(
         "{x},{y},{z} {side} {role}",
         x = entry.connector[0],
@@ -1920,10 +3773,21 @@ fn controller_info(
     let network = controller_network(host, keys, level, pos).unwrap_or_default();
     let enabled = enabled_channels(&controller);
     let colour = controller_colour(host, keys, level, pos).map_or("none", CableColor::name);
+    // The derived colour mask (upstream TOP's "Color mask"), as its colours.
+    let mask = controllers
+        .lock()
+        .expect("the colour mask lock is held for one read")
+        .colour_mask_at(level, pos);
+    let names = colour_names(mask);
+    let mask = if names.is_empty() {
+        "none".to_string()
+    } else {
+        names.join(" ")
+    };
     feedback(
         host,
         &format!(
-            "XNet controller at {},{},{}: network {}, colour {colour}, {enabled} channel(s) enabled",
+            "XNet controller at {},{},{}: network {}, colour {colour}, {enabled} channel(s) enabled, color mask {mask}",
             pos[0],
             pos[1],
             pos[2],
@@ -1938,7 +3802,7 @@ fn controller_info(
         .expect("the operations lock is held for one read")
         .operations(level, pos);
     let tick = level.game_time(host).unwrap_or(0);
-    let held = energy_at(host, keys, level, pos);
+    let held = energy_at(host, keys, level, pos, CONTROLLER_CAPACITY_FE);
     feedback(
         host,
         &format!(
@@ -1956,10 +3820,19 @@ fn controller_info(
             ChannelType::Logic => channel.logic_entries().len(),
             _ => channel.entries().len(),
         };
+        // The channel's own switch and name, as the controller screen shows
+        // them: each suffix appears only when it is set, so a plain channel
+        // reads as before.
+        let state = if channel.enabled() { "" } else { ", disabled" };
+        let named = if channel.name().is_empty() {
+            String::new()
+        } else {
+            format!(", named {}", channel.name())
+        };
         feedback(
             host,
             &format!(
-                "XNet controller at {},{},{}: channel {index} {}, {} connector(s), {}",
+                "XNet controller at {},{},{}: channel {index} {}, {} connector(s), {}{state}{named}",
                 pos[0],
                 pos[1],
                 pos[2],
@@ -2017,6 +3890,24 @@ fn controller_info(
             );
         }
     }
+    // The indexed filters the item entries can name (upstream's four filter
+    // module slots), one line per non-empty slot.
+    for (slot, entries) in controller.indexed_filters().iter().enumerate() {
+        if entries.is_empty() {
+            continue;
+        }
+        feedback(
+            host,
+            &format!(
+                "XNet controller at {},{},{}: indexed filter {}: {}",
+                pos[0],
+                pos[1],
+                pos[2],
+                slot + 1,
+                entries.join(" ")
+            ),
+        );
+    }
 }
 
 /// A connector's readout: its network, and every controller channel that uses it.
@@ -2036,6 +3927,40 @@ fn connector_info(
             pos[1],
             pos[2],
             members(&network)
+        ),
+    );
+    // The enabled sides (the connector screen's toggles; upstream's
+    // ConnectorData enabled bitmask, saved on the connector's block entity).
+    let sides: Vec<String> = (0..FACE_COUNT)
+        .map(|face| {
+            format!(
+                "{}={}",
+                FACE_NAMES[face],
+                side_enabled_at(host, level, pos, face)
+            )
+        })
+        .collect();
+    feedback(
+        host,
+        &format!(
+            "XNet connector at {},{},{}: sides {}",
+            pos[0],
+            pos[1],
+            pos[2],
+            sides.join(" ")
+        ),
+    );
+    // Its saved name (upstream's `ConnectorData.name`, the connector GUI's
+    // text field; here `/xnet name`): `name <name>` or `name none`.
+    let name = connector_name_at(host, level, pos);
+    feedback(
+        host,
+        &format!(
+            "XNet connector at {},{},{}: {}",
+            pos[0],
+            pos[1],
+            pos[2],
+            name_line(name.as_deref())
         ),
     );
     // The power this connector currently emits, per emitting face (upstream's
@@ -2066,7 +3991,10 @@ fn connector_info(
     // An advanced connector's own FE buffer (upstream's `energy` store,
     // `ConnectorTileEntity.java:186,200`, capacity `Config.java:101-103`),
     // read through its declared ENERGY buffer: the parsed capacity proof.
-    if level.block(host, pos).is_some_and(|block| keys.is_advanced(block)) {
+    if level
+        .block(host, pos)
+        .is_some_and(|block| keys.is_advanced(block))
+    {
         let held = level
             .capability(host, &ENERGY, pos, Some(Direction::Up))
             .map_or(0, |handler| handler.amount(host));
@@ -2170,11 +4098,31 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         .commands
         .push(Command::new("xnet info <pos:block_pos>"));
     for usage in [
-        "xnet channel <pos:block_pos> <channel:integer> <kind:word>",
+        // A channel's kind, then optionally its own on/off switch (upstream's
+        // `ChannelInfo.enabled`, the controller screen's channel toggle):
+        // `/xnet channel <pos> <channel> enabled <on|off>`, or its name
+        // (`ChannelInfo.channelName`, the screen's text field):
+        // `/xnet channel <pos> <channel> name <text>` (`-` clears it). The
+        // switch and the name are arguments of the same root rather than
+        // literal branches, because a literal `enabled` beside the
+        // `<kind:word>` argument did not parse in game (measured, run
+        // 50566562924). The trailing argument is a greedy `text`, so a name
+        // keeps its spaces.
+        "xnet channel <pos:block_pos> <channel:integer> <kind:word> [on:text]",
         "xnet connector <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <mode:word>",
         "xnet remove <pos:block_pos> <channel:integer> <connector:block_pos> <side:word>",
         "xnet speed <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <ticks:integer>",
         "xnet priority <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <priority:integer>",
+        // The shared redstone gate of every channel kind's entry (upstream's
+        // RSMode, `DefaultChannelSettings.checkRedstone`).
+        "xnet redstone <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <mode:word>",
+        // The entry's four "enable on color" slots (upstream's connector GUI
+        // colour selectors, `AbstractConnectorSettings`): the controller's
+        // derived mask must hold every colour an entry names.
+        "xnet enablecolor <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <slot:integer> <colour:word>",
+        // The item extractor's slot cursor (upstream's ExtractMode on the
+        // connector settings, its index saved on the channel).
+        "xnet extractmode <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <mode:word>",
         "xnet stack <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <stack:word>",
         "xnet amount <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet count <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <count:word>",
@@ -2182,15 +4130,50 @@ pub(crate) fn register_commands(event: &mut RegisterCommandsEvent<'_>) {
         "xnet rate <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet threshold <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <amount:integer>",
         "xnet operator <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <op:word>",
+        // What a logic sensor scans (upstream's SensorMode choice): off, rs,
+        // energy, item or fluid.
+        "xnet sensormode <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <mode:word>",
         "xnet redstoneout <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <level:integer>",
+        // The logic channel's colour mask and its output filter: a sensor's
+        // colour bit (upstream's RSSensor output colour), an output's
+        // LogicFilter and the two input channel colours it reads.
+        "xnet color <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <colour:word>",
+        "xnet logicfilter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <filter:word>",
+        "xnet input <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <input:integer> <colour:word>",
+        // The stateful filters' own fields (upstream's output GUI): the
+        // counter's holder, the timer's holder, the impulse toggle and how
+        // long its impulse lasts.
+        "xnet counter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <holder:integer>",
+        "xnet timer <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <ticks:integer>",
+        "xnet impulse <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <on:word>",
+        "xnet impulseduration <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <ticks:integer>",
         "xnet charge <pos:block_pos> <amount:integer>",
         "xnet publish <pos:block_pos> <colour:word>",
+        // The wireless router's owner and its public/private access
+        // (upstream's placer UUID and the wireless GUI's public toggle).
+        "xnet owner <pos:block_pos> <owner:word>",
+        "xnet access <pos:block_pos> <access:word>",
         "xnet facade <pos:block_pos> <colour:word> <mimic:text>",
         "xnet proxy <pos:block_pos> <level:integer>",
+        // The connector's name (upstream's GuiConnector text field): a greedy
+        // text argument, so a name keeps its spaces; `-` clears it.
+        "xnet name <pos:block_pos> <name:text>",
+        // The connector's six enabled sides (upstream's GuiConnector direction
+        // toggles, `ConnectorData.enabled`): `on` or `off` per face.
+        "xnet side <pos:block_pos> <side:word> <on:word>",
         // The item is a `text` argument: an item id contains `:`, which a `word` argument ends at.
         "xnet filter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
         "xnet unfilter <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <item:text>",
         "xnet blacklist <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <on:word>",
+        // The item filter's matching toggles (upstream's Tags/Meta/NBT buttons).
+        "xnet filtermode <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <mode:word> <on:word>",
+        // The indexed filter: which of the controller's four slots an entry
+        // also matches (upstream's filterIndex), and the slots' own entries.
+        "xnet filterindex <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <index:word>",
+        "xnet indexfilter <pos:block_pos> <index:integer> <item:text>",
+        // The fluid channel's stock level (upstream's minmax field): a count,
+        // or - to clear it.
+        "xnet minmax <pos:block_pos> <channel:integer> <connector:block_pos> <side:word> <count:word>",
     ] {
         event.commands.push(Command::op(usage, 2));
     }
@@ -2220,6 +4203,86 @@ fn arg_word<'a>(command: &'a CommandInvocation, name: &str) -> Option<&'a str> {
     }
 }
 
+/// A greedy `text` argument (the usage's last one): it keeps its spaces.
+fn arg_text<'a>(command: &'a CommandInvocation, name: &str) -> Option<&'a str> {
+    match command.argument(name)? {
+        CommandArgumentValue::String(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// Which saved field of a wireless router `/xnet owner` or `/xnet access`
+/// edits.
+#[derive(Clone, Copy)]
+enum WirelessField {
+    /// The owner the wireless channel key carries (`getOwnerUUID`).
+    Owner,
+    /// The public/private access (`WirelessRouterData.publicAccess`).
+    Access,
+}
+
+/// `/xnet owner <pos> <owner|->` and `/xnet access <pos> <public|private>`:
+/// write one saved field on a wireless router's block entity and report the
+/// read-back. Both always cancel the command; a bad argument reports the
+/// usage instead of a write.
+fn edit_wireless_router(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    command: &CommandInvocation,
+    field: WirelessField,
+) -> Flow {
+    let (name, usage) = match field {
+        WirelessField::Owner => ("owner", "Usage: /xnet owner <x> <y> <z> <owner|->"),
+        WirelessField::Access => ("access", "Usage: /xnet access <x> <y> <z> <public|private>"),
+    };
+    let (Some(pos), Some(value)) = (arg_pos(command, "pos"), arg_word(command, name)) else {
+        feedback(host, usage);
+        return Flow::Cancel;
+    };
+    let Some(keys) = keys(host) else {
+        feedback(host, "XNet: the blocks are not registered.");
+        return Flow::Cancel;
+    };
+    if level.block(host, pos) != Some(keys.wireless_router) {
+        feedback(host, "XNet: no wireless router there.");
+        return Flow::Cancel;
+    }
+    let Some(entity) = host.block_entity(level, pos) else {
+        feedback(host, "XNet: no wireless router there.");
+        return Flow::Cancel;
+    };
+    let mut data = Compound::new();
+    let read_back = match field {
+        WirelessField::Owner => {
+            let owner = if value == "-" { "" } else { value };
+            data.insert(OWNER_KEY.into(), Tag::String(owner.into()));
+            if owner.is_empty() {
+                "owner none".to_string()
+            } else {
+                format!("owner {owner}")
+            }
+        }
+        WirelessField::Access => {
+            let Some(public) = parse_access(value) else {
+                feedback(host, "XNet: the access is public or private.");
+                return Flow::Cancel;
+            };
+            let access = if public { "public" } else { "private" };
+            data.insert(ACCESS_KEY.into(), Tag::String(access.into()));
+            format!("access {access}")
+        }
+    };
+    let _ = entity.merge_data(host, data);
+    feedback(
+        host,
+        &format!(
+            "XNet: wireless router at {},{},{} {read_back}",
+            pos[0], pos[1], pos[2]
+        ),
+    );
+    Flow::Cancel
+}
+
 /// The four arguments every channel editor shares: the controller, its channel,
 /// the connector and the side facing the container.
 fn entry_args(command: &CommandInvocation) -> Option<(Pos, usize, Pos, usize)> {
@@ -2237,6 +4300,18 @@ fn entry_args(command: &CommandInvocation) -> Option<(Pos, usize, Pos, usize)> {
 fn acting_level(host: &dyn ServerHost) -> Option<LevelRef> {
     let player = host.players().acting_player()?;
     player.level(host)
+}
+
+/// The kind of the channel `index` of the controller at `pos`, if there is one.
+fn kind_at(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    index: usize,
+) -> Option<ChannelType> {
+    keys(host)
+        .and_then(|keys| controller_at(host, &keys, level, pos))
+        .and_then(|controller| controller.channel(index).map(|channel| channel.kind()))
 }
 
 /// Replace one channel of the controller at `pos` with what `edit` returns.
@@ -2269,6 +4344,86 @@ fn edit_channel(
     Ok(updated)
 }
 
+/// Merge one indexed filter slot of the controller at `pos`, writing only that
+/// slot's own key so its channels are never touched.
+fn edit_indexed_filter(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    pos: Pos,
+    slot: usize,
+    edit: impl FnOnce(Vec<String>) -> Vec<String>,
+) -> Result<Vec<String>, &'static str> {
+    let Some(keys) = keys(host) else {
+        return Err("XNet: the blocks are not registered.");
+    };
+    let Some(controller) = controller_at(host, &keys, level, pos) else {
+        return Err("XNet: no controller there.");
+    };
+    let next = edit(controller.indexed_filter(slot).unwrap_or(&[]).to_vec());
+    let Some(entity) = host.block_entity(level, pos) else {
+        return Err("XNet: no controller there.");
+    };
+    let mut data = Compound::new();
+    data.insert(
+        indexed_filter_key(slot).as_str().into(),
+        Tag::String(next.join(",").as_str().into()),
+    );
+    entity
+        .merge_data(host, data)
+        .map_err(|_| "XNet: the controller refused the filter.")?;
+    Ok(next)
+}
+
+/// Edit one logic output's settings: the shared shape of the output editors
+/// (`counter`, `timer`, `impulse`, `impulseduration`). `edit` changes the
+/// entry's settings and `done` words the answer after the successful edit.
+fn edit_logic_output(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    command: &CommandInvocation,
+    usage: &str,
+    edit: impl FnOnce(LogicSettings) -> LogicSettings,
+    done: impl FnOnce(&LogicSettings) -> String,
+) -> Flow {
+    let Some((pos, index, connector, side)) = entry_args(command) else {
+        feedback(host, usage);
+        return Flow::Cancel;
+    };
+    let role = keys(host)
+        .and_then(|keys| controller_at(host, &keys, level, pos))
+        .and_then(|controller| controller.channel(index).cloned())
+        .and_then(|channel| channel.logic_entry(connector, side).cloned())
+        .map(|settings| settings.role());
+    if role != Some(LogicRole::Output) {
+        feedback(host, "XNet: that connector side is not a logic output.");
+        return Flow::Cancel;
+    }
+    let edited = edit_channel(host, level, pos, index, |channel| {
+        let settings = edit(channel.logic_entry(connector, side)?.clone());
+        Some(channel.with_logic_entry(LogicEntry {
+            connector,
+            side,
+            settings,
+        }))
+    });
+    match edited {
+        Ok(channel) => {
+            let line = channel
+                .logic_entry(connector, side)
+                .map_or_else(String::new, done);
+            feedback(
+                host,
+                &format!(
+                    "XNet: {},{},{} {} {line}",
+                    connector[0], connector[1], connector[2], FACE_NAMES[side]
+                ),
+            );
+        }
+        Err(message) => feedback(host, message),
+    }
+    Flow::Cancel
+}
+
 /// Restart a channel's round-robin offset, as upstream's `update` does when the
 /// channel's settings change.
 fn reset_offset(controllers: &Mutex<Controllers>, level: LevelRef, pos: Pos, index: usize) {
@@ -2276,6 +4431,23 @@ fn reset_offset(controllers: &Mutex<Controllers>, level: LevelRef, pos: Pos, ind
         .lock()
         .expect("the round-robin lock is held for one write")
         .remember_offset(level, pos, index, 0);
+}
+
+/// Forget one channel's extract-mode cursors: a channel of a new kind is new
+/// settings upstream, and its `extractIndices` live on that settings object.
+fn reset_extract_cursors(
+    controllers: &Mutex<Controllers>,
+    level: LevelRef,
+    pos: Pos,
+    index: usize,
+) {
+    controllers
+        .lock()
+        .expect("the extract-mode lock is held for one write")
+        .extract_cursors
+        .retain(|(cursor_level, cursor_pos, cursor_channel, _), _| {
+            *cursor_level != level || *cursor_pos != pos || *cursor_channel != index
+        });
 }
 
 /// Push up to `amount` FE into the block at `pos` through its `ENERGY`
@@ -2302,6 +4474,18 @@ fn charge_at(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, amount: u32) 
         Ok(moved)
     })
     .unwrap_or(0)
+}
+
+/// Whether the block actually standing at a connector position is one of the
+/// advanced connector kinds: their speed list floors at 5 ticks and their rate
+/// ceilings are the advanced ones (upstream `ConnectorBlock.isAdvancedConnector`
+/// reads the block at the connector, `:367-371`).
+fn connector_is_advanced(host: &dyn ServerHost, level: LevelRef, connector: Pos) -> bool {
+    keys(host).is_some_and(|keys| {
+        level
+            .block(host, connector)
+            .is_some_and(|block| keys.is_advanced(block))
+    })
 }
 
 /// Run one `/xnet` command: the readout and the settings path that stands in for
@@ -2336,9 +4520,7 @@ pub(crate) fn run_command(
                 Some((keys, block)) if block == keys.controller => {
                     controller_info(host, &keys, level, pos, controllers);
                 }
-                Some((keys, block))
-                    if block == keys.connector || keys.is_advanced(block) =>
-                {
+                Some((keys, block)) if block == keys.connector || keys.is_advanced(block) => {
                     connector_info(host, &keys, level, pos, controllers);
                 }
                 Some((keys, block)) if block == keys.facade => {
@@ -2392,10 +4574,22 @@ pub(crate) fn run_command(
                     } else {
                         format!("antenna range {range}")
                     };
+                    let owner = owner_at(host, level, pos);
+                    let owner = if owner.is_empty() {
+                        "none".to_string()
+                    } else {
+                        owner
+                    };
+                    let access = if is_public_at(host, level, pos) {
+                        "public"
+                    } else {
+                        "private"
+                    };
+                    let energy = energy_at(host, &keys, level, pos, WIRELESS_ROUTER_CAPACITY_FE);
                     feedback(
                         host,
                         &format!(
-                            "XNet wireless router at {},{},{}: published {word}, {antenna}",
+                            "XNet wireless router at {},{},{}: published {word}, {antenna}, owner {owner}, {access}, energy {energy}/{WIRELESS_ROUTER_CAPACITY_FE} FE",
                             pos[0], pos[1], pos[2]
                         ),
                     );
@@ -2405,14 +4599,11 @@ pub(crate) fn run_command(
             Flow::Cancel
         }
         ["xnet", "channel"] => {
-            let (Some(pos), Some(index), Some(kind)) = (
-                arg_pos(command, "pos"),
-                arg_int(command, "channel"),
-                arg_word(command, "kind"),
-            ) else {
+            let (Some(pos), Some(index)) = (arg_pos(command, "pos"), arg_int(command, "channel"))
+            else {
                 feedback(
                     host,
-                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy|fluid|logic>",
+                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy|fluid|logic> | enabled <on|off> | name <text>",
                 );
                 return Flow::Cancel;
             };
@@ -2420,6 +4611,86 @@ pub(crate) fn run_command(
                 feedback(host, "XNet: the channel is 0 to 7.");
                 return Flow::Cancel;
             };
+            let Some(kind) = arg_word(command, "kind") else {
+                feedback(
+                    host,
+                    "Usage: /xnet channel <x> <y> <z> <channel> <none|item|energy|fluid|logic> | enabled <on|off> | name <text>",
+                );
+                return Flow::Cancel;
+            };
+            // The channel's own switch, `channel <pos> <channel> enabled <on|off>`
+            // (upstream's `ChannelInfo.setEnabled`, the controller screen's toggle).
+            if kind == "enabled" {
+                let on = match arg_text(command, "on") {
+                    Some("on" | "true") => true,
+                    Some("off" | "false") => false,
+                    _ => {
+                        feedback(host, "XNet: the channel switch is on or off.");
+                        return Flow::Cancel;
+                    }
+                };
+                let edited = edit_channel(host, level, pos, index, |channel| {
+                    if channel.kind() == ChannelType::None {
+                        None
+                    } else {
+                        Some(channel.with_enabled(on))
+                    }
+                });
+                match edited {
+                    Ok(channel) => {
+                        // A new state is new settings for the round-robin offset,
+                        // as upstream's `update` resets it.
+                        reset_offset(controllers, level, pos, index);
+                        let word = if channel.enabled() {
+                            "enabled"
+                        } else {
+                            "disabled"
+                        };
+                        feedback(host, &format!("XNet: channel {index} is {word}"));
+                    }
+                    Err(message) => feedback(host, message),
+                }
+                return Flow::Cancel;
+            }
+            // The channel's own name, `channel <pos> <channel> name <text>`
+            // (upstream's `ChannelInfo.setChannelName`, the controller screen's
+            // text field; `-` clears it, like the connector's name command).
+            if kind == "name" {
+                let Some(name) = arg_text(command, "on") else {
+                    feedback(
+                        host,
+                        "XNet: the channel name is missing (use `-` to clear it).",
+                    );
+                    return Flow::Cancel;
+                };
+                let name = if name == "-" { "" } else { name };
+                let edited = edit_channel(host, level, pos, index, |channel| {
+                    if channel.kind() == ChannelType::None {
+                        None
+                    } else {
+                        Some(channel.with_name(name))
+                    }
+                });
+                match edited {
+                    Ok(channel) => {
+                        let word = if channel.name().is_empty() {
+                            "unnamed".to_string()
+                        } else {
+                            format!("named {}", channel.name())
+                        };
+                        feedback(host, &format!("XNet: channel {index} is {word}"));
+                    }
+                    Err(message) => feedback(host, message),
+                }
+                return Flow::Cancel;
+            }
+            if arg_text(command, "on").is_some() {
+                feedback(
+                    host,
+                    "XNet: the trailing word applies only to `enabled` and `name` (e.g. /xnet channel <x> <y> <z> <channel> enabled off).",
+                );
+                return Flow::Cancel;
+            }
             let Some(kind) = ChannelType::named(kind) else {
                 feedback(
                     host,
@@ -2440,6 +4711,7 @@ pub(crate) fn run_command(
                 Ok(_) => {
                     // A new kind is new settings, so the offset restarts with them.
                     reset_offset(controllers, level, pos, index);
+                    reset_extract_cursors(controllers, level, pos, index);
                     if kind != ChannelType::Logic {
                         // A channel that stops being logic stops driving its
                         // outputs, so they fall silent now rather than holding
@@ -2463,6 +4735,25 @@ pub(crate) fn run_command(
                 );
                 return Flow::Cancel;
             };
+            // Upstream's controller screen lists only connectable sides
+            // (`ConnectorBlock.isConnectable`), and a disabled connector side
+            // is never connectable (`ConnectorTileEntity.isEnabled`): an entry
+            // cannot be created on it. An entry already on the channel keeps
+            // running, as the jar never re-reads the mask when it ticks.
+            if !side_enabled_at(host, level, connector, side) {
+                feedback(
+                    host,
+                    &format!(
+                        "XNet: the connector side {} is not enabled (use /xnet side {},{},{} {} on).",
+                        FACE_NAMES[side],
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side]
+                    ),
+                );
+                return Flow::Cancel;
+            }
             // A logic channel's sides are sensors and outputs, not ins/ext.
             let kind = keys(host)
                 .and_then(|keys| controller_at(host, &keys, level, pos))
@@ -2503,12 +4794,13 @@ pub(crate) fn run_command(
                 feedback(host, "XNet: the mode is ins or ext.");
                 return Flow::Cancel;
             };
+            let advanced = connector_is_advanced(host, level, connector);
             let edited = edit_channel(host, level, pos, index, |channel| {
                 if channel.kind() == ChannelType::Energy {
                     Some(channel.with_energy_entry(EnergyEntry {
                         connector,
                         side,
-                        settings: EnergySettings::new(mode),
+                        settings: EnergySettings::new_for(mode, advanced),
                     }))
                 } else if channel.kind() == ChannelType::Fluid {
                     Some(channel.with_fluid_entry(FluidEntry {
@@ -2591,33 +4883,59 @@ pub(crate) fn run_command(
             // The speed list depends on the connector kind: an advanced
             // connector floors at 5 ticks, a normal one at 10 (upstream
             // `Constants.SPEEDS`/`ADVANCED_SPEEDS`), judged by the block
-            // actually standing at the connector position.
-            let advanced = keys(host).is_some_and(|keys| {
-                level
-                    .block(host, connector)
-                    .is_some_and(|block| keys.is_advanced(block))
-            });
-            let ticks = clamp_speed(ticks, advanced);
+            // actually standing at the connector position. A fluid entry uses
+            // the fluid screen's own list (its ticks are the item list's x 2,
+            // `FluidConnectorSettings.java:169-170`).
+            let advanced = connector_is_advanced(host, level, connector);
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = channel.entry(connector, side)?.clone().with_interval(ticks);
-                Some(channel.with_entry(Entry {
-                    connector,
-                    side,
-                    settings,
-                }))
+                if channel.kind() == ChannelType::Fluid {
+                    let settings = channel
+                        .fluid_entry(connector, side)?
+                        .clone()
+                        .with_speed(fluid_speed_for(ticks, advanced));
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                } else {
+                    let settings = channel
+                        .entry(connector, side)?
+                        .clone()
+                        .with_interval(clamp_speed(ticks, advanced));
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
             });
             match edited {
                 Ok(channel) => {
-                    let shown = channel
-                        .entry(connector, side)
-                        .map_or(0, ItemSettings::interval);
-                    feedback(
-                        host,
-                        &format!(
-                            "XNet: {},{},{} {} moves {SINGLE_AMOUNT} item every {shown} ticks",
-                            connector[0], connector[1], connector[2], FACE_NAMES[side]
-                        ),
-                    );
+                    let line = if channel.kind() == ChannelType::Fluid {
+                        format!(
+                            "XNet: {},{},{} {} moves fluid every {} ticks",
+                            connector[0],
+                            connector[1],
+                            connector[2],
+                            FACE_NAMES[side],
+                            channel
+                                .fluid_entry(connector, side)
+                                .map_or(0, |settings| fluid_interval(settings.speed()))
+                        )
+                    } else {
+                        format!(
+                            "XNet: {},{},{} {} moves {SINGLE_AMOUNT} item every {} ticks",
+                            connector[0],
+                            connector[1],
+                            connector[2],
+                            FACE_NAMES[side],
+                            channel
+                                .entry(connector, side)
+                                .map_or(0, ItemSettings::interval)
+                        )
+                    };
+                    feedback(host, &line);
                 }
                 Err(message) => feedback(host, message),
             }
@@ -2674,6 +4992,209 @@ pub(crate) fn run_command(
                     &format!(
                         "XNet: {},{},{} {} has priority {priority}",
                         connector[0], connector[1], connector[2], FACE_NAMES[side]
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "redstone"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet redstone <x> <y> <z> <channel> <cx> <cy> <cz> <side> <ignored|off|on|pulse>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(mode) = arg_word(command, "mode").and_then(RsMode::named) else {
+                feedback(
+                    host,
+                    "XNet: the redstone mode is ignored, off, on or pulse.",
+                );
+                return Flow::Cancel;
+            };
+            // The gate is on the connector settings, shared by every kind
+            // (`AbstractConnectorSettings`), so the channel's own entry list
+            // decides which settings object is edited.
+            let edited = edit_channel(host, level, pos, index, |channel| match channel.kind() {
+                ChannelType::Energy => {
+                    let settings = channel
+                        .energy_entry(connector, side)?
+                        .clone()
+                        .with_rs_mode(mode);
+                    Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+                ChannelType::Fluid => {
+                    let settings = channel
+                        .fluid_entry(connector, side)?
+                        .clone()
+                        .with_rs_mode(mode);
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+                ChannelType::Logic => {
+                    let settings = channel
+                        .logic_entry(connector, side)?
+                        .clone()
+                        .with_rs_mode(mode);
+                    Some(channel.with_logic_entry(LogicEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+                _ => {
+                    let settings = channel.entry(connector, side)?.clone().with_rs_mode(mode);
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} redstone gate {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        mode.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "enablecolor"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet enablecolor <x> <y> <z> <channel> <cx> <cy> <cz> <side> <slot> <colour|off>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(slot) = arg_int(command, "slot")
+                .and_then(|slot| usize::try_from(slot).ok())
+                .filter(|slot| *slot < 4)
+            else {
+                feedback(host, "XNet: the colour slot is 0 to 3.");
+                return Flow::Cancel;
+            };
+            let Some(colour) = arg_word(command, "colour").and_then(LogicColour::named) else {
+                feedback(
+                    host,
+                    "XNet: the colour is off, white, red, green, blue, yellow, cyan, purple, orange, gray, dark_red, dark_green, dark_blue, dark_yellow, dark_cyan or dark_purple.",
+                );
+                return Flow::Cancel;
+            };
+            // The four "enable on color" slots are on the connector settings,
+            // shared by every kind (`AbstractConnectorSettings`), so the
+            // channel's own entry list decides which settings object is edited.
+            let edited = edit_channel(host, level, pos, index, |channel| match channel.kind() {
+                ChannelType::Energy => {
+                    let settings = channel
+                        .energy_entry(connector, side)?
+                        .clone()
+                        .with_colour(slot, colour);
+                    Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+                ChannelType::Fluid => {
+                    let settings = channel
+                        .fluid_entry(connector, side)?
+                        .clone()
+                        .with_colour(slot, colour);
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+                ChannelType::Logic => {
+                    let settings = channel
+                        .logic_entry(connector, side)?
+                        .clone()
+                        .with_colour(slot, colour);
+                    Some(channel.with_logic_entry(LogicEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+                _ => {
+                    let settings = channel
+                        .entry(connector, side)?
+                        .clone()
+                        .with_colour(slot, colour);
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} color slot {slot} {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        colour.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "extractmode"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet extractmode <x> <y> <z> <channel> <cx> <cy> <cz> <side> <first|rnd|order>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(mode) = arg_word(command, "mode").and_then(ExtractMode::named) else {
+                feedback(host, "XNet: the extract mode is first, rnd or order.");
+                return Flow::Cancel;
+            };
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel
+                    .entry(connector, side)?
+                    .clone()
+                    .with_extract_mode(mode);
+                Some(channel.with_entry(Entry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} extract mode {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        mode.name()
                     ),
                 ),
                 Err(message) => feedback(host, message),
@@ -2864,29 +5385,53 @@ pub(crate) fn run_command(
                 return Flow::Cancel;
             };
             let item = item.to_string();
+            let kind = kind_at(host, level, pos, index);
+            if kind == Some(ChannelType::Energy) {
+                feedback(
+                    host,
+                    "XNet: an energy connector has no filter (mode, rate, priority and the stock level only).",
+                );
+                return Flow::Cancel;
+            }
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = channel
-                    .entry(connector, side)?
-                    .clone()
-                    .without_filter(&item);
-                Some(channel.with_entry(Entry {
-                    connector,
-                    side,
-                    settings,
-                }))
+                if channel.kind() == ChannelType::Fluid {
+                    let settings = channel.fluid_entry(connector, side)?.clone();
+                    let settings = match settings.filter() {
+                        Some(fluid) if fluid == item => settings.without_filter(),
+                        _ => settings,
+                    };
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                } else {
+                    let settings = channel
+                        .entry(connector, side)?
+                        .clone()
+                        .without_filter(&item);
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
             });
             match edited {
-                Ok(channel) => feedback(
-                    host,
-                    &format!(
-                        "XNet: {},{},{} {} filter {}",
-                        connector[0],
-                        connector[1],
-                        connector[2],
-                        FACE_NAMES[side],
+                Ok(channel) => {
+                    let line = if kind == Some(ChannelType::Fluid) {
+                        fluid_filter_line(channel.fluid_entry(connector, side))
+                    } else {
                         filter_line(channel.entry(connector, side))
-                    ),
-                ),
+                    };
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet: {},{},{} {} filter {}",
+                            connector[0], connector[1], connector[2], FACE_NAMES[side], line
+                        ),
+                    )
+                }
                 Err(message) => feedback(host, message),
             }
             Flow::Cancel
@@ -2895,40 +5440,196 @@ pub(crate) fn run_command(
             let Some((pos, index, connector, side)) = entry_args(command) else {
                 feedback(
                     host,
-                    "Usage: /xnet filter <x> <y> <z> <channel> <cx> <cy> <cz> <side> <item|->",
+                    "Usage: /xnet filter <x> <y> <z> <channel> <cx> <cy> <cz> <side> <item|fluid|->",
                 );
                 return Flow::Cancel;
             };
             let Some(item) = arg_word(command, "item") else {
-                feedback(host, "XNet: name an item, or - to clear the filter.");
+                feedback(
+                    host,
+                    "XNet: name an item or fluid, or - to clear the filter.",
+                );
                 return Flow::Cancel;
             };
             let item = item.to_string();
+            let kind = kind_at(host, level, pos, index);
+            if kind == Some(ChannelType::Energy) {
+                feedback(
+                    host,
+                    "XNet: an energy connector has no filter (mode, rate, priority and the stock level only).",
+                );
+                return Flow::Cancel;
+            }
+            if kind == Some(ChannelType::Logic) {
+                // The logic sensor's ghost filter (`RSSensor.java:44,154-160`):
+                // one id, matched verbatim against what the item/fluid mode
+                // counts; `-` clears it.
+                let edited = edit_channel(host, level, pos, index, |channel| {
+                    let settings = channel.logic_entry(connector, side)?.clone();
+                    let settings = if item == "-" {
+                        settings.without_filter()
+                    } else {
+                        settings.with_filter(&item)
+                    };
+                    Some(channel.with_logic_entry(LogicEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                });
+                match edited {
+                    Ok(_) => {
+                        let line = if item == "-" { "all" } else { item.as_str() };
+                        feedback(
+                            host,
+                            &format!(
+                                "XNet: {},{},{} {} sensor filter {line}",
+                                connector[0], connector[1], connector[2], FACE_NAMES[side]
+                            ),
+                        );
+                    }
+                    Err(message) => feedback(host, message),
+                }
+                return Flow::Cancel;
+            }
+            // A fluid filter is one fluid id: resolve and canonicalise it, so
+            // `water` and `minecraft:water` are the same entry and an unknown
+            // name is refused instead of stored as a filter that never matches.
+            let fluid = if kind == Some(ChannelType::Fluid) && item != "-" {
+                match host.fluid_key(&item) {
+                    Some(key) => Some(key.id(host)),
+                    None => {
+                        feedback(host, &format!("XNet: no fluid named {item}."));
+                        return Flow::Cancel;
+                    }
+                }
+            } else {
+                None
+            };
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = channel.entry(connector, side)?.clone();
-                let settings = if item == "-" {
-                    settings.without_filters()
+                if channel.kind() == ChannelType::Fluid {
+                    let settings = channel.fluid_entry(connector, side)?.clone();
+                    let settings = match (&fluid, item.as_str()) {
+                        (Some(fluid), _) => settings.with_filter(fluid),
+                        (None, "-") => settings.without_filter(),
+                        (None, _) => settings,
+                    };
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
                 } else {
-                    settings.with_filter(&item)
-                };
-                Some(channel.with_entry(Entry {
-                    connector,
-                    side,
-                    settings,
-                }))
+                    let settings = channel.entry(connector, side)?.clone();
+                    let settings = if item == "-" {
+                        settings.without_filters()
+                    } else {
+                        settings.with_filter(&item)
+                    };
+                    Some(channel.with_entry(Entry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
             });
             match edited {
-                Ok(channel) => feedback(
-                    host,
-                    &format!(
-                        "XNet: {},{},{} {} filter {}",
-                        connector[0],
-                        connector[1],
-                        connector[2],
-                        FACE_NAMES[side],
+                Ok(channel) => {
+                    let line = if kind == Some(ChannelType::Fluid) {
+                        fluid_filter_line(channel.fluid_entry(connector, side))
+                    } else {
                         filter_line(channel.entry(connector, side))
-                    ),
-                ),
+                    };
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet: {},{},{} {} filter {}",
+                            connector[0], connector[1], connector[2], FACE_NAMES[side], line
+                        ),
+                    )
+                }
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "minmax"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet minmax <x> <y> <z> <channel> <cx> <cy> <cz> <side> <count|->",
+                );
+                return Flow::Cancel;
+            };
+            let Some(count) = arg_word(command, "count") else {
+                feedback(host, "XNet: name a stock level, or - to clear it.");
+                return Flow::Cancel;
+            };
+            let minmax = if count == "-" {
+                None
+            } else {
+                match count.parse::<u32>() {
+                    Ok(value) => Some(value),
+                    Err(_) => {
+                        feedback(host, "XNet: the stock level is a whole number.");
+                        return Flow::Cancel;
+                    }
+                }
+            };
+            let kind = kind_at(host, level, pos, index);
+            if kind != Some(ChannelType::Fluid) && kind != Some(ChannelType::Energy) {
+                feedback(
+                    host,
+                    "XNet: that channel is neither a fluid nor an energy channel.",
+                );
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                if channel.kind() == ChannelType::Energy {
+                    let settings = channel.energy_entry(connector, side)?.clone();
+                    let settings = match minmax {
+                        Some(value) => settings.with_minmax(value),
+                        None => settings.without_minmax(),
+                    };
+                    Some(channel.with_energy_entry(EnergyEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                } else {
+                    let settings = channel.fluid_entry(connector, side)?.clone();
+                    let settings = match minmax {
+                        Some(value) => settings.with_minmax(value),
+                        None => settings.without_minmax(),
+                    };
+                    Some(channel.with_fluid_entry(FluidEntry {
+                        connector,
+                        side,
+                        settings,
+                    }))
+                }
+            });
+            match edited {
+                Ok(channel) => {
+                    let level = match kind {
+                        Some(ChannelType::Energy) => channel
+                            .energy_entry(connector, side)
+                            .and_then(EnergySettings::minmax),
+                        _ => channel
+                            .fluid_entry(connector, side)
+                            .and_then(FluidSettings::minmax),
+                    };
+                    feedback(
+                        host,
+                        &format!(
+                            "XNet: {},{},{} {} minmax {}",
+                            connector[0],
+                            connector[1],
+                            connector[2],
+                            FACE_NAMES[side],
+                            level.map_or_else(|| "-".to_string(), |n| n.to_string())
+                        ),
+                    )
+                }
                 Err(message) => feedback(host, message),
             }
             Flow::Cancel
@@ -2957,6 +5658,11 @@ pub(crate) fn run_command(
                 );
                 return Flow::Cancel;
             }
+            // The screen's rate range is the connector kind's ceiling
+            // (`Config.getMaxRfRate(isAdvanced)` / `getMaxFluidRate`); the
+            // command stands in for the screen, so it clamps to it.
+            let advanced = connector_is_advanced(host, level, connector);
+            let amount = kind.map_or(amount, |kind| clamp_rate(kind, advanced, amount));
             let edited = edit_channel(host, level, pos, index, |channel| {
                 if channel.kind() == ChannelType::Fluid {
                     let settings = channel
@@ -3025,13 +5731,16 @@ pub(crate) fn run_command(
                 .and_then(|keys| controller_at(host, &keys, level, pos))
                 .and_then(|controller| controller.channel(index).cloned())
                 .and_then(|channel| channel.logic_entry(connector, side).cloned())
-                .map(LogicSettings::role);
+                .map(|settings| settings.role());
             if role != Some(LogicRole::Sensor) {
                 feedback(host, "XNet: that connector side is not a logic sensor.");
                 return Flow::Cancel;
             }
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = (*channel.logic_entry(connector, side)?).with_amount(amount);
+                let settings = channel
+                    .logic_entry(connector, side)?
+                    .clone()
+                    .with_amount(amount);
                 Some(channel.with_logic_entry(LogicEntry {
                     connector,
                     side,
@@ -3066,13 +5775,16 @@ pub(crate) fn run_command(
                 .and_then(|keys| controller_at(host, &keys, level, pos))
                 .and_then(|controller| controller.channel(index).cloned())
                 .and_then(|channel| channel.logic_entry(connector, side).cloned())
-                .map(LogicSettings::role);
+                .map(|settings| settings.role());
             if role != Some(LogicRole::Sensor) {
                 feedback(host, "XNet: that connector side is not a logic sensor.");
                 return Flow::Cancel;
             }
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings = (*channel.logic_entry(connector, side)?).with_operator(operator);
+                let settings = channel
+                    .logic_entry(connector, side)?
+                    .clone()
+                    .with_operator(operator);
                 Some(channel.with_logic_entry(LogicEntry {
                     connector,
                     side,
@@ -3095,6 +5807,57 @@ pub(crate) fn run_command(
             }
             Flow::Cancel
         }
+        ["xnet", "sensormode"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet sensormode <x> <y> <z> <channel> <cx> <cy> <cz> <side> <off|rs|energy|item|fluid>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(mode) = arg_word(command, "mode").and_then(SensorMode::named) else {
+                feedback(
+                    host,
+                    "XNet: the sensor mode is off, rs, energy, item or fluid.",
+                );
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(|settings| settings.role());
+            if role != Some(LogicRole::Sensor) {
+                feedback(host, "XNet: that connector side is not a logic sensor.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel
+                    .logic_entry(connector, side)?
+                    .clone()
+                    .with_sensor_mode(mode);
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} sensor mode {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        mode.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
         ["xnet", "redstoneout"] => {
             let Some((pos, index, connector, side)) = entry_args(command) else {
                 feedback(
@@ -3111,14 +5874,16 @@ pub(crate) fn run_command(
                 .and_then(|keys| controller_at(host, &keys, level, pos))
                 .and_then(|controller| controller.channel(index).cloned())
                 .and_then(|channel| channel.logic_entry(connector, side).cloned())
-                .map(LogicSettings::role);
+                .map(|settings| settings.role());
             if role != Some(LogicRole::Output) {
                 feedback(host, "XNet: that connector side is not a logic output.");
                 return Flow::Cancel;
             }
             let edited = edit_channel(host, level, pos, index, |channel| {
-                let settings =
-                    (*channel.logic_entry(connector, side)?).with_redstone_out(level_value);
+                let settings = channel
+                    .logic_entry(connector, side)?
+                    .clone()
+                    .with_redstone_out(level_value);
                 Some(channel.with_logic_entry(LogicEntry {
                     connector,
                     side,
@@ -3129,7 +5894,7 @@ pub(crate) fn run_command(
                 Ok(channel) => {
                     let shown = channel
                         .logic_entry(connector, side)
-                        .map_or(0, LogicSettings::redstone_out);
+                        .map_or(0, |settings| settings.redstone_out());
                     feedback(
                         host,
                         &format!(
@@ -3141,6 +5906,245 @@ pub(crate) fn run_command(
                 Err(message) => feedback(host, message),
             }
             Flow::Cancel
+        }
+        ["xnet", "color"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet color <x> <y> <z> <channel> <cx> <cy> <cz> <side> <colour>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(colour) = arg_word(command, "colour").and_then(LogicColour::named) else {
+                feedback(
+                    host,
+                    "XNet: the colour is off, white, red, green, blue, yellow, cyan, purple, orange, gray, dark_red, dark_green, dark_blue, dark_yellow, dark_cyan or dark_purple.",
+                );
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(|settings| settings.role());
+            if role != Some(LogicRole::Sensor) {
+                feedback(host, "XNet: that connector side is not a logic sensor.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel
+                    .logic_entry(connector, side)?
+                    .clone()
+                    .with_output_colour(colour);
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} sensor colour {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        colour.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "logicfilter"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet logicfilter <x> <y> <z> <channel> <cx> <cy> <cz> <side> <filter>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(filter) = arg_word(command, "filter").and_then(LogicFilter::named) else {
+                feedback(
+                    host,
+                    "XNet: the filter is direct, inverted, or, and, nor, nand, xor, xnor, latch, counter, timer or static.",
+                );
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(|settings| settings.role());
+            if role != Some(LogicRole::Output) {
+                feedback(host, "XNet: that connector side is not a logic output.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel
+                    .logic_entry(connector, side)?
+                    .clone()
+                    .with_logic_filter(filter);
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} output filter {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        filter.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "input"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet input <x> <y> <z> <channel> <cx> <cy> <cz> <side> <1|2> <colour>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(input) = arg_int(command, "input") else {
+                feedback(host, "XNet: the input channel is 1 or 2.");
+                return Flow::Cancel;
+            };
+            if input != 1 && input != 2 {
+                feedback(host, "XNet: the input channel is 1 or 2.");
+                return Flow::Cancel;
+            }
+            let Some(colour) = arg_word(command, "colour").and_then(LogicColour::named) else {
+                feedback(
+                    host,
+                    "XNet: the colour is off, white, red, green, blue, yellow, cyan, purple, orange, gray, dark_red, dark_green, dark_blue, dark_yellow, dark_cyan or dark_purple.",
+                );
+                return Flow::Cancel;
+            };
+            let role = keys(host)
+                .and_then(|keys| controller_at(host, &keys, level, pos))
+                .and_then(|controller| controller.channel(index).cloned())
+                .and_then(|channel| channel.logic_entry(connector, side).cloned())
+                .map(|settings| settings.role());
+            if role != Some(LogicRole::Output) {
+                feedback(host, "XNet: that connector side is not a logic output.");
+                return Flow::Cancel;
+            }
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel.logic_entry(connector, side)?.clone();
+                let settings = if input == 1 {
+                    settings.with_input1(colour)
+                } else {
+                    settings.with_input2(colour)
+                };
+                Some(channel.with_logic_entry(LogicEntry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} input {input} {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        colour.name()
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "counter"] => {
+            let Some(holder) = arg_int(command, "holder") else {
+                feedback(
+                    host,
+                    "Usage: /xnet counter <x> <y> <z> <channel> <cx> <cy> <cz> <side> <holder>",
+                );
+                return Flow::Cancel;
+            };
+            edit_logic_output(
+                host,
+                level,
+                command,
+                "Usage: /xnet counter <x> <y> <z> <channel> <cx> <cy> <cz> <side> <holder>",
+                |settings| settings.with_counting_holder(holder.max(0)),
+                |settings| format!("counter holder {}", settings.counting_holder()),
+            )
+        }
+        ["xnet", "timer"] => {
+            let Some(ticks) = arg_int(command, "ticks") else {
+                feedback(
+                    host,
+                    "Usage: /xnet timer <x> <y> <z> <channel> <cx> <cy> <cz> <side> <ticks>",
+                );
+                return Flow::Cancel;
+            };
+            edit_logic_output(
+                host,
+                level,
+                command,
+                "Usage: /xnet timer <x> <y> <z> <channel> <cx> <cy> <cz> <side> <ticks>",
+                |settings| settings.with_ticks_holder(ticks.max(0)),
+                |settings| format!("timer holder {}", settings.ticks_holder()),
+            )
+        }
+        ["xnet", "impulse"] => {
+            let Some(on) = arg_word(command, "on") else {
+                feedback(
+                    host,
+                    "Usage: /xnet impulse <x> <y> <z> <channel> <cx> <cy> <cz> <side> <on|off>",
+                );
+                return Flow::Cancel;
+            };
+            let on = match on {
+                "on" | "true" => true,
+                "off" | "false" => false,
+                _ => {
+                    feedback(host, "XNet: the impulse is on or off.");
+                    return Flow::Cancel;
+                }
+            };
+            edit_logic_output(
+                host,
+                level,
+                command,
+                "Usage: /xnet impulse <x> <y> <z> <channel> <cx> <cy> <cz> <side> <on|off>",
+                |settings| settings.with_impulse(on),
+                |settings| format!("impulse {}", if settings.impulse() { "on" } else { "off" }),
+            )
+        }
+        ["xnet", "impulseduration"] => {
+            let Some(ticks) = arg_int(command, "ticks") else {
+                feedback(
+                    host,
+                    "Usage: /xnet impulseduration <x> <y> <z> <channel> <cx> <cy> <cz> <side> <ticks>",
+                );
+                return Flow::Cancel;
+            };
+            edit_logic_output(
+                host,
+                level,
+                command,
+                "Usage: /xnet impulseduration <x> <y> <z> <channel> <cx> <cy> <cz> <side> <ticks>",
+                |settings| settings.with_impulse_duration(ticks.max(1)),
+                |settings| format!("impulse duration {}", settings.impulse_duration()),
+            )
         }
         ["xnet", "charge"] => {
             let (Some(pos), Some(amount)) = (arg_pos(command, "pos"), arg_int(command, "amount"))
@@ -3167,7 +6171,7 @@ pub(crate) fn run_command(
             }
             let moved = charge_at(host, level, pos, amount);
             let stored = if is_controller {
-                energy_at(host, &keys, level, pos)
+                energy_at(host, &keys, level, pos, CONTROLLER_CAPACITY_FE)
             } else {
                 handler.as_ref().map_or(0, |handler| handler.amount(host))
             };
@@ -3219,13 +6223,23 @@ pub(crate) fn run_command(
             );
             Flow::Cancel
         }
+        // The wireless router's owner (`owner`) and public/private access
+        // (`access`): upstream keeps both on the block entity
+        // (`getOwnerUUID`, `WirelessRouterData.publicAccess`) and the
+        // wireless channel key carries them; the GUI that would edit them
+        // is a gap, so these commands stand in, as `/xnet publish` does.
+        ["xnet", "owner"] => edit_wireless_router(host, level, command, WirelessField::Owner),
+        ["xnet", "access"] => edit_wireless_router(host, level, command, WirelessField::Access),
         ["xnet", "facade"] => {
             let (Some(pos), Some(colour), Some(mimic)) = (
                 arg_pos(command, "pos"),
                 arg_word(command, "colour"),
                 arg_word(command, "mimic"),
             ) else {
-                feedback(host, "Usage: /xnet facade <x> <y> <z> <colour> <mimicBlock>");
+                feedback(
+                    host,
+                    "Usage: /xnet facade <x> <y> <z> <colour> <mimicBlock>",
+                );
                 return Flow::Cancel;
             };
             let Some(keys) = keys(host) else {
@@ -3264,7 +6278,9 @@ pub(crate) fn run_command(
                 host,
                 &format!(
                     "XNet: facade at {},{},{} fitted for colour {} mimicking {mimic}",
-                    pos[0], pos[1], pos[2],
+                    pos[0],
+                    pos[1],
+                    pos[2],
                     colour.name()
                 ),
             );
@@ -3314,6 +6330,95 @@ pub(crate) fn run_command(
             );
             Flow::Cancel
         }
+        ["xnet", "name"] => {
+            // Upstream writes this from the connector GUI's text field
+            // (`GuiConnector` name -> `ConnectorData.name`); the pin's
+            // server-built menu carries clicks only, so the command is the
+            // port's standing GUI stand-in and the name lives on the
+            // connector's block entity.
+            let (Some(pos), Some(argument)) = (arg_pos(command, "pos"), arg_text(command, "name"))
+            else {
+                feedback(host, "Usage: /xnet name <x> <y> <z> <name|->");
+                return Flow::Cancel;
+            };
+            let Some(keys) = keys(host) else {
+                feedback(host, "XNet: the blocks are not registered.");
+                return Flow::Cancel;
+            };
+            if !is_connector_at(host, &keys, level, pos) {
+                feedback(host, "XNet: no connector there.");
+                return Flow::Cancel;
+            }
+            let Some(edit) = parse_name(argument) else {
+                feedback(host, "XNet: the name is empty (use - to clear it).");
+                return Flow::Cancel;
+            };
+            let Some(entity) = host.block_entity(level, pos) else {
+                feedback(host, "XNet: no connector there.");
+                return Flow::Cancel;
+            };
+            let word = match &edit {
+                NameEdit::Clear => "",
+                NameEdit::Set(name) => name.as_str(),
+            };
+            let mut data = Compound::new();
+            data.insert(CONNECTOR_NAME_KEY.into(), Tag::String(word.into()));
+            let _ = entity.merge_data(host, data);
+            let what = match &edit {
+                NameEdit::Clear => "cleared its name".to_string(),
+                NameEdit::Set(name) => format!("is named {name}"),
+            };
+            feedback(
+                host,
+                &format!("XNet: connector at {},{},{} {what}", pos[0], pos[1], pos[2]),
+            );
+            Flow::Cancel
+        }
+        ["xnet", "side"] => {
+            // Upstream toggles the six sides in the connector GUI
+            // (`ConnectorTileEntity.CMD_ENABLE`, `ConnectorData.enabled`); the
+            // server-built menu carries clicks only, so the command is the
+            // port's stand-in and the mask lives on the connector's block
+            // entity (the same place the name does).
+            let Some(pos) = arg_pos(command, "pos") else {
+                feedback(host, "Usage: /xnet side <x> <y> <z> <side> <on|off>");
+                return Flow::Cancel;
+            };
+            let Some(face) = arg_word(command, "side").and_then(face_named) else {
+                feedback(
+                    host,
+                    "XNet: the side is down, up, north, south, west or east.",
+                );
+                return Flow::Cancel;
+            };
+            let Some(on) = arg_word(command, "on").and_then(toggle_state) else {
+                feedback(host, "XNet: the side is on or off.");
+                return Flow::Cancel;
+            };
+            let Some(keys) = keys(host) else {
+                feedback(host, "XNet: the blocks are not registered.");
+                return Flow::Cancel;
+            };
+            if !is_connector_at(host, &keys, level, pos) {
+                feedback(host, "XNet: no connector there.");
+                return Flow::Cancel;
+            }
+            match set_connector_side(host, level, pos, face, on) {
+                Some(now) => feedback(
+                    host,
+                    &format!(
+                        "XNet: connector at {},{},{} side {} is {}",
+                        pos[0],
+                        pos[1],
+                        pos[2],
+                        FACE_NAMES[face],
+                        if now { "on" } else { "off" }
+                    ),
+                ),
+                None => feedback(host, "XNet: the connector refused the side setting."),
+            }
+            Flow::Cancel
+        }
         ["xnet", "blacklist"] => {
             let Some((pos, index, connector, side)) = entry_args(command) else {
                 feedback(
@@ -3354,6 +6459,158 @@ pub(crate) fn run_command(
             }
             Flow::Cancel
         }
+        ["xnet", "filtermode"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet filtermode <x> <y> <z> <channel> <cx> <cy> <cz> <side> <tags|meta|nbt> <on|off>",
+                );
+                return Flow::Cancel;
+            };
+            let Some(mode) = arg_word(command, "mode") else {
+                feedback(host, "XNet: the matching mode is tags, meta or nbt.");
+                return Flow::Cancel;
+            };
+            if !matches!(mode, "tags" | "meta" | "nbt") {
+                feedback(host, "XNet: the matching mode is tags, meta or nbt.");
+                return Flow::Cancel;
+            }
+            let Some(on) = arg_word(command, "on").and_then(|word| match word {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            }) else {
+                feedback(host, "XNet: matching is on or off.");
+                return Flow::Cancel;
+            };
+            let set = |settings: ItemSettings| match mode {
+                "tags" => settings.with_tags_mode(on),
+                "meta" => settings.with_meta_mode(on),
+                _ => settings.with_component_mode(on),
+            };
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = set(channel.entry(connector, side)?.clone());
+                Some(channel.with_entry(Entry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} {mode} matching is {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        if on { "on" } else { "off" }
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "filterindex"] => {
+            let Some((pos, index, connector, side)) = entry_args(command) else {
+                feedback(
+                    host,
+                    "Usage: /xnet filterindex <x> <y> <z> <channel> <cx> <cy> <cz> <side> <off|1|2|3|4>",
+                );
+                return Flow::Cancel;
+            };
+            let named = match arg_word(command, "index") {
+                Some("-") | Some("off") => -1,
+                Some("1") => 1,
+                Some("2") => 2,
+                Some("3") => 3,
+                Some("4") => 4,
+                _ => {
+                    feedback(host, "XNet: the index is off, 1, 2, 3 or 4.");
+                    return Flow::Cancel;
+                }
+            };
+            let edited = edit_channel(host, level, pos, index, |channel| {
+                let settings = channel
+                    .entry(connector, side)?
+                    .clone()
+                    .with_filter_index(named);
+                Some(channel.with_entry(Entry {
+                    connector,
+                    side,
+                    settings,
+                }))
+            });
+            match edited {
+                Ok(_) => feedback(
+                    host,
+                    &format!(
+                        "XNet: {},{},{} {} filter index is {}",
+                        connector[0],
+                        connector[1],
+                        connector[2],
+                        FACE_NAMES[side],
+                        if named == -1 {
+                            "off".to_string()
+                        } else {
+                            named.to_string()
+                        }
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
+        ["xnet", "indexfilter"] => {
+            let (Some(pos), Some(index)) = (arg_pos(command, "pos"), arg_int(command, "index"))
+            else {
+                feedback(
+                    host,
+                    "Usage: /xnet indexfilter <x> <y> <z> <index 1..4> <item|->",
+                );
+                return Flow::Cancel;
+            };
+            let Some(slot) = index
+                .checked_sub(1)
+                .and_then(|value| usize::try_from(value).ok())
+                .filter(|slot| *slot < INDEXED_FILTER_SLOTS)
+            else {
+                feedback(host, "XNet: the indexed filter is 1 to 4.");
+                return Flow::Cancel;
+            };
+            let Some(item) = arg_text(command, "item") else {
+                feedback(
+                    host,
+                    "XNet: name an item, or - to clear the indexed filter.",
+                );
+                return Flow::Cancel;
+            };
+            let edited = edit_indexed_filter(host, level, pos, slot, |mut entries| {
+                if item == "-" {
+                    entries.clear();
+                } else if !entries.iter().any(|known| known == item) {
+                    entries.push(item.to_string());
+                }
+                entries
+            });
+            match edited {
+                Ok(entries) => feedback(
+                    host,
+                    &format!(
+                        "XNet: indexed filter {} is {}",
+                        slot + 1,
+                        if entries.is_empty() {
+                            "empty".to_string()
+                        } else {
+                            entries.join(" ")
+                        }
+                    ),
+                ),
+                Err(message) => feedback(host, message),
+            }
+            Flow::Cancel
+        }
         _ => Flow::Continue,
     }
 }
@@ -3364,5 +6621,14 @@ fn filter_line(settings: Option<&ItemSettings>) -> String {
     match settings {
         Some(settings) if !settings.filters().is_empty() => settings.filters().join(" "),
         _ => "all".to_string(),
+    }
+}
+
+/// A fluid connector side's filter as the readout words it: `all` or the one
+/// fluid id.
+fn fluid_filter_line(settings: Option<&FluidSettings>) -> String {
+    match settings.and_then(FluidSettings::filter) {
+        Some(fluid) => fluid.to_string(),
+        None => "all".to_string(),
     }
 }

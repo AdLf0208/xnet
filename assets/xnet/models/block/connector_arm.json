@@ -4,23 +4,23 @@
     {
       "faces": {
         "down": {
-          "texture": "xnet:block/connector_side"
+          "texture": "#texture"
         },
         "east": {
-          "texture": "xnet:block/connector_side"
+          "texture": "#texture"
         },
         "north": {
           "cullface": "north",
-          "texture": "xnet:block/connector_side"
+          "texture": "#texture"
         },
         "south": {
-          "texture": "xnet:block/connector_side"
+          "texture": "#texture"
         },
         "up": {
-          "texture": "xnet:block/connector_side"
+          "texture": "#texture"
         },
         "west": {
-          "texture": "xnet:block/connector_side"
+          "texture": "#texture"
         }
       },
       "from": [
