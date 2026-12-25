@@ -31,6 +31,11 @@ import sys
 
 RESULT = 200
 SELFTEST = os.environ.get("SELFTEST", "0")
+# 1 when tools/e2e.sh loaded the parent rftoolsbase content as a second
+# --dev-mod. The hosted single-repo workspace has no sibling ports, so the
+# controller recipe leg (which needs rftoolsbase:machine_frame) runs only when
+# the parent is there; every other recipe is self-contained.
+PARENT_OK = os.environ.get("PARENT_OK", "1") == "1"
 
 
 def main() -> int:
@@ -98,12 +103,30 @@ def main() -> int:
         for item, n in ingredients:
             run("give", item, str(n))
         wait(3)
-        run("interact", x, y, z)
-        wait(5)
+        # The table's menu can take a few ticks to open on a loaded hosted
+        # runner (measured: one run read `screen: playing` right after the
+        # interact and the whole P phase failed). Re-try the interact until
+        # the menu answers instead of reading once.
+        screen = {}
+        for _ in range(20):
+            run("interact", x, y, z)
+            for _ in range(5):
+                wait(2)
+                screen = run("screen")
+                if "slots" in screen:
+                    return
+        raise SystemExit(f"no menu is open after 20 interacts: {screen}")
 
     failures = []
 
     def check(label, ingredients, placements, want_item, want_count, consumed):
+        # The parent's machine_frame is a second-package ingredient: without
+        # the parent content loaded (PARENT_OK, see tools/e2e.sh) the recipe
+        # cannot even be set up, so the leg is skipped and says so instead of
+        # failing on a give of an unknown item.
+        if not PARENT_OK and any(item == "rftoolsbase:machine_frame" for item, _ in ingredients):
+            print(f"  {label}: skipped (no parent rftoolsbase content in this game)")
+            return
         setup(ingredients)
         for item, targets in placements:
             place(item, targets)
@@ -565,52 +588,61 @@ def main() -> int:
         ("minecraft:iron_ingot", [106, 108]),
         ("minecraft:gold_ingot", [107]),
     ]
-    if SELFTEST == "controller":
-        # Inverted: demand that nothing crafts, so the real result fails the
-        # check by name. SELFTEST's own pass (nothing crafted) appends nothing.
-        setup(controller_ingredients + [("rftoolsbase:machine_frame", 1)])
-        for item, targets in controller_placements + [("rftoolsbase:machine_frame", [104])]:
-            place(item, targets)
-        got = result()
-        print(f"  SELFTEST=controller -> {json.dumps(got)}")
-        if got is not None:
-            failures.append(
-                f"SELFTEST: the controller crafted {got.get('item')} x{got.get('count')} "
-                "where the inverted check demanded nothing, so the check is alive"
+    if PARENT_OK:
+        if SELFTEST == "controller":
+            # Inverted: demand that nothing crafts, so the real result fails the
+            # check by name. SELFTEST's own pass (nothing crafted) appends nothing.
+            setup(controller_ingredients + [("rftoolsbase:machine_frame", 1)])
+            for item, targets in controller_placements + [("rftoolsbase:machine_frame", [104])]:
+                place(item, targets)
+            got = result()
+            print(f"  SELFTEST=controller -> {json.dumps(got)}")
+            if got is not None:
+                failures.append(
+                    f"SELFTEST: the controller crafted {got.get('item')} x{got.get('count')} "
+                    "where the inverted check demanded nothing, so the check is alive"
+                )
+            run("command", "clear @s")
+            wait(2)
+        else:
+            check(
+                "controller: 2 repeaters + comparator + 2 redstone + rftoolsbase:machine_frame "
+                "+ 2 iron ingots + gold ingot",
+                controller_ingredients + [("rftoolsbase:machine_frame", 1)],
+                controller_placements + [("rftoolsbase:machine_frame", [104])],
+                "xnet:controller",
+                1,
+                [
+                    "minecraft:repeater",
+                    "minecraft:comparator",
+                    "minecraft:redstone",
+                    "rftoolsbase:machine_frame",
+                    "minecraft:iron_ingot",
+                    "minecraft:gold_ingot",
+                ],
             )
-        run("command", "clear @s")
-        wait(2)
-    else:
-        check(
-            "controller: 2 repeaters + comparator + 2 redstone + rftoolsbase:machine_frame "
-            "+ 2 iron ingots + gold ingot",
-            controller_ingredients + [("rftoolsbase:machine_frame", 1)],
-            controller_placements + [("rftoolsbase:machine_frame", [104])],
-            "xnet:controller",
-            1,
-            [
-                "minecraft:repeater",
-                "minecraft:comparator",
-                "minecraft:redstone",
-                "rftoolsbase:machine_frame",
-                "minecraft:iron_ingot",
-                "minecraft:gold_ingot",
-            ],
-        )
 
-    # Differentials: a stone (or a stick) where the frame belongs crafts nothing.
-    for centre in ("minecraft:stone", "minecraft:stick"):
-        empty_control(
-            f"controller with {centre} instead of rftoolsbase:machine_frame -> nothing",
-            controller_ingredients + [(centre, 1)],
-            controller_placements + [(centre, [104])],
+        # Differentials: a stone (or a stick) where the frame belongs crafts nothing.
+        for centre in ("minecraft:stone", "minecraft:stick"):
+            empty_control(
+                f"controller with {centre} instead of rftoolsbase:machine_frame -> nothing",
+                controller_ingredients + [(centre, 1)],
+                controller_placements + [(centre, [104])],
+            )
+    else:
+        print(
+            "  controller recipe skipped: no rftoolsbase content in this game "
+            "(the parent package is not provisioned)"
         )
 
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}", file=sys.stderr)
         return 1
-    print("  every carried recipe crafts as declared, the controller included (two-package game)")
+    if PARENT_OK:
+        print("  every carried recipe crafts as declared, the controller included (two-package game)")
+    else:
+        print("  every self-contained carried recipe crafts as declared (the ones needing the parent package were skipped)")
     return 0
 
 

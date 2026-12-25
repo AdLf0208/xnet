@@ -25,11 +25,13 @@ use mod_api::{
 };
 
 use crate::network::{
-    AdvancedConnectorEntity, ConnectorSignal, ControllerClick, ControllerEntity, Controllers,
-    FacadeEntity, ProxyEntity, RouterEntity, WirelessRouterEntity,
+    AdvancedConnectorEntity, ConnectorClick, ConnectorEntity, ConnectorSignal, ControllerClick,
+    ControllerEntity, ControllerPlacement, Controllers, FacadeEntity, ProxyEntity, RouterEntity,
+    WirelessRouterEntity, WirelessRouterPlacement,
 };
 use crate::runtime::{
     ADVANCED_CONNECTOR_CAPACITY_FE, CONTROLLER_CAPACITY_FE, CONTROLLER_MAX_RECEIVE_FE,
+    WIRELESS_ROUTER_CAPACITY_FE, WIRELESS_ROUTER_MAX_RECEIVE_FE,
 };
 
 /// The mod's session state: the controllers its block entities ticked.
@@ -62,6 +64,11 @@ impl Hooks for Mod {
                 extract_faces: [false; 6],
             },
         );
+        // The controller blockstate carries a full direction `facing`
+        // property, so the declared faces turn with the placed block
+        // (the pin's `block_energy_facing`, separate from the buffer at
+        // ee172b7).
+        registrar.block_energy_facing(&controller, "facing");
         let kind = registrar
             .block_entity_type("controller")
             .blocks(&["controller"])
@@ -107,6 +114,8 @@ impl Hooks for Mod {
                     max_extract: 0,
                     insert_faces: [true; 6],
                     extract_faces: [false; 6],
+                    // A connector block has no `facing` property (its six
+                    // arms are the state), so its faces stay world-fixed.
                 },
             );
             registrar.attach_block_part(
@@ -126,6 +135,22 @@ impl Hooks for Mod {
             ])
             .build();
         let _ = registrar.block_entity_part(&advanced_kind, AdvancedConnectorEntity);
+        // The connector's name (`ConnectorData.name`, upstream's connector GUI
+        // text field, here `/xnet name`): every connector block saves it in a
+        // block entity. The five normal connectors get their own type; the
+        // advanced ones share the part on theirs.
+        let connector_kind = registrar
+            .block_entity_type("connector")
+            .blocks(&[
+                "connector",
+                "connector_red",
+                "connector_yellow",
+                "connector_green",
+                "connector_routing",
+            ])
+            .build();
+        let _ = registrar.block_entity_part(&connector_kind, ConnectorEntity);
+        let _ = registrar.block_entity_part(&advanced_kind, ConnectorEntity);
         // The router (`TileEntityRouter` upstream): its own block-entity
         // type with a passive part; the published colour it saves is
         // written by `/xnet publish` from the level tick's command path,
@@ -138,11 +163,31 @@ impl Hooks for Mod {
         // The wireless router (`TileEntityWirelessRouter` upstream):
         // its own block-entity type with a passive part; the antenna
         // stack above it (base, antenna/dish blocks) has no entity.
+        let wireless = registrar.block_key("xnet:wireless_router");
+        // Its own FE buffer (`Config.wirelessRouterMaxRF` /
+        // `wirelessRouterRfPerTick`): receive-only like the controller's,
+        // 100,000 FE at up to 5,000 a tick. The publish cost of every
+        // 10-tick cycle is paid out of this buffer by the channel pass.
+        registrar.block_energy(
+            &wireless,
+            ModEnergyBuffer {
+                capacity: i32::try_from(WIRELESS_ROUTER_CAPACITY_FE).unwrap_or(i32::MAX),
+                max_insert: i32::try_from(WIRELESS_ROUTER_MAX_RECEIVE_FE).unwrap_or(i32::MAX),
+                max_extract: 0,
+                insert_faces: [true; 6],
+                extract_faces: [false; 6],
+                // A wireless router has no direction property: the faces
+                // stay world-fixed.
+            },
+        );
         let wireless_kind = registrar
             .block_entity_type("wireless_router")
             .blocks(&["wireless_router"])
             .build();
         let _ = registrar.block_entity_part(&wireless_kind, WirelessRouterEntity);
+        // Its placement saves the placing player as the owner the
+        // wireless channel key carries (upstream `getOwnerUUID`).
+        registrar.block_part(wireless, WirelessRouterPlacement);
         // The facade (one block under every colour, its fitted colour
         // saved in its entity) and the redstone proxies (one shared
         // block-entity type for both variants; the signal part answers
@@ -164,16 +209,37 @@ impl Hooks for Mod {
             .block_entity_type("redstone_proxy")
             .blocks(&["redstone_proxy", "redstone_proxy_upd"])
             .build();
-        let _ = registrar.block_entity_part(
-            &proxy_kind,
-            ProxyEntity::new(Arc::clone(&self.controllers)),
-        );
+        let _ = registrar
+            .block_entity_part(&proxy_kind, ProxyEntity::new(Arc::clone(&self.controllers)));
         // The controller screen: a click part on the controller block
         // opens its channel menu (upstream's controller GUI open).
         registrar.block_part(
             controller,
             ControllerClick::new(Arc::clone(&self.controllers)),
         );
+        // The controller's placement: the block state's `facing` follows the
+        // player's direction (`BaseBlock.getStateForPlacement`).
+        registrar.block_part(controller, ControllerPlacement);
+        // The connector screen: the same click part shape on every
+        // connector block, normal and advanced, all colours.
+        for connector_id in [
+            "xnet:connector",
+            "xnet:connector_red",
+            "xnet:connector_yellow",
+            "xnet:connector_green",
+            "xnet:connector_routing",
+            "xnet:advanced_connector",
+            "xnet:advanced_connector_red",
+            "xnet:advanced_connector_yellow",
+            "xnet:advanced_connector_green",
+            "xnet:advanced_connector_routing",
+        ] {
+            let connector = registrar.block_key(connector_id);
+            registrar.block_part(
+                connector,
+                ConnectorClick::new(Arc::clone(&self.controllers)),
+            );
+        }
     }
 
     /// A sneaking click must still reach the controller's screen part,
@@ -183,7 +249,7 @@ impl Hooks for Mod {
         if let HostSide::Server(server) = host {
             let click = event.click;
             if let Some(level) = server.level(click.dimension.key().id())
-                && network::is_controller_at(&*server, level, click.pos)
+                && network::is_screen_block_at(&*server, level, click.pos)
             {
                 *event.use_block = TriState::True;
             }
@@ -191,14 +257,17 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
-    /// A screen click: cycle the bound channel's kind and redraw.
+    /// A screen click: cycle the bound channel (controller screen) or
+    /// toggle the bound side (connector screen), then redraw.
     fn menu_clicked(&self, host: &mut dyn ServerHost, event: &mut MenuClickedEvent) {
         network::on_menu_clicked(host, &self.controllers, event);
+        network::on_connector_menu_clicked(host, &self.controllers, event);
     }
 
     /// A screen close: forget its binding.
     fn menu_closed(&self, _host: &mut dyn ServerHost, event: &mut MenuClosedEvent) {
         network::on_menu_closed(&self.controllers, event);
+        network::on_connector_menu_closed(&self.controllers, event);
     }
 
     /// After the level's tick: run every item channel of the controllers that

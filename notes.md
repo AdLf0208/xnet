@@ -1,15 +1,104 @@
-# XNet → Horizon — slice 1: the item channel
+# XNet → Horizon
 
-> **Current package: 0.2.15** — the controller screen at pin `7ec3f5b`:
-> right-clicking a controller opens its screen (parsed slots list the
-> eight channel kinds exactly), and one click on channel 0's slot
-> cycles it to energy with the menu redrawn and `/xnet info` changed
-> by exactly that (see [`## Screens`](#screens--the-controller-screen-lists-and-cycles-0215)
-> at the end; screenshot read-opened in-run and agreeing). The
-> connector screen is `blocked(no connector editor surface)` this
-> slice. In that run the fluid (Q) and logic (R) pair legs are green
-> and the energy (H) leg is `blocked(parent-pin)` — fluxnetworks still
-> pins `11cd443`. 0.2.14 (facades and proxies) is below it, 0.2.13
+> **Current package: 0.2.42** - the controller screen's indexed filter ghost slots (a third row,
+> four slots: a click with an item adds it to that slot's indexed filter, a right click clears it,
+> and an entry whose `filterindex` names the slot matches only what it holds), hosted at pin
+> `7ec3f5b` (run 50759228483 PASS + `SELFTEST=screenindex` EXIT:1 in run 50773216772; section
+> [`## Screenindex`](#screenindex---the-controller-screens-indexed-filter-ghost-slots-0242) at the end).
+> 0.2.41 (the screen's channel remove, middle click; run 50731747511) and 0.2.40 (the screen's
+> channel copy/paste, shift-right; run 50681800814) are the two sections below it. 0.2.39 (the
+> controller screen's filter ghost slots (a second row, one
+> filter slot per channel: a click with an item on the cursor or in the main hand writes it on
+> every item side of the channel, a right click or an empty hand clears them), hosted at pin
+> `7ec3f5b` (run 50644933760 PASS + `SELFTEST=screenfilter` EXIT:1 in run 50653525487; section
+> [`## Screenfilter`](#screenfilter---the-controller-screens-filter-ghost-slots-0239) at the
+> end). 0.2.38 (the controller screen's distribution-mode switch (a
+> shift click on a channel's slot flips its `priority`/`roundrobin` mode), hosted at pin
+> `7ec3f5b` (run 50620904803 PASS + `SELFTEST=screenmode` EXIT:1; section
+> [`## Screenmode`](#screenmode---the-controller-screens-distribution-mode-switch-0238) at the end).
+> 0.2.37 (the controller screen's channel switch (a
+> right click on a channel's slot flips the channel's own on/off toggle; the
+> left click keeps cycling its kind, the button the click carries deciding
+> between them), hosted at pin `7ec3f5b` (run 50613185210 PASS +
+> `SELFTEST=screentoggle` EXIT:1; section
+> [`## Screentoggle`](#screentoggle---the-controller-screens-channel-switch-0237) below).
+> 0.2.36 (the controller's `facing` block state, the placer's horizontal
+> direction at placement, the jar's model rotated for all six faces) is the
+> section below it, hosted at pin `7ec3f5b` (run 50597280486 PASS +
+> `SELFTEST=controllerfacing` EXIT:1). 0.2.35 (the controller's `error` state, a second provider on its blob) is the
+> section below it, hosted at pin `7ec3f5b` (runs 50586238079 PASS + 50588650722
+> `SELFTEST=controllererror` EXIT:1). 0.2.34 (a channel's own name
+> (`ChannelInfo.channelName`, the saved string shown by the readout)) was
+> hosted at pin `7ec3f5b` (run 50576936421 PASS + `SELFTEST=channelname` EXIT:1).
+> 0.2.33 (a channel's own enabled toggle
+> (`ChannelInfo.enabled`, the saved boolean that skips a channel before its
+> tick cost)) was hosted at pin `7ec3f5b` (run 50568814592 PASS +
+> `SELFTEST=channelenabled` EXIT:1).
+> 0.2.32 (the connector's enabled sides
+> (`ConnectorData.enabled`, six bits, the saved mask that gates
+> `isConnectable`)) was hosted at pin `7ec3f5b` (run 50550900868 PASS +
+> `SELFTEST=connectorside` EXIT:1).
+> 0.2.31 (the connector colour mask
+> (`context.matchColor`, the other half of `checkRedstone`)) was hosted at pin
+> `7ec3f5b` (run 50504454746 PASS + `SELFTEST=colourmask` EXIT:1; section
+> [`## Colormask`](#colormask---the-connector-colour-mask-0231) below).
+> 0.2.28 (the item channel's extract-mode slot cursor
+> (`ExtractMode.FIRST/RND/ORDER`, the saved `extractIndices`)) was hosted at pin
+> `7ec3f5b` (run 50439481644 PASS + `SELFTEST=extractmode` EXIT:1; section
+> [`## Extractmode`](#extractmode---the-item-channels-extract-mode-slot-cursor-0228) below).
+> 0.2.27 (the redstone gate every channel kind's entry shares, `checkRedstone`:
+> ignored/off/on/pulse) was hosted at pin `7ec3f5b`
+> (run 50286828289 PASS + `SELFTEST=redstonegate` EXIT:1; section
+> [`## Redstonegate`](#redstonegate---the-shared-redstone-gate-0227) below).
+> 0.2.26 (the logic channel's stateful filters (LATCH,
+> COUNTER, TIMER) and the impulse modifier, hosted at pin `7ec3f5b` (run
+> 50214807949 PASS + `SELFTEST=logicstate` EXIT:1; section
+> [`## Logicstate`](#logicstate---the-logic-channels-stateful-filters-and-the-impulse-modifier-0226)
+> below). 0.2.25 (the logic channel's sixteen colour bits and its
+> non-DIRECT boolean filters) was hosted at pin `7ec3f5b` (run 50142794599
+> PASS + `SELFTEST=logicfilter` EXIT:1; section
+> [`## Logicfilter`](#logicfilter---the-logic-channels-colour-bits-and-boolean-filters-0225)
+> below): a true sensor sets the bit of its output colour, an output
+> reads the two channel colours it names and combines them through its
+> filter, and the level is parsed back from the reader cable. 0.2.24 (the
+> logic channel's item and fluid sensors and the sensor's ghost filter) was
+> hosted at pin `7ec3f5b` (runs 50056634321 and 50066371592 PASS +
+> `SELFTEST=logicsitem`/`logicsfluid` EXIT:1; section
+> [`## Sensormodes2`](#sensormodes2---the-logic-channels-item-and-fluid-sensors-0224)
+> below): a sensor in item or fluid mode counts the container or tanks
+> behind its connector through its filter, driving the DIRECT output to its
+> configured level or 0, parsed back from the reader cable. 0.2.23 (the logic
+> channel's energy sensor) was hosted at pin `7ec3f5b` (run 50034142207 PASS
+> + `SELFTEST=logicsenergy` EXIT:1; section
+> [`## Sensormodes`](#sensormodes---the-logic-channels-energy-sensor-0223)
+> below): it thresholds the FE stored behind its connector the same way.
+> 0.2.22 (the energy channel's `minmax` stock level) is below it, hosted at
+> pin `7ec3f5b` (run 50006009222 PASS + `SELFTEST=energyminmax`
+> EXIT:1; section
+> [`## Energyminmax`](#energyminmax---the-energy-channels-stock-level-0222)
+> below). The dispatch's "energy filter" half has no referent: the jar's energy
+> connector offers mode, priority, rate and minmax only, so there is no filter
+> to port and `/xnet filter` refuses on an energy channel.
+> 0.2.21 (the advanced connector's access side, then the inserter arm of the
+> same rule in the same package) was hosted at pin `7ec3f5b` (runs 49944017592
+> and 49970367073, `SELFTEST=accessside` / `accessside-insert` EXIT:1; the first
+> is [`## Accessside`](#accessside---the-advanced-connectors-access-side-0221)
+> below, the second evidence-only one
+> [`## Accessside-inserter`](#accessside-inserter---the-advanced-inserters-access-side-no-bump-0221-stays)).
+> 0.2.20 (the fluid channel's filter and `minmax` stock
+> levels) was hosted at pin `7ec3f5b` (run 49900366045 PASS + `SELFTEST=fluidfilter`
+> EXIT:1). 0.2.19 (the fluid channel's round-robin distribution and speed setter)
+> is the next section down; it was hosted at pin `7ec3f5b` (run 49857720470 PASS
+> + `SELFTEST=fluidroundrobin` EXIT:1). 0.2.18 (the advanced connector's rate
+> ceilings) is below it. 0.2.17 (the connector name) is below that; it was hosted at pin `7ec3f5b`:
+> `/xnet name` saves a connector's name on its block entity, `/xnet info`
+> reads it back (`name Main Intake` / `name none`), and D proves it survives
+> the relaunch while a second connector stays unnamed; the text entry through
+> the server-built menu is `blocked(no text entry on the server-built menu)`
+> (see [`## Namefield`](#namefield--the-connector-name-0217) at the end;
+> hosted run 49790881784 PASS + SELFTEST=name EXIT:1). 0.2.16 (the connector
+> screen) is below it, 0.2.15 (the controller screen)
+> is below it, 0.2.14 (facades and proxies) below that, 0.2.13
 > (wireless routers) below that, 0.2.12 (routers)
 > below that, 0.2.11 (advanced
 > connectors in every colour) below that,
@@ -97,7 +186,7 @@ decompiled.
 | Five cable colours, which never join across colours | one colour: the network is the contiguous cable/connector run | a second block state and the colour on the item are content work, not behaviour; the slice's control ("no controller") is what the brief asked to prove |
 | The controller has `facing` and `error` states and the cables have per-side `none/cable/block` arms and `waterlogged` | the controller has no state; the cable and connector join their neighbours through `connects_to` (a `chorus_plant` template) | the states are visual; the functional connection is the block adjacency the network walk uses. The error state marks a controller on more than one network, which this slice does not detect |
 | `StackMode.STACK`/`COUNT`, `extractAmount`, `count` (stock keeping), `ExtractMode.RANDOM`/`ORDER`, `ROUNDROBIN` channel mode, the tag/meta/component filter toggles, redstone gates | `SINGLE`, first slot, `PRIORITY`, item-id filters | later slices; the data model keeps the entry per connector/side, so they are additive |
-| The connector's enabled sides (`ConnectorData`, all six on) | not modelled | upstream gates the *visual* arm and `isConnectable`; a channel entry's side comes from the controller screen either way |
+| The connector's enabled sides (`ConnectorData`, all six on) | modelled since 0.2.32: the six-bit mask is saved on the connector's block entity, `/xnet side` toggles it, the visual arm follows it and a new channel entry is refused on a disabled side | upstream gates the *visual* arm and `isConnectable` (not a running entry's tick, which the port reproduces); a channel entry's side comes from the controller screen either way |
 | The controller and connector screens, the advanced connector, energy/fluid/logic channels, routers, wireless routers, antennas, facades, redstone proxies | absent | recorded in the gap list below |
 
 ### API gaps used, and how
@@ -128,15 +217,24 @@ Not implemented (planned slices):
    in 0.2.4 (`## Energychannel`), energy-channel transport in 0.2.5
    (`## Energytransport`), fluid-channel transport in 0.2.6
    (`## Fluidchannel2`) and logic-channel transport in 0.2.7
-   (`## Logicchannel2`) — all four channel kinds now move their payload.
+   (`## Logicchannel2`) — all four channel kinds now move their payload. The
+   fluid channel's filter and `minmax` stock levels landed in 0.2.20
+   (`## Fluidfilter`) and the energy entries' stock level in 0.2.22
+   (`## Energyminmax`); the energy connector has **no filter** in the jar, so
+   nothing there is a gap. Remainder: the logic channel's other sensor modes,
+   colour bits and boolean filters.
 2. **The advanced connector's remaining surfaces** (its energy/fluid rate
    caps and the advanced access-side rule). The block, item, FE buffer and
    5-tick floor landed in 0.2.8 (`## Advancedconnector`); the per-colour
    advanced pairs landed in 0.2.11 (`## Advancedcolours` below).
-3. **The connector screen and the full controller screen** (widgets,
-   filter slots, copy/paste). The reduced controller screen landed in
-   0.2.15 (`## Screens` below); the connector screen is
-   `blocked(no connector editor surface)` there.
+3. **The full widget screens** (controller edit panels, the connector editor's
+   per-entry settings). Reduced controller screen landed
+   in 0.2.15 and the reduced connector screen in 0.2.16
+   (`## Screens`, `## Connectorscreen` below); its filter, copy/paste,
+   remove and indexed-filter ghost slots landed as screen gestures in
+   0.2.39-0.2.42, and the connector screen's per-side filter, mode and
+   priority in 0.2.46-0.2.48 (`## Connectorfilter`, `## Connectormode`,
+   `## Connectorpriority` at the end).
 4. **Wireless routers' full subsystem** (owner-private pairing, the
    global registry, antenna FE costs). All five cable colours landed
    in 0.2.9/0.2.10, wired routers in 0.2.12 and wireless routers
@@ -149,12 +247,15 @@ Not implemented (planned slices):
    `blocked(no-terminal-registration)` there.
 6. **`StackMode.STACK`/`COUNT`, `extractAmount`, `count` (stock keeping), `ExtractMode.RANDOM`/`ORDER`,
    `ROUNDROBIN` channel mode**, the tag/meta/component filter toggles and the redstone gates.
+   The redstone gates landed in 0.2.27 (`## Redstonegate`), the extract-mode slot cursor
+   (`ExtractMode.FIRST/RND/ORDER`) in 0.2.28 (`## Extractmode`) and the filter's tag/meta/NBT
+   matching toggles in 0.2.29 (`## Filtermode`).
 7. **The recipe unlock advancements** (`data/xnet/advancement/recipes/misc/*`, 38 files) — the
    recipes craft, the recipe book does not unlock them.
 8. **The controller recipe's `rftoolsbase:machine_frame`** resolves only with our `rftoolsbase`
    port loaded; alone, that recipe cannot match (upstream has the same mandatory dependency).
 
-Known limits: the controller has no `facing`/`error` state and the cable/connector draw no arm
+Known limits: the controller's `facing` state follows the placer's horizontal direction only (the jar's near-vertical override needs the placer's eye position, which the pin's placement context does not carry) and the cable/connector draw no arm
 towards the inventory they serve (only towards cables and the controller); the connector's model
 is a plain 6-pixel core rather than upstream's custom cable loader model; the controller's screen
 texture animates (carried `.mcmeta`) but the block has no screen to draw.
@@ -704,13 +805,20 @@ from the game's own log, fixed minimally, and is proved by an in-game assertion:
 | item channel persistence | `tested` (D) |
 | controller FE buffer + RF cost (1 FE/tick per enabled channel + 2 FE per paid attempt, drain-to-0 stop, recharge) | `tested` (G, G2, G3; buffer persists across the D relaunch) |
 | energy channel: FE transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per energy tick, drain stop, capability recharge; receive-only controller extracts nothing) | `tested` (H, H0, H2; kind/sides/rates persist across the D relaunch) |
+| energy channel: `minmax` stock level (extractor disabled under the count, inserter disabled at it) | `tested` (AK; `SELFTEST=energyminmax` inverted `EXIT:1`, see `## Energyminmax`) |
 | fluid channel: mB transport extractor→inserter at the entry rates (cost 1 FE/tick + 2 FE per due operation every speed×10 ticks, drain stop, reseed resume; persisted across relaunch) | `tested` (Q, Q2, D; named pair: two industrialforegoing animal ranchers, see `## Fluidchannel2`) |
+| fluid channel: round-robin distribution (the jar's default), the priority differential, and the `/xnet speed` setter for fluid entries | `tested` (Q3, Q3b, Q3c, D; `SELFTEST=fluidroundrobin`, see `## Fluidroundrobin`) |
+| fluid channel: filter (extractor matcher, destination matcher) and `minmax` stock levels (keep on extract, stock on insert) | `tested` (Q4a–Q4d, D; `SELFTEST=fluidfilter`, see `## Fluidfilter`) |
 | logic channel (transport on a channel) | `blocked(no SIGNAL-answering block pair in measured trees)` (gap 1 remainder; gate measured upstream threshold semantics instead of level transport — see `## Logicchannel gate`) |
-| advanced connector | `not ported` (gap 2) |
+| advanced connector | `tested` in parts since 0.2.8: block, item, FE buffer and 5-tick floor (`## Advancedconnector`), every colour (`## Advancedcolours`), energy/fluid rate ceilings (`## Advancedrate`); the access-side rule stays `not ported` (gap 2) |
 | controller and connector screens | `not ported` (gap 3) |
 | the other four cable colours, routers, wireless routers | `not ported` (gap 4) |
 | antennas, facades, redstone proxy | `not ported` (gap 5) |
-| `ExtractMode.RND`/`ORDER`, the tag/meta/component filter toggles, redstone gates | `not ported` (gap 6, the rest of it) |
+| `ExtractMode.RND`/`ORDER` | `tested` (0.2.28 AR; `SELFTEST=extractmode` inverted `EXIT:1`, see `## Extractmode`) |
+| the item filter's tag/meta/component matching toggles (`tagsMode`, `metaMode`, `componentMode`) | `tested` (AS: a tags filter drained birch sharing `#minecraft:planks` while stone stayed; metadata and NBT matching each refused a damaged pickaxe a plain filter took, and a fresh pickaxe passed; `SELFTEST=filtermode` inverted `EXIT:1`, see `## Filtermode`) |
+| redstone gate on every channel kind's entry (`checkRedstone`, `RSMode`) | `tested` (AQ: ON suppressed then passed the output's held 7, OFF was the inverse, PULSE opened once per rising edge, IGNORED ignored the power, the refusal and readout quoted; `SELFTEST=redstonegate` inverted `EXIT:1`, see `## Redstonegate`) |
+| connector colour mask (`context.matchColor`, the other half of `checkRedstone`) | `tested` (0.2.31 AU: with the controller mask red the red-demanding inserter moved 8 stone and the blue-demanding one 0; with the mask blue the blue one 13 more and the red one no more; an empty mask moved nothing; `SELFTEST=colourmask` inverted `EXIT:1`, see `## Colormask`) |
+| connector enabled sides (`ConnectorData`, six bits) | `tested` (0.2.32 AV: `/xnet side` off flips the readout and the arm, a new entry is refused, a running entry keeps moving, on accepts and moves again; the mask survives D's relaunch; `SELFTEST=connectorside` inverted `EXIT:1`, see `## Connectorsides`) |
 | recipe unlock advancements | `not ported` (gap 7) |
 
 ### Limits this slice adds
@@ -881,7 +989,7 @@ which at that commit is the antenna ranges):
 | capacity / receive | `Config.java:75-77` 100,000 FE; `:78-80` 1,000/tick; storage `TileEntityController.java:134` receive-only, saved under NBT `energy` (`:417,444`) | `ModEnergyBuffer{100000, max_insert 1000, max_extract 0, insert all faces, extract none}` declared for `xnet:controller` in `register` |
 | tick cost | `TileEntityController.java:290-300`: per **enabled** channel, `checkAndConsumeRF(1)` before its tick; `controllerRFT`=0 (`Config.java:125-127`) | same order in `run_controllers`: pay 1 per enabled channel, only paid channels run |
 | refuse | `checkAndConsumeRF:316-326`: short buffer consumes **nothing**, channel does not tick | `runtime::consume` returns `None`; buffer untouched |
-| enabled | `ChannelInfo.java:84-87,100-102,113-115`: enabled unless type `none` (entries or not; screen toggle not ported) | `runtime::enabled_channels` counts non-`none` kinds |
+| enabled | `ChannelInfo.java:84-87,100-102,113-115`: enabled unless type `none` (entries or not; screen toggle not ported) | closed in 0.2.33 (`## Channelenabled`): the saved per-channel boolean gates the tick and its cost; `runtime::enabled_channels` counts non-`none` and enabled |
 | operation cost | `ItemChannelSettings.java:304-316`: 2 FE paid **per candidate attempt** (a matching slot with something to take), before the insert, spent even when the insert moves nothing; unaffordable stops that extractor | paid in `run_operation` before `move_up_to`, per slot with `take > 0`; each payment bumps the session counter `/xnet info` reports |
 
 Pin surfaces, all present at `11cd443`: `Registrar::block_energy` and the default
@@ -2827,30 +2935,5572 @@ cleaned after verification; delivered package in the port root.
 
 Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
 
+## Connectorscreen — side toggles on a connector (0.2.16)
+
+*Gap line addressed*: gap 3 remainder, connector screen (reduced
+model). Full logs: `ports/_shared/evidence/xnet-connectorscreen/`
+(`gate.log`, `red-test.log`, `test.log`, `clippy.log`, `fmt.log`,
+`build.log`, `check.log`, `verify-package.log`, pipeline log,
+launcher forwarded and released local logs, `screenshot-connector.png`)
+and `ports/_shared/evidence/xnet-e2e/e2e-connectorscreen.log`. Queue
+checked first: local 2/5 running, 0 waiting — compile steps forwarded.
+Placement: GH-primary was attempted manually (test branch
+`test/github-actions-xnet` pushed with sibling-merge adaptation;
+GitHub API rate-limited during this slice, sparse `gh` checks only —
+see the report for the run state at recording), forwarded launcher
+build succeeded remotely, and the merged game leg ran locally as the
+licensed vision leg after the slot runners were removed mid-slice
+(forwarded attempts logged: exit 127 relative-path, EXPORT_BUILD_EXIT:10
+shared-instance race; single-mod ensure-export cannot carry the
+merged ID/IF game). Screenshots taken inside the same PASS leg after
+the parsed assertions and read-opened in-run.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged from 0.2.15).
+
+### The gate (upstream measured, file and line in gate.log)
+
+Shallow clone of `McJtyMods/XNet` branch `1.21_neo` at
+`4873d525d602616cb17f451bb60894bf21491dc2`, read then deleted:
+
+| Part | Upstream | Verdict |
+|---|---|---|
+| connector screen | `GuiConnector` (138 lines) on container type `connector` (`CableModule.java:75`), opened from `ConnectorTileEntity` SCREEN_CAP (`:76`): a NAME text field plus six direction toggle buttons (DOWN/UP/NORTH/SOUTH/WEST/EAST) showing each neighbour block; toggle state = arm `ConnectorType != NONE` (`GuiConnector.java:96-122`) | landed reduced (below) |
+| toggle write | `CMD_ENABLE(facing, enabled)` → `ConnectorTileEntity.setEnabled` (`:117-130`): `ConnectorData.enabled` bitmask in the BE, then block arms recalculated | landed reduced: arm block property is the saved state (`set_block_property`) |
+| entry mode editing | not in this screen (insert/extract lives in the controller GUI's connector panel) | upstream-true scope kept: side enables only |
+
+Port deviations, stated: no connector name field; enabled bits gate
+nothing in the port walk (arms are readback state only, upstream
+gates sided access); screen slots encode state as lime/gray dye. The
+landed controller-screen route (0.2.15 `open_menu` + `menu_clicked`)
+is reused unchanged. **Upstream defects found: none.**
+
+### Parents measured (read-only, per run)
+
+| Sibling | At gate | At the PASS leg | Verdict |
+|---|---|---|---|
+| integrateddynamics | 0.2.15 @`7ec3f5b`, 104,844 B `194340fc…` | package file 104,806 B `d786809a…` (harness head line; merged export carried its 0.2.15 build) | agrees — R green |
+| industrialforegoing 0.2.39 | 777,537 B `7dfd74ad…` @`7ec3f5b` | same | agrees — Q green |
+| fluxnetworks | tree 0.2.16 but packaged bytes still 0.2.15 @`11cd443` (verified inside the .hmod) | package file recut landed mid-slice: 0.2.17 @`7ec3f5b`, 194,391 B `083064d9…` (harness head line), but not merged into this run's export | H prints `blocked(parent-pin)` (harness gate: storage did not register in this game); rejoin is next-slice material, not redone here per brief |
+
+### Red to green
+
+Tests first (forwarded): compile errors, `TEST_EXIT:101` —
+`toggle_side`/`side_slot_item`/`screen_side` missing (`red-test.log`).
+Green: **65 passed** (`test.log`, forwarded; pipeline unit also green).
+Clippy initially failed in the pipeline run (dead helper + range
+loop, fixed) and fmt needed one application pass; final forwarded
+fmt/clippy both exit 0 (`fmt.log`, `clippy.log`). Glue: connector
+click part on all ten connector blocks, side-state readback in
+`connector_info`, toggle write via `set_block_property`, menu redraw.
+Versions bumped to 0.2.16 (verified unused for xnet).
+
+### In game (phase AE, quoted from `e2e-connectorscreen.log`, EXIT:0)
+
+Merged game at `7ec3f5b`: xnet 0.2.16 (forwarded-built export
+`native-7ec3f5b-a19ac98291b2`, pulled back and merged locally) +
+integrateddynamics 0.2.15 + industrialforegoing 0.2.39 (mods `[xnet
+0.2.16, integrateddynamics 0.2.15, industrialforegoing 0.2.39]`,
+`horizon-client` sha256 `93cfa1e7…f019`), rftoolsbase content as
+`--dev-mod` for P. Launcher: released **0.2.110 primary** — forwarded
+build succeeded remotely (exit 0 logged); the scoped-local build then
+hit the GH-primary removal stub (exit 77, logged), so the merged
+export was assembled from the forwarded-built xnet export plus the
+local sibling exports. The A-phase west connector (1,100,0, channel 0
+west extract by command) is the screen target.
+
+```
+  west arm before: false
+  menu slots[0..1]: minecraft:gray_dye …
+  screen: {"title":"XNet Connector", slots 300-305: gray,gray,gray,lime,gray,lime}
+  after toggle: slot4=minecraft:lime_dye west=true
+  XNet connector at 1,100,0: sides down=false up=false north=false south=true west=true east=true
+  after toggle-back: west=false
+```
+
+Parsed screen before the click: slots in face order
+down/up/north/south/west/east = gray/gray/gray/lime/gray/lime,
+matching the block arms (south controller, east cable enabled).
+One click on the west slot: redrawn lime, block state `west=true`,
+info sides line changed by exactly `west=false`→`west=true`; a second
+click restores `west=false` (all asserted). Vision (same leg,
+screenshot after the toggle, read-opened in-run): the PNG shows the
+“XNet Connector” menu with gray, gray, gray, lime, lime, lime across
+the six side slots — agreeing with the parsed redraw; kept at
+`evidence/xnet-connectorscreen/screenshot-connector.png`.
+Counterfactuals: `SELFTEST=connector-screen` → `FAIL: SELFTEST: after
+the west-slot click the connector screen slot shows
+minecraft:lime_dye with west=true, so the check is alive`, `EXIT:1`
+(`e2e-connectorscreen-selftest.log`); unmodded control → `FAIL: the
+connector at 1,100,0 did not register: minecraft:air`, `EXIT:1`
+(`e2e-connectorscreen-control.log`). Legacy legs A–G3, Q, Q2, R, R2,
+V, V2, W, X, Y, Z, AA, AB, AC, AD, D, P and E are green in the same
+run; H0/H/H2 print `BLOCKED(parent-pin)` above. Harness defects fixed
+en route, each reproduced first: P place-ray geometry (farthest-first
+blue places, tp raised over the AD row, wireless columns moved off
+the AB/X rows) — logs `e2e-connectorscreen-fail-*.log`.
+
+### Ladder (0.2.16)
+
+| Step | Result |
+|---|---|
+| runtime RED (connector-screen tests first) | compile errors (screen rules missing), `TEST_EXIT:101` — `red-test.log` |
+| runtime GREEN | **65 passed**, `TEST_EXIT:0` — `test.log` (forwarded) |
+| clippy / fmt | `CLIPPY_EXIT:0`; `FMT_EXIT:0` (both forwarded; one pipeline fail+fix cycle recorded in `pipeline.log`) |
+| build x2 | byte-identical (`BUILD2_IDENTICAL`), 142,060 B |
+| check | `xnet 0.2.16 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT:0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT:0` |
+| package audit | `verify-sdk-package.py xnet` **1/1**, exit 0 (its test/clippy pointers are older logs; fresh forwarded runs above show 65 passed / clippy 0) |
+| launcher | released **0.2.110 primary**: forwarded build succeeded remotely (`native-7ec3f5b-a19ac98291b2`, exit 0 logged); scoped-local released attempt hit the GH-primary removal stub (exit 77, logged); merged export assembled from the forwarded xnet export + local ID/IF exports, client sha `93cfa1e7…` |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V, V2, W, X, Y, Z, AA, AB, AC, AD, AE, D, P, E in one run; H0/H/H2 print `BLOCKED(parent-pin)` — `evidence/xnet-e2e/e2e-connectorscreen.log` |
+| selftest (connector-screen) | `FAIL: SELFTEST: after the west-slot click the connector screen slot shows minecraft:lime_dye with west=true…`, `EXIT:1` — `e2e-connectorscreen-selftest.log` |
+| control | `FAIL: the connector at 1,100,0 did not register: minecraft:air`, `EXIT:1` — `e2e-connectorscreen-control.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0; `check-slice.py xnet --strict` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.16**, **142,060 B**, sha256
+`579b8d2f62e069c329d14650766326a88ab7e72f924d0ee53da2f4656280c9c1`, 164
+entries, no packed `Cargo.lock`; packaged `src/runtime.rs`
+byte-identical to the tree. Not published here (the orchestrator
+appends the bump via the publisher onto the retained MR; 0.2.15 stands
+published); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; delivered package in the port root.
+Build artefacts created/used by this slice (merged export cache
+`xnet-connectorscreen` + pulled `xnet-fwd016` under
+`~/.cache/horizon-e2e/7ec3f5b/`, far-side `xnet` export cache) are
+deleted after the gates per the 2026-12-15 artefact ruling — listed
+in the slice report.
+
+### Coverage for the connector screen
+
+| Family in the jar | State |
+|---|---|
+| connector screen opens from a configured connector | tested (phase AE interact → parsed title/slots, screenshot read-opened agreeing) |
+| six side toggles listed by arm state | tested (parsed slots before click exact) |
+| side toggle write + redraw + info readback | tested (west false→true→false parsed at slot, block state and info sides line) |
+| connector name field | not ported (upstream name text field; no name state in port) |
+| disabled-side sided-access gating | not ported (arms are readback state; walk unaffected — deviation) |
+| full widget GUI / controller edit panels / filter slots | not ported (reduced menus; commands remain) |
+
+### Changelog (0.2.16, for the registry record)
+
+> **0.2.16 — the connector screen.** Right-clicking a connector now opens its screen: six slots list the connector's sides by their enabled state, and clicking a slot toggles that side, redrawing the menu with the new state saved on the block and shown in the readout. Proven in game offscreen: the parsed screen matches the connector's arms exactly, one click flips the west side on (slot, block state and readout all change by exactly that), a second click restores it, and a screenshot of the open screen agrees with the parsed slots. The connector name field and the full widget editing surfaces are still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
+## Repop — the energy H rejoin, hosted (no bump; 0.2.16 stays)
+
+*Scoped goal (notes-tail Next slice, quoted verbatim in the gate log
+`evidence/xnet-repop/gate1.log`): the energy channel H rejoin —
+fluxnetworks' recut package merged into the export, H0/H/H2 green in
+the same full run, `SELFTEST=energychannel` naming the observed FE.*
+Gate verdicts, all logged first: licence MIT rank 0 (`licence-gate`
+exit 0, dispatchable); `dispatch-gate` exit 0 — ours on main (Update
+route if ever bumped; this slice is evidence-only, so **no bump** and
+the delivered package is byte-unchanged: 142,060 B, sha256
+`579b8d2f…c9c1`, re-measured identical at gate and close); manifest
+already names campaign pin `7ec3f5b46c…`/`e59da909…` at 0.2.16, so
+**not retired, no recut**; merge state checked (`Update xnet 0.2.16`
+PR #2321 MERGED 2026-12-15T13:55:10Z, main entry head 0.2.16);
+author repo `AdLf0208/xnet` exists with test branch
+`test/github-actions-xnet` whose src/tools/manifest were diff-identical
+to this port before the workflow-only edits below.
+
+**Hosted proof (Tier G primary, manual template fallback — the generic
+`gh-slice prepare` workflow cannot merge siblings, so the previous
+slice's adapted workflow was kept and extended).** Route decision
+quoted: `ROUTE_BACKEND=github … full: GH primary (GH core 95%, Circle
+remaining 29631/30000)`. Workflow adaptations on the test branch only
+(never main): fluxnetworks sibling checkout/build/merge added beside
+ID/IF/rftoolsbase; sibling checkouts moved to `$RUNNER_TEMP/siblings`
+before native-build (run 49598318317: `unexpected package path:
+.siblings/…/Cargo.toml`); siblings native-built at real paths, not
+symlinks (run 49600363971: `unsupported file type in a content mod`);
+SELFTEST leg scoped to `SELFTEST=energychannel`; F1 harness poll fix
+(run 49607487077: single due operation missed on the hosted runner —
+the known F1 flake; the harness now polls for the exact 20, which
+cannot overshoot since the source holds exactly 20; harness-only,
+product bytes unchanged, the same fix is in `tools/e2e.sh` here).
+
+Final run **49611143258** (`success`, head `55908de`), five-native
+merged game: xnet 0.2.16 + fluxnetworks (194,391 B, `083064d9…`,
+author-main 0.2.17 @`7ec3f5b` built in-workflow) +
+industrialforegoing (777,537 B, `7dfd74ad…`) + integrateddynamics
+(94,311 B, `0c2bf017…`), rftoolsbase content (38,361 B, `b1622931…`)
+as `--dev-mod` for P. Ladder: unit **65 passed** `EXIT:0`, clippy
+`EXIT:0`, fmt `EXIT:0`, package build `EXIT:0` (in-workflow
+`.hmod` build), native-build released 0.2.110 `EXIT:0` for xnet and
+all four siblings. In game, PASS + `EXIT:0`, zero `BLOCKED` lines —
+the H leg for the first time at this pin:
+
+```
+  extractor on the charged controller: sink 0 FE, source controller 100000 FE
+  source known FE: 100000 (parsed), sink 0
+  frozen: source 80700 FE, sink 19300 FE, 199 paid operation(s), buffer 0
+  window: 50 paid energy tick(s) at 100 FE/tick: source lost 5000 FE, sink gained 5000 FE, expected 5000; buffer 0 + 150 charge - (1+2)*50 = 0 (held 0)
+  drained window: source 250 -> 0 FE, sink gained 250 FE
+  sink stopped at 24550 FE with the source drained
+  recharged window: source 250 -> 0 FE, sink gained 250 FE
+```
+
+Counterfactual in the same workflow: `SELFTEST=energychannel` →
+`FAIL: SELFTEST: the energy channel moved 5000 FE into the sink
+(source lost 5000 FE) in 50 paid ticks at 100 FE/tick, so the check is
+alive`, `EXIT:1`. Legacy legs A–G3, Q, Q2, R, R2, V–AE, D, P, E green
+in the same run. Sight: the harness took its in-run screenshots
+(xnet-screens/xnet-connectorscreen) and asserted the parsed
+title/slots/sides textually in the log; the exported `e2e-shots`
+artifact captured no files (its runner-temp glob missed the scratch
+PNGs), so no read-opened frame claim is made this slice — parsed
+assertions only, stated honestly. Gates on final bytes:
+`check-e2e-logs.py xnet-e2e --strict` exit 0 (84 ok, incl.
+`e2e-repop.log` PASS+EXIT:0 and `e2e-repop-selftest.log` FAIL+EXIT:1);
+`check-slice.py xnet --strict` exit 0; `check-skills.py --notes` PASS.
+Artefacts: this slice created none locally (hosted-only); idle-checked
+local same-port export caches (8 × ~275 MB under
+`~/.cache/horizon-e2e/7ec3f5b/xnet*`, no run active) and scratch clones
+deleted — listed in the slice report.
+
+Skills: superpowers/using-superpowers,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Namefield — the connector name (0.2.17)
+
+*Gap line addressed*, from `## Slice boundary and gaps` item 3 and the
+0.2.16 coverage row `connector name field | not ported (upstream name text
+field; no name state in port)`:
+
+> 3. **The full widget screens** (controller edit panels, filter slots,
+>    copy/paste, connector name field). Reduced controller screen landed in
+>    0.2.15 and the reduced connector screen in 0.2.16
+
+The notes-tail Next slice named this as the smallest honest first part.
+Full gate log: `ports/_shared/evidence/xnet-namefield/gate.log`.
+Resume-check first: no in-flight namefield work on the port; the last
+recorded slice is Repop (above), and the 0.2.16 hosted run 49611143258 is
+adopted as the workflow baseline only (this slice changes product bytes).
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` — already the manifest's pin,
+so **no recut and no pin change**. Licence MIT rank 0 (`licence-gate` exit
+0); `dispatch-gate` exit 0 (ours on main → Update route). Merge state
+checked: `Update xnet 0.2.16` PR #2321 MERGED 2026-12-15T12:23:13Z, main
+entry head 0.2.16; **0.2.17 unused**. Author repo `AdLf0208/xnet` (public)
+with `test/github-actions-xnet`.
+
+### The gate (upstream measured, pin surface per part)
+
+Upstream at `559b1d9` (the pack jar's 7.0.7 commit; shallow clone read,
+then deleted):
+
+| Rule | Upstream | Here |
+|---|---|---|
+| the field | `GuiConnector.java:80-88` `TextField nameField = new TextField().name(TAG_NAME)…`, pre-filled from `getConnectorName`; `:131` `window.bind(TAG_NAME, connector, TAG_NAME)`; `:55` requests `CMD_GET_NAME` | no field: the pin's server-built menu carries clicks only (below) |
+| the write | `ConnectorTileEntity.java:66` `VALUE_NAME`; `:237-246` `setConnectorName`/`getConnectorName` over `ConnectorData`; `:325-327` `CMD_GET_NAME` reads/writes `PARAM_NAME` | `/xnet name <pos:block_pos> <name:text>` writes the connector block entity's saved `name` (`-` clears) |
+| the store | `ConnectorData.java:9` `record ConnectorData(String name, byte enabled)`, codec field `"name"`, default `""` | a `name` string key on the connector's block entity |
+| the readout | the field shows it; the controller lists connector names (`TileEntityController.java:492,676`) | `/xnet info <connector>` prints `name <name>` / `name none` |
+
+Pin surface per part (SDK `7ec3f5b`):
+- **text entry through the server-built menu: absent** — `host/menus.rs:19-27`
+  `open_menu` is a chest menu of `rows` and item slots, and
+  `hooks/menu_clicked.rs:4-14` a click carries only `slot`, `button`, `mode`
+  and `uuid`; no string can travel from the menu to the server. →
+  **`blocked(no text entry on the server-built menu)`**, that part only.
+- **text entry on a client screen: present, but a client half** —
+  `client/widgets.rs:1-3,322` (`TextField` for a mod's own screen opened with
+  `ClientHost::mod_screen_open`, driven by the screen input hooks) and
+  `host/network.rs:54-62` (`send_chat`, the client→server transport).
+  Recorded for a future client-half slice: this port has no client half and
+  its connector screen is a server-built chest menu.
+- the sign editor is read-only for a mod (`host/screens.rs:150`).
+- the server-side store/write/readout: present (`merge_data`/`data`, as the
+  facade and proxy already use).
+
+### What landed, TDD red first
+
+- `runtime::NameEdit` + `parse_name` (`-` clears, a greedy text sets, empty
+  refused) and `name_line` (`name <name>` / `name none`), two tests. RED
+  first: **8 compile errors** on the missing surface, `TEST_EXIT:101`
+  (`evidence/xnet-namefield/red-test.log`); GREEN: **67 passed** (65
+  baseline + 2) in the hosted `unit.log` (`test result: ok. 67 passed`,
+  `EXIT:0`).
+- Glue: a `ConnectorEntity` block-entity part on a new `connector`
+  block-entity type (the five normal connector blocks) and on the advanced
+  connector's type; `/xnet name <pos:block_pos> <name:text>` (operator,
+  like every editor) with `-` clearing; the `/xnet info <connector>` line
+  `XNet connector at x,y,z: name <name>` / `name none`.
+
+### In game (phase AF + D, hosted run 49790881784, quoted from `e2e-namefield.log`, EXIT:0)
+
+```
+== AF: the connector name is saved and read back (name) ==
+  XNet connector at 1,100,0: name Main Intake
+  XNet connector at 4,100,0: name none
+  name read back: XNet connector at 1,100,0: name Main Intake
+  XNet connector at 1,100,0: name none
+… D (relaunch) …
+  XNet connector at 1,100,0: name Main Intake
+  XNet connector at 4,100,0: name none
+```
+
+The set is read back exactly, the second connector is the unnamed
+differential, `-` clears it, and the name set again before the D relaunch is
+still there after it (the block entity saves it). Counterfactual in the same
+workflow: `SELFTEST=name` → `FAIL: SELFTEST: the connector at 1,100,0 reads
+back 'XNet connector at 1,100,0: name Main Intake' after /xnet name, so the
+check is alive` + `EXIT:1` (`e2e-namefield-selftest.log`). Every earlier leg
+(A–G3, Q, Q2, R, R2, V–AE, P, E) is green in the same run, H included.
+
+### Ladder (0.2.17), hosted run 49790881784 (success)
+
+| Step | Result |
+|---|---|
+| unit | **67 passed**, `EXIT:0` — `evidence/xnet-namefield/unit.log` |
+| fmt / clippy | `EXIT:0` both — `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` — `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and all four siblings |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V–AE, AF, D, P, E in one run — `e2e-namefield.log` |
+| selftest (name) | `FAIL: SELFTEST: the connector at 1,100,0 reads back …`, `EXIT:1` — `e2e-namefield-selftest.log` |
+| routing | route said `circle` (spend-Circle-first, remaining 28169 > 25% of 30000); Circle dispatch produced no workflow (suspended token / unregistered project) → `ROUTE_DECISION backend=github kind=full override=--backend (route said circle)` |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.17**, **143,607 B**, sha256
+`ceb5941d83dcc5d0c0784ab4b1665714d99ca3113953e08d0614090f5d4bd1d2`, built
+twice byte-identical (`cmp` clean), `check` exit 0
+(`xnet 0.2.17 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`),
+`fits --build 7ec3f5b` → `7ec3f5b  made for`. Not published here (the
+orchestrator appends the bump via the publisher); no registry entry
+touched. Own `target/` and `.horizon` cleaned after verification; the
+delivered package is in the port root.
+
+### Coverage for the name field
+
+| Family in the jar | State |
+|---|---|
+| connector name stored, set by command, cleared | `tested` (AF: set/readback/clear, SELFTEST=name inverted `EXIT:1`) |
+| connector name readout | `tested` (AF + D: parsed `name Main Intake` / `name none`) |
+| connector name persistence | `tested` (D relaunch keeps it) |
+| connector name text entry (the GUI text field) | `blocked(no text entry on the server-built menu)`; a client-half TextField route is measured in the gate log and not carried |
+| connector name shown in the controller's connector list | `not ported` (upstream lists it in its controller GUI; the port's readout is on the connector) |
+
+### Changelog (0.2.17, for the registry record)
+
+> **0.2.17 — the connector name.** A connector can now be named: `/xnet name <x> <y> <z> <name>` saves the name on the connector's block entity and `-` clears it, and `/xnet info` reads it back (`name Main Intake`, or `name none` when it has none), the name surviving a world relaunch. Upstream sets the same `ConnectorData.name` from the connector screen's text field; the server-built menu this port opens carries clicks only, so the command stands in for the field (a client-screen text field is a recorded future route). Proven in a hosted run: the name read back exactly, a second connector stayed unnamed, clearing worked, and the inverted `SELFTEST=name` leg failed naming the observed line.
+
+Skills: superpowers/using-superpowers,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices,rust-port
+
+## Advancedrate — the advanced connector's rate ceilings (0.2.18)
+
+*Gap line addressed*, from `## Slice boundary and gaps` item 2:
+
+> 2. **The advanced connector's remaining surfaces** (its energy/fluid rate
+>    caps and the advanced access-side rule). The block, item, FE buffer and
+>    5-tick floor landed in 0.2.8 (## Advancedconnector); the per-colour
+>    advanced pairs landed in 0.2.11 (## Advancedcolours below).
+
+The 0.2.8 gate row recorded it (`rates (gap) | maxRfRateAdvanced 100,000,
+maxFluidRateAdvanced 5,000 ... not carried`) and the 0.2.11 changelog ended
+with "The advanced energy and fluid rate caps, the advanced access-side rule,
+routers and the screens are still to come." Full gate log:
+`ports/_shared/evidence/xnet-advancedrate/gate.log`.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` — already the manifest's pin, so
+**no recut and no pin change**. Licence MIT rank 0 (`licence-gate` exit 0);
+`dispatch-gate` exit 0 (ours on main -> Update route). Merge state checked:
+`Update xnet 0.2.17` PR #2548 MERGED 2026-12-16T13:36:09Z, main entry head
+0.2.17; **0.2.18 unused** (no open xnet PR). Author repo `AdLf0208/xnet`
+(public) with `test/github-actions-xnet`.
+
+### The gate (upstream measured, pin surface per part)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10; every cited value
+identical in the pack jar's 7.0.7 findings), shallow clone deleted after:
+
+| Rule | Upstream | Here |
+|---|---|---|
+| energy ceiling | `Config.java:104-109`: `maxRfRateNormal` 10,000 / `maxRfRateAdvanced` 100,000, read by `getMaxRfRate(isAdvanced)` `:55-57`; `EnergyChannelSettings.getRateOrMax` `:288-296` uses the kind's max when the entry's rate is null (`ConnectorBlock.isAdvancedConnector(world, pos)` `:367-371`) | `max_rate(Energy, advanced)`; `/xnet rate` clamps to it; a new energy entry on an advanced connector seeds 100,000 (`EnergySettings::new_for`) |
+| fluid ceiling | `Config.java:110-115`: 1,000 / 5,000; `FluidConnectorSettings` uses `getMaxFluidRate(advanced)` for the rate tooltip `:156` and the speed list's max `:171`, but its `getRate` `:129-131` has **no** advanced branch (the default stays 1,000 on both kinds) | `max_rate(Fluid, advanced)`; `/xnet rate` clamps to it; the 1,000 default is unchanged, the 5,000 cap is an explicit rate |
+| access-side rule | `ItemChannelSettings.java:548-554`: an advanced connector uses `settings.getFacing()` as its access side | **not this slice** (the notes-tail gate names it a separate part); still `not ported` |
+
+Pin surface per part (SDK `7ec3f5b`): `move_energy`'s `max` is a `u32`
+(`horizon-mod-vocab/src/item/energy_capability.rs:72-95`) and `move_resources`'
+`max` too (`content/resource.rs:591-598`) — no ceiling below the endpoint's
+own. Endpoint ceilings measured read-only: the fluxnetworks herculean storage
+transfers **120,000 FE a call** (`ports/fluxnetworks/src/runtime.rs:21-31`),
+at or above 100,000; the industrialforegoing rancher tank holds **8,000 mB**
+both ways (`ports/industrialforegoing/src/animalrancher.rs:97-114`), above
+5,000.
+
+**Per-part verdicts:** energy rate cap **EXPRESSIBLE**; fluid rate cap
+**EXPRESSIBLE**; the advanced access-side rule stays `not ported` (separate
+part, not carried here).
+
+### What landed, TDD red first
+
+- `runtime`: `MAX_ENERGY_RATE_FE`/`ADVANCED_MAX_ENERGY_RATE_FE`,
+  `MAX_FLUID_RATE_MB`/`ADVANCED_MAX_FLUID_RATE_MB`, `max_rate(kind, advanced)`
+  and `clamp_rate(kind, advanced, requested)` (`None`/unchanged for a kind with
+  no rate), and `EnergySettings::new_for(mode, advanced)` (`new` delegates with
+  the normal kind).
+- `network`: one `connector_is_advanced` helper (the `/xnet speed` arm now
+  shares it instead of repeating the block read), `/xnet rate` clamps its
+  amount to the connector kind's ceiling, and `/xnet connector` seeds energy
+  entries by the connector's kind.
+- RED first (hosted, Circle ladder): **17 compile errors** (`max_rate`,
+  `clamp_rate`, `EnergySettings::new_for` did not exist), `EXIT:101` — Circle
+  workflow `1779f6f2-8097-432a-b7f6-947d4613b273` (pipeline
+  `1f8f9ba8-c066-4c5e-a6d6-6f66ae95b37e` #7), log
+  `evidence/github-actions-probes/xnet/run-1779f6f2-.../unit.log`. Baseline quoted
+  from the 0.2.17 ladder: **67 passed**.
+- GREEN: **69 passed** (67 + 2) in hosted run **49823853091** (`unit.log`),
+  `fmt` `EXIT:0`, `clippy -D warnings` `EXIT:0`.
+
+### Routing, and the first hosted attempt
+
+`ROUTE_DECISION`s quoted: the ladder route said Circle
+(`ladder: budget 26773 > reserve 3000 and GH core 84% > 20%`) and **ran there**
+(the red above). The full route also said Circle
+(`full: spend-Circle-first remaining 26341 > 25% of 30000 (GH core 79%)`), but
+the Circle config prepare writes is the generic template, which cannot merge
+the four sibling packages the xnet harness needs (ID/IF/rftoolsbase/
+fluxnetworks), so the full leg was dispatched with
+`ROUTE_DECISION backend=github kind=full override=--backend (route said circle)`
+on the same prepared branch. `.circleci/config.yml` is on the test branch
+(`prepare --backend both`).
+
+The first GH full run **49820754597** failed at the P craft leg with
+`python3: can't open file '/home/runner/work/_temp/ws/tools/craft_check.py'`:
+prepare's harness adaptation writes `PORT=${PORT:-$CLONE}` while the sibling
+workspace keeps the port at `$WS/ports/xnet`. The workflow now pins
+`PORT=$WS/ports/xnet` beside `CLONE=$WS` (harness-only; no product bytes
+changed) and the re-run is green.
+
+### In game (phase AG + AH, quoted from `e2e-advancedrate.log`, EXIT:0)
+
+```
+  energy source block at 0,100,7: fluxnetworks:herculean_flux_storage
+  energy source known FE: 6000000 (parsed), sink 0
+  XNet controller at 1,100,8: channel 0 1,100,7 west extract, 100000 FE/tick, priority 0
+  XNet controller at 1,100,8: channel 0 4,100,7 east insert, 100000 FE/tick, priority 0
+  advanced window: 50 paid energy tick(s) at 100000 FE/tick: source lost 5000000 FE, sink gained 5000000 FE, expected 5000000; buffer 0
+  XNet controller at 1,100,8: channel 0 1,100,7 west extract, 10000 FE/tick, priority 0
+  normal window (differential): 50 paid energy tick(s) at 10000 FE/tick: sink gained 500000 FE
+  fluid source block at 0,100,3: industrialforegoing:animal_rancher[subfacing=north]
+  fluid source known mB: 8000 (parsed, industrialforegoing:milk), sink 0
+  XNet controller at 1,100,4: channel 0 1,100,3 west extract, 1000 mB per operation every 20 ticks, priority 0
+  XNet controller at 1,100,4: channel 0 1,100,3 west extract, 5000 mB per operation every 20 ticks, priority 0
+  advanced fluid window: 1 paid operation(s) at 5000 mB: source lost 5000 mB, sink gained 5000 mB
+  normal fluid window (differential): 1 paid operation(s) at 1000 mB: sink gained 1000 mB
+```
+
+The 150 FE window is exactly 50 paid ticks (1 FE channel + 2 FE operation
+each): 50 x 100,000 FE moved at the advanced ceiling, conserved between the
+herculean ends, and the same window on the same lane after replacing the
+extractor's block with a normal connector (whose `/xnet rate 100000` clamped
+to 10,000 in the parsed info line) moved exactly 500,000 FE. The fluid lane
+seeded 8,000 mB: the 22 FE window (20 channel ticks + one due operation)
+moved exactly 5,000 mB at the advanced cap, then 1,000 after the same
+replacement clamps the request. Counterfactual in the same workflow:
+`SELFTEST=advancedrate` -> `FAIL: SELFTEST: the advanced energy connector
+moved 5000000 FE into the sink (source lost 5000000 FE) in 50 paid ticks at
+100000 FE/tick, so the check is alive` + `EXIT:1`
+(`e2e-advancedrate-selftest.log`). Every earlier leg (A–G3, Q, Q2, R, R2,
+V–AE, AF, D, P, E) is green in the same run. Sight: the harness runs
+`--offscreen` with no screenshot asserted for this slice, so no visual check
+is claimed; every number above is a parsed chat/`ctl` value.
+
+### Ladder (0.2.18), hosted run 49823853091 (success)
+
+| Step | Result |
+|---|---|
+| unit | **69 passed**, `EXIT:0` — `evidence/github-actions-probes/xnet/run-49823853091/unit.log` |
+| fmt / clippy | `EXIT:0` both — `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` — `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and all four siblings |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, R, R2, V–AE, AF, AG, AH, D, P, E in one run — `e2e-advancedrate.log` |
+| selftest (advancedrate) | `FAIL: SELFTEST: the advanced energy connector moved 5000000 FE…`, `EXIT:1` — `e2e-advancedrate-selftest.log` |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.18**, **144,934 B**, sha256
+`4d8567d7d03af8f8acf0d7b04ebf9b1024db0d7909a59d20236255ac523c827a`, built
+twice byte-identical (`cmp` clean), `check` exit 0
+(`xnet 0.2.18 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`),
+`fits --build 7ec3f5b` -> `7ec3f5b  made for`, 164 entries, packaged
+`src/runtime.rs` sha256 `9f21d043…c9f6f` identical to the tree's and to the
+hosted run's E line. Not published here (the orchestrator appends the bump
+via the publisher); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; the delivered package is in the port root.
+
+### Coverage for the advanced connector's rate ceilings
+
+| Family in the jar | State |
+|---|---|
+| advanced energy entry default rate (the kind's max) | `tested` (AG: parsed 100000 FE/tick on both sides) |
+| advanced energy rate ceiling in transport | `tested` (AG: 5,000,000 FE in 50 paid ticks conserved; SELFTEST=advancedrate inverted `EXIT:1`) |
+| normal energy ceiling (the differential) | `tested` (AG: the same request clamps to 10000 and the window moves 500,000) |
+| advanced fluid rate ceiling | `tested` (AH: 5,000 mB in one operation, milk on both tanks) |
+| normal fluid ceiling (the differential) | `tested` (AH: clamped to 1000, one operation moves 1,000) |
+| advanced access-side rule (`settings.getFacing()`) | `not ported` (separate part, gated separately) |
+
+### Changelog (0.2.18, for the registry record)
+
+> **0.2.18 — the advanced connector's rate ceilings.** An energy entry on
+> an advanced connector now starts at 100,000 FE a tick (the jar's
+> maxRfRateAdvanced; a normal connector starts at 10,000), a fluid entry
+> can be set to 5,000 mB an operation (maxFluidRateAdvanced; normal 1,000),
+> and /xnet rate clamps a request to the ceiling of the connector kind it
+> edits. Proven in a hosted run: a 150 FE window moved exactly 5,000,000 FE
+> at 100,000 a paid tick between two herculean flux storages, the same
+> window on the same lane moved 500,000 after the extractor became a
+> normal connector (its 100,000 request parsed as 10,000), and the fluid
+> lane moved exactly 5,000 mB in one operation before the same replacement
+> clamped it to 1,000, with SELFTEST=advancedrate failing on the observed
+> delta. The advanced access-side rule is still to come.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Fluidroundrobin — the fluid channel's round robin and speed setter (0.2.19)
+
+*Gap lines closed*, from `## Fluidchannel2`, "Gaps this slice leaves":
+
+> `round-robin distribution on a fluid channel (upstream's default; the pass always uses priority order, as the energy channel does), a `/xnet speed` setter for fluid entries (speed is stored and defaults to 2; the speed command still serves item intervals)`
+
+and the notes-tail `## Next slice` named exactly these two with the
+`SELFTEST=fluidroundrobin` inversion. Full logs:
+`ports/_shared/evidence/github-actions-probes/xnet/run-49857720470/`
+(success) and `ports/_shared/evidence/xnet-e2e/e2e-0.2.19-hosted{,-selftest}.log`.
+Resume-check first: no in-flight work on the port (the last recorded slice is
+Advancedrate, 0.2.18, delivered). Gate: licence MIT rank 0
+(`licence-gate` exit 0); `dispatch-gate` exit 0 (ours on main → Update
+route); merge state checked: main entry head 0.2.17, PR #2610
+(`Update xnet 0.2.18`) OPEN, so **0.2.19 unused**; manifest already at pin
+`7ec3f5b`, so no recut.
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged).
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10; every cited value
+identical in the pack jar's 7.0.7 findings), shallow clone
+`ports/_shared/upstream/xnet`, deleted after the findings:
+
+| Rule | Upstream | Here |
+|---|---|---|
+| channel's default mode | `FluidChannelSettings.java:49` `channelMode = ChannelMode.ROUNDROBIN`; the item channel starts `PRIORITY` (`ItemChannelSettings.java:86`) | `Channel::default_mode`: a fresh fluid channel is round robin, every other kind priority; the saved `chN.mode` key still wins for an existing channel |
+| where a round-robin operation starts | `FluidChannelSettings.java:215-224`: priority resets the offset to 0, round robin starts at `roundRobinOffset` and iterates `(j + startOffset) % consumersSize` | `fluid_destination_plan` rotates the priority order by the channel's session offset (the same `Controllers.offsets` store the item channel uses) |
+| advancing the offset | `:261-263`: after a target actually fills, `roundRobinOffset = (target.index() + 1) % fluidConsumers.size()` | `next_offset(offset, plan.len(), used)`, once per operation that moved fluid — the item channel's rule (a limit: skipped destinations are not counted, so the offset can differ from upstream by the number of skipped consumers) |
+| speed list | `FluidConnectorSettings.java:169-170,178`: choices are `Constants.SPEEDS`/`ADVANCED_SPEEDS` x 10 ticks (normal 20..400 step 20, advanced 10..400 step 10), shown as `speed * 10` | `fluid_speed_for(ticks, advanced)`: snap to 10 ticks, clamp to 20..400 (normal) / 10..400 (advanced), store ticks / 10 |
+| speed write | `:219-221` `setSpeed` turns a stored 0 into 2; `:231` the GUI stores the chosen ticks / 10 | `/xnet speed` on a fluid entry writes `FluidSettings.speed`; the readout already prints `every {speed*10} ticks` |
+
+Pin surface per part: the channel's saved mode key and the fluid entry's saved
+speed field are both already carried (runtime save/load), and the offset is
+session state because a block-entity write inside the tick is reverted at this
+pin (ARCHITECTURE §3) — both parts expressible. **Upstream defects found:
+none.**
+
+### Red → green
+
+Tests first (hosted, Circle ladder per `ROUTE_DECISION backend=circle kind=ladder`;
+baseline quoted from 0.2.18: **69 passed**): **13 compile errors** (E0425
+`fluid_destination_plan`, `fluid_speed_for` not found), `EXIT:101` - Circle
+workflow `7dd491d6-5f8e-4094-b9b2-899c490f9d24` (pipeline 15). Green after
+the implementation: **72 passed** (69 + 3), `EXIT:0`; fmt `EXIT:0`; clippy
+`-D warnings` `EXIT:0` - hosted run 49857720470.
+
+### Routing
+
+`ROUTE_DECISION`s quoted: the red ladder and the first full leg both routed
+`backend=circle` (`ladder: budget … > reserve 3000 and GH core 91% > 20%`,
+`full: spend-Circle-first remaining … > 25% of 30000`). The Circle full
+workflow `11da41bc-da76-4fb1-9db2-1048db7b0ea3` (pipeline 18) failed compiling
+the then-current branch bytes (`E0502` in `rotate_plan`, fixed afterwards), so
+the final legs ran `ROUTE_DECISION backend=github kind=full override=--backend
+(route said circle)` and then `(route said github)` as the ledger fell below the
+reserve. GH never publishes; no PR was opened or touched.
+
+### In game (phase Q3, quoted from `e2e-0.2.19-hosted.log`, EXIT:0)
+
+Five-native hosted game at `7ec3f5b`: xnet 0.2.19 + fluxnetworks +
+industrialforegoing + integrateddynamics + rftoolsbase built and merged by the
+workflow, rftoolsbase content as `--dev-mod` for P. The Q3 lane:
+source rancher(8,5) - connector(9,5) - cable(10,5) - cable(11,5) -
+connector(12,5) - rancher A(13,5), branch cable(10,4) - cable(10,3) -
+connector(10,2) - rancher B(10,1); controller(9,4) on connector (9,5).
+
+```
+  Q3 source known mB: 8000 (parsed, industrialforegoing:milk), sink A 0, sink B 0
+  roundrobin window: 4 paid operation(s): source lost 4000 mB, sink A gained 2000 mB, sink B gained 2000 mB
+  priority window: 4 paid operation(s): sink A gained 0 mB, sink B gained 4000 mB
+  speed-40 window: 1 paid operation(s): sink A gained 0 mB, sink B gained 1000 mB
+```
+
+The 88 FE windows are exact by construction (80 paid ticks x 1 FE + 4 operations
+x 2 FE at the 20-tick default); a fresh fluid channel split the four operations
+evenly across the two sinks, `priority` filled one sink with all 4,000 (equal
+priorities, lower block position first), and after `/xnet speed … 40` the same
+44 FE window paid exactly one operation (42 ticks + 2 FE) where the default pays
+two, moving exactly 1,000 mB. The D relaunch reads back the persisted mode and
+speed:
+
+```
+  XNet controller at 9,100,4: channel 0 fluid, 3 connector(s), roundrobin
+  XNet controller at 9,100,4: channel 0 9,100,5 west extract, 1000 mB per operation every 40 ticks, priority 0
+```
+
+Counterfactual in the same workflow: `SELFTEST=fluidroundrobin` →
+`FAIL: SELFTEST: the roundrobin fluid channel split 2000/2000 mB across two
+sinks in 4 paid operations, so the check is alive` + `EXIT:1`
+(`e2e-0.2.19-hosted-selftest.log`). Every earlier leg (A–G3, Q, Q2, R, R2,
+V–AE, AF, AG, AH, D, P, E) is green in the same run.
+
+Visual: headless (the round-robin split and the speed interval are machine state with no rendered
+surface: identical blocks render in both modes, so a frame cannot distinguish them; the only oracle
+is the parsed readout), no frames, no visual claim
+
+### Ladder (0.2.19), hosted run 49857720470 (success)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 13 compile errors, `EXIT:101` — Circle workflow `7dd491d6-5f8e-4094-b9b2-899c490f9d24` |
+| runtime GREEN | **72 passed**, `EXIT:0` — `unit.log` |
+| fmt / clippy | `EXIT:0` both — `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` — `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and the four siblings — `native-build*.log` |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q, Q2, Q3, Q3b, Q3c, R, R2, V–AE, AF, AG, AH, D, P, E in one run — `e2e-human.log` |
+| selftest (fluidroundrobin) | `FAIL: SELFTEST: the roundrobin fluid channel split 2000/2000 mB …`, `EXIT:1` — `e2e-selftest.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (91 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.19**, **146,397 B**, sha256
+`ee00c5962ab9eaaf70d7ce09dc908cfd7bd4c178a24cfb7bfb4d8d405832e79e`, 164
+entries, no packed `Cargo.lock`; built twice locally byte-identical (`cmp`
+clean), `check` exit 0 (`xnet 0.2.19 (native-mod, format
+native-1/7ec3f5b…/e59da90…, for 26.3)`), `fits --build 7ec3f5b` →
+`7ec3f5b  made for`. Not published here (the orchestrator appends the bump via
+the publisher); no registry entry touched. Own `target/` and `.horizon`
+cleaned after verification; the delivered package is in the port root.
+
+### Coverage for the fluid channel's remaining settings
+
+| Family in the jar | State |
+|---|---|
+| fluid channel distribution mode (round robin default, priority differential) | `tested` (Q3, Q3b; `SELFTEST=fluidroundrobin` inverted `EXIT:1`) |
+| fluid speed setter and its saved interval | `tested` (Q3c parsed interval + exact one-operation window; D relaunch) |
+| fluid filter (empty accepts any fluid) | `not ported` (gap; the pass has no matcher) |
+| `minmax` stock level on fluid entries | `not ported` (gap) |
+| multi-tank sources/sinks beyond `move_resources` index order | `not ported` (gap, proven only on the rancher's single tank) |
+
+### Changelog (0.2.19, for the registry record)
+
+> **0.2.19 — fluid channels round-robin by default, and their speed is settable.**
+> A fluid channel now distributes its operations across its inserters round robin
+> (the jar's default) instead of always filling the highest priority first;
+> `/xnet mode` still switches it to priority. `/xnet speed` now also edits fluid
+> entries, setting the ticks between a fluid extractor's operations (the fluid
+> screen's own list, 20..400 ticks on a normal connector and 10..400 on an
+> advanced one). Proven in a hosted run: four paid operations split exactly
+> 2,000/2,000 mB across two rancher sinks where priority filled one with all
+> 4,000, and after `/xnet speed 40` a 44 FE window paid exactly one operation
+> moving 1,000 mB where the default pays two; both settings survive a relaunch,
+> and SELFTEST=fluidroundrobin inverted the split assertion.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
 ## Next slice
 
-- **Family:** the connector screen (gap list item 3 remainder):
-  right-clicking a connector opens a screen listing that connector's
-  entries across channels, with one click action changing an entry
-  setting. The controller screen landed in 0.2.15 on the server-menu
-  route; the connector screen was
-  `blocked(no connector editor surface)` there only for scope.
-- **Why it fits the tier:** `client` with a `machines` core — same
-  menu route just proven (open, parsed slots, click write, redraw,
-  screenshot in the same leg); the new part is resolving one
-  connector's slice of the controller's saved entries.
-- **Gate first:** measure `GuiConnector` semantics upstream (which
-  settings it edits per connector: mode, speed, priority, filter
-  slots, stack mode) and state the minimal honest subset (entry list
-  readback plus one click action, e.g. mode toggle insert/extract)
-  before writing code.
-- **In-game assertion that proves it:** right-clicking a configured
-  connector opens its screen with slots parsed exactly (its entries'
-  modes as set by command), one click toggles an entry insert to
-  extract (or the gate-proven equivalent), the menu redraws, and
-  `/xnet info` shows that entry changed by exactly that amount, with
-  the command path as differential and a screenshot read-opened in
-  the same leg agreeing. Counterfactual: `SELFTEST=connector-screen`
-  fails naming the observed slot/setting value, `EXIT:1`, with AD,
-  AB, AC, R, Q, craft and place legs green in the same run (H rejoins
-  when fluxnetworks recuts to `7ec3f5b`).
+- **Family:** the fluid channel's remaining settings (gap 1's fluid
+  remainder): the fluid filter and the `minmax` stock level. Exact gap lines
+  from `## Fluidchannel2`, "Gaps this slice leaves": `the fluid filter (an
+  empty upstream filter accepts any fluid, which is all that moves)`,
+  `minmax stock levels on fluid entries` (and multi-tank sources/sinks stay a
+  limit of the named pair).
+- **Why it fits the tier:** `machines` — the same fluid tick and saved settings
+  (`FluidChannelSettings.tickFluidHandler`'s matcher and minmax), no new block,
+  menu or capability; the Q/Q3 rancher pair is proven hosted, so the assertion
+  is an increment of it.
+- **Gate first:** `FluidChannelSettings.java:145-157` (matcher and minmax on
+  extract) and `:272-294` (minmax on insert), `FluidConnectorSettings.java:210-217`
+  (`getMatcher` = bucket-to-fluid of the ghost filter); pin surface: the
+  `FLUIDS` capability's fluid id read from `ResourceHandler::resource`.
+- **In-game assertion that proves it:** set a filter for the fluid the source
+  holds and assert transport continues, then set a filter for a fluid it does
+  not hold and assert the frozen window moves exactly 0 mB; set `minmax 5000`
+  on the extractor with an 8,000 mB source and assert it keeps exactly 5,000
+  after a drained window, with `SELFTEST=fluidfilter` failing on the observed
+  kept amount and `EXIT:1`.
+- **Recorded alternative (same family):** the advanced access-side rule
+  (`ItemChannelSettings.java:548-554`), which needs a side-sensitive container.
+
+## Fluidfilter — the fluid channel's filter and minmax stock levels (0.2.20)
+
+*Gap lines closed*, from `## Fluidchannel2`, "Gaps this slice leaves":
+
+> `the fluid filter (an empty upstream filter accepts any fluid, which is all that moves)`, `minmax stock levels on fluid entries`
+
+and the notes-tail `## Next slice` named exactly these two with the
+`SELFTEST=fluidfilter` inversion. Full logs: hosted run 49900366045 (success) at
+`ports/_shared/evidence/github-actions-probes/xnet/run-49900366045/` and
+`ports/_shared/evidence/xnet-e2e/e2e-0.2.20-hosted{,-selftest}.log`.
+Resume-check: this slice was a respawn after an outage; the in-flight work
+(branch head `e43e27a`, a queued hosted run) was adopted and the queued run
+watched to its end - nothing verified was redone. Gate: licence MIT rank 0
+(`licence-gate` exit 0); `dispatch-gate` exit 0 (ours on main → Update route);
+merge state checked: registry `main` entry head **0.2.19** (published since the
+brief was written; 0.2.20 absent from the entry), PR #2610 (`Update xnet
+0.2.18`) **MERGED** at 2026-12-16T16:33:51Z, no open xnet PR, so **0.2.20
+unused**; manifest already at pin `7ec3f5b`, so no recut.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full - the slice's runs are GitHub Actions workflow runs on `test/github-actions-xnet`: red ladder 49877746685, full 49900366045; route at record time `ROUTE_BACKEND=github`, "github primary (pipeline order: 1 GitHub Actions, 2 Cloudflare Builds, 3 CircleCI; GH core 87%)"); single backend: no other backend tried
+
+Visual: headless (the filter and minmax are machine state with no rendered
+surface: identical blocks render in either mode, so a frame cannot
+distinguish them; the only oracle is the parsed readout), no frames, no visual
+claim
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged).
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10), shallow clone
+`ports/_shared/upstream/xnet`, with the pack jar's own version fetched into the
+same clone for comparison: commit `559b1d9` is `version=1.21-7.0.7`, and the
+matcher/minmax rules below are identical in both (the 7.0.10 refactor only split
+simulate/execute drains and changed the round-robin advance; 7.0.7 cites in
+parentheses). Clone deleted after the findings.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| extract matcher | `FluidChannelSettings.java:145` `extractMatcher = settings.getMatcher()`; `:202-208` drains at the rate with that matcher, or any fluid when it is null/empty | the extractor's filter resolved to a `FluidKey`; `move_resources`' predicate accepts only that fluid (any when unset) |
+| extract minmax | `:149-157` `count = getMinmax()`; `amount = countFluid(handler, extractMatcher)`; `canextract = amount - count`; nothing at `<= 0`; `toextract = min(rate, canextract)` | `fluid_extract_limit(rate, matching, minmax)` |
+| count | `:296-304` sums every non-empty tank matching the matcher (null = all) | `matching_fluid` over (`canonical id`, amount) pairs read from `ResourceHandler::resource`/`amount` |
+| destination matcher | `:234-236` (7.0.7 `:208-211`) a consumer whose matcher is set and differs from the moved stack is skipped | a destination whose filter names another fluid is skipped |
+| destination minmax | `:272-294` (7.0.7 `:217-227`) `toInsert = min(rate, amount)`, then `min(toInsert, count - countFluid(handler, settings.getMatcher()) - alreadyFilled)` | `fluid_insert_limit(rate, offered, matching, minmax)` |
+| filter source | `FluidConnectorSettings.java:209-217` (7.0.7 `:210-217`) `getMatcher` = the ghost filter item converted to a fluid; `:133-136` `getMinmax`; `:242,259-262` saved under `TAG_MINMAX`/`TAG_FLT` | one fluid id in the entry's saved field list (`-` = none) and `Option<u32>` minmax; `/xnet filter` and `/xnet minmax` edit them |
+
+Pin surfaces: the `FLUIDS` capability's `ResourceHandler<FluidResource>`
+(`resource`/`amount`/`insert`/`extract`), and `FluidKey::id(host)` for the
+canonical id text. Both parts expressible. **Upstream defects found: none.**
+
+### Red → green
+
+Tests first (hosted, GitHub Actions at branch head `0132bbd`; baseline quoted
+from 0.2.19: **72 passed**): **29 compile errors** for the missing surface
+(E0425 `fluid_matches`, `matching_fluid`, `fluid_extract_limit`,
+`fluid_insert_limit`; E0599 `FluidSettings::with_filter`/`with_minmax`),
+`EXIT:101` - run 49877746685. The first green attempt (run 49886679928) failed
+to compile on `fluid_key_id` (E0599, no such method on `ServerHost`); the fix
+commits `a43ec9f`, `fb4c21a` (manifest bump) and `e43e27a` (all name reads
+through `FluidKey::id(host)`) followed. Green: **76 passed** (72 + 4),
+`EXIT:0`; fmt `EXIT:0`; clippy `-D warnings` `EXIT:0` - hosted run 49900366045.
+
+### In game (phase Q4, quoted from `e2e-0.2.20-hosted.log`, EXIT:0)
+
+Five-native hosted game at `7ec3f5b`: xnet 0.2.20 + fluxnetworks +
+industrialforegoing + integrateddynamics + rftoolsbase built and merged by the
+workflow. The Q4 lane reuses the proven Q3 shape: source rancher(14,8) -
+connector(15,8) - cable(16,8)/(17,8) - connector(18,8) - sink A rancher(19,8),
+branch cable(16,7)/(16,6) - connector(16,5) - sink B rancher(16,4);
+controller(15,7) on connector (15,8).
+
+```
+  matching-filter window: 4 paid operation(s): source lost 4000 mB, sinks gained 4000 mB
+  nonmatching-filter window: 4 paid operation(s): source lost 0 mB, sinks gained 0 mB
+  minmax window: 4 paid operation(s): source kept 5000 mB of 8000, sinks gained 3000 mB
+  sink minmax window: sink A gained 500 mB, sink B gained 500 mB (both minmax 500)
+```
+
+Q4a: a filter naming `industrialforegoing:milk` (the source's fluid) kept the
+channel moving - 4 paid operations moved 4,000 mB. Q4b: a filter naming
+`minecraft:water` (not held) paid the same 4 operations (the 2 FE cost is paid
+before the match) and moved exactly 0 mB. Q4c: `minmax 5000` on the extractor
+kept exactly 5,000 of the reseeded 8,000 mB tank and delivered exactly 3,000.
+Q4d: `minmax 500` on both inserters stocked each sink to exactly 500 mB. The D
+relaunch reads the saved settings back:
+
+```
+  XNet controller at 15,100,7: channel 0 16,100,5 north insert, 1000 mB per operation every 20 ticks, priority 0, filter all, minmax 500
+  XNet controller at 15,100,7: channel 0 18,100,8 east insert, 1000 mB per operation every 20 ticks, priority 0, filter all, minmax 500
+```
+
+Counterfactual in the same workflow: `SELFTEST=fluidfilter` →
+`FAIL: SELFTEST: minmax 5000 kept 5000 mB of the 8000 mB source after 4 paid
+operation(s), so the check is alive` + `EXIT:1`
+(`e2e-0.2.20-hosted-selftest.log`; the message names the observed kept amount,
+and the normal run's `[ "$src1" = 5000 ]` is what would go red had minmax
+leaked). Every earlier leg (A–G3, Q–Q3c, R, R2, V–AH, D, P, E) is green in the
+same run.
+
+### Ladder (0.2.20), hosted run 49900366045 (success)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 29 compile errors, `EXIT:101` - run 49877746685 |
+| runtime GREEN | **76 passed**, `EXIT:0` - `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` - `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and the four siblings - `native-build*.log` |
+| in game (PASS) | **PASS + `EXIT:0`**, A–G3, Q–Q3c, Q4a–d, R, R2, V–AH, D, P, E in one run - `e2e-human.log` |
+| selftest (fluidfilter) | `FAIL: SELFTEST: minmax 5000 kept 5000 mB of the 8000 mB source …`, `EXIT:1` - `e2e-selftest.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (93 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision` exit 0; `check-skills.py --ci` exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.20**, **150,152 B**, sha256
+`5a8ce3c372499caa78afb665ea5536f5233c8c5248f2e8c695a186cc1205462d`, 164
+entries, no packed `Cargo.lock`; built twice locally byte-identical (`cmp`
+clean), `check` exit 0, `fits --build 7ec3f5b46c2cd06bff377e8080bffef3e7edff19`
+→ `7ec3f5b  made for`, packaged `src/runtime.rs` sha256 `af8a5333…6cd5`
+identical to the tree's (and to the hosted E-phase quote). Not published here
+(the orchestrator appends the bump via the publisher); no registry entry
+touched. Own `target/` and `.horizon` cleaned after verification; the delivered
+package is in the port root.
+
+### Coverage for the fluid channel's remaining settings
+
+| Family in the jar | State |
+|---|---|
+| fluid filter on an extractor (matcher of the drain and the count) | `tested` (Q4a matching keeps transport; Q4b nonmatching moves exactly 0 mB while still paying) |
+| `minmax` on an extractor (keep the stock level) | `tested` (Q4c 5000 of 8000 kept exactly; `SELFTEST=fluidfilter` inverted `EXIT:1`) |
+| `minmax` on inserters (stock the destination) | `tested` (Q4d both sinks stocked to exactly 500) |
+| the filter and minmax saved settings across a relaunch | `tested` (D reads both inserter entries back with `minmax 500`) |
+| multi-tank sources/sinks beyond `move_resources` index order | `not ported` (gap, proven only on the rancher's single tank) |
+
+### Changelog (0.2.20, for the registry record)
+
+> **0.2.20 — fluid filters and stock levels.** A fluid connector's filter now
+> decides which fluid moves: naming the fluid the source holds keeps the
+> channel running, and a filter for a fluid the source does not hold moves
+> nothing while the jar's operation cost is still paid. The `minmax` stock
+> level works on both ends: on an extractor it keeps that many mB in the
+> source (minmax 5000 left exactly 5000 of an 8000 mB tank), and on an
+> inserter it stocks the destination to that many (two sinks each stopped at
+> exactly 500). `/xnet filter` and `/xnet minmax` edit the settings and
+> `/xnet info` reads them back; proven in a hosted run with SELFTEST=fluidfilter
+> inverting the kept-amount assertion.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the advanced access-side rule (`ItemChannelSettings.java:548-554`),
+  the recorded alternative from the last notes tail: an advanced connector's
+  insert/extract access is restricted by the side the operation comes from.
+- **Why it fits the tier:** `machines` - a rule inside the existing item tick
+  and connector settings; no new block, menu or capability. The advanced
+  connector and its rate ceilings are already proven hosted (`## Advancedrate`).
+- **Gate first:** `ItemChannelSettings.java:548-554` (access side on
+  insert/extract), `ConnectorSettings`' saved side fields; pin surface: the
+  existing `SIDED` capability lookup the item channel already uses, plus a
+  side-sensitive container fixture (a chest with a side-restricted handler, or
+  two connectors on different sides of one inventory).
+- **In-game assertion that proves it:** on an advanced extractor set to a
+  restricted access side, assert a window moves items from that side only
+  (moved count on the allowed side, exactly 0 on the refused side), with
+  `SELFTEST=accessside` inverting the refused-side assertion and `EXIT:1`.
+
+## Accessside - the advanced connector's access side (0.2.21)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 2 and the 0.2.18 coverage row:
+
+> `the advanced connector's access-side rule stays not ported (gap 2)` / `| advanced access-side rule (`settings.getFacing()`) | `not ported` (separate part, gated separately) |`
+
+and the notes-tail `## Next slice` named it with the `SELFTEST=accessside` inversion.
+Full logs: hosted run 49944017592 (success) at
+`ports/_shared/evidence/github-actions-probes/xnet/run-49944017592/` and
+`ports/_shared/evidence/xnet-e2e/e2e-0.2.21-hosted{,-selftest}.log`.
+Gate: licence MIT rank 0 (`licence-gate` exit 0); `dispatch-gate` exit 0 (ours on main ->
+Update route); merge state checked: registry `main` entry head **0.2.19**, PR #2679
+(`Update xnet 0.2.20`) **OPEN** (not merged), so **0.2.21 unused**; manifest already at
+pin `7ec3f5b`, so no recut.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+Visual: headless (the advanced access side is machine state: the same furnace and connector
+blocks render identically whichever face is accessed, so a frame cannot show which face was
+reached; the only oracle is the parsed container counts), no frames, no visual claim
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged).
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10), shallow clone
+`ports/_shared/upstream/xnet`, with the pack jar's own version fetched into the same
+clone for comparison: commit `559b1d9` is `version=1.21-7.0.7`. The access-side rule
+**differs** between the two: 7.0.10's `getAccessSide` returns the opposite face for a
+normal connector and `getFacing()` for an advanced one; 7.0.7 has no `getAccessSide`
+and both call sites read `settings.getFacing()`. `getFacing()` itself is the same in
+the `rftoolsbase` helper: the saved `facingOverride` or the SidedConsumer side.
+The port keeps the near face for normal connectors (its proven behaviour) and adds
+the 7.0.10 advanced arm.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| access side | `ItemChannelSettings.java:548-554`: advanced -> `settings.getFacing()`, else `sidedConsumer().side().getOpposite()` | `access_side(advanced, side)` in runtime; both item capability lookups use it |
+| call sites | `:226` (extractor handler), `:349` (destination handler) | `run_operation` (source), `move_up_to` (destination) |
+| `getFacing` | `AbstractConnectorSettings.getFacing()` (rftoolsbase): `facingOverride == null ? side : facingOverride` | the entry side; the override is not carried (gap: no facing field in the settings or the server-built menu) |
+| advanced check | `ConnectorBlock.isAdvancedConnector()` on the connector's block | `connector_is_advanced(host, level, connector)` (the same helper `/xnet speed` and `/xnet rate` use) |
+| 7.0.7 comparison | both call sites read `getFacing()` | recorded: the normal arm is the 7.0.10 rule; the advanced arm (entry side) matches both versions |
+
+Pin surface: the existing `ITEMS` capability lookup with a side
+(`level.capability(host, &ITEMS, pos, Some(face))`) - expressible. **Upstream
+defects found: none** (the 7.0.7/7.0.10 difference is a rule change, not an internal
+inconsistency; the port follows the analysed 7.0.10 rule and records the difference).
+
+### Red -> green
+
+Tests first (hosted, baseline quoted from 0.2.20: **76 passed**): **6 compile errors**
+for the missing surface (E0425 `access_side` not found in `src/runtime.rs`),
+`error: could not compile xnet (lib test) due to 6 previous errors`, `EXIT:101` -
+run 49923077811 (ladder job failed; the e2e job builds without `cfg(test)` so it is
+not the red evidence). Green after the implementation: **77 passed** (76 + 1),
+`EXIT:0`; fmt `EXIT:0`; clippy `-D warnings` `EXIT:0` - hosted run 49944017592.
+
+### In game (phase AI, quoted from `e2e-0.2.21-hosted.log`, EXIT:0)
+
+```
+  extractor connector at 20,100,7: xnet:advanced_connector[down=false,east=true,north=false,south=true,up=false,west=false]
+  side-sensitive fixture at 20,101,7: minecraft:furnace[facing=north,lit=false]
+  furnace seeded: input 16 emerald, output 32 diamond
+  advanced window: 10 paid operation(s): destination got 10 emerald (entry side), 0 diamond (refused side); furnace input 6, output 32
+  normal window (differential): 10 paid operation(s): destination got 10 diamond, 0 emerald; furnace input 6, output 22
+```
+
+The fixture is a furnace, whose top face reaches only its input slot and whose
+bottom face the output and fuel slots (`AbstractFurnaceBlockEntity.getSlotsForFace`
+at the pin). With the connector below it and the entry side `up`, the advanced
+extractor reached the top face: exactly 10 emerald moved, exactly 0 diamond, the
+output untouched at 32. The same entry on a normal connector reached the opposite
+(`down`) face: exactly 10 diamond, 0 emerald, the input untouched at 6. The
+120 FE windows are exact by construction (100 paid ticks x 1 FE + 10 operations x 2 FE).
+
+Counterfactual in the same workflow: `SELFTEST=accessside` ->
+`FAIL: SELFTEST: the advanced extractor moved 10 emerald(s) from its entry side and 0 diamond(s) from the refused opposite face in 10 paid operation(s), so the check is alive`
++ `EXIT:1` (`e2e-0.2.21-hosted-selftest.log`).
+
+### Ladder (0.2.21), hosted run 49944017592 (success)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 6 E0425 errors, `EXIT:101` - run 49923077811 |
+| runtime GREEN | **77 passed**, `EXIT:0` - `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` - `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and the four siblings - `native-build*.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` |
+| selftest (accessside) | `FAIL: SELFTEST: the advanced extractor moved 10 emerald(s) ...`, `EXIT:1` - `e2e-selftest.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (95 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision` exit 0; `check-skills.py --ci` exit 0 |
+
+Runs before the green, kept honestly: 49927353608 failed because the freshly
+prepared workflow was the shared template, which lacks xnet's sibling-workspace
+steps (the previous branch workflow carried them; `rftoolsbase`/ID/IF/fluxnetworks
+packages were missing, so the ID leg failed at 1571). The proven branch workflow
+was restored and the branch re-run: 49934004183 attempt 1 hit the documented F1
+flake (`one operation at 200 ticks moved 0 of 20`; it has flaked in
+49607487077 and the screens slice before), attempt 2 passed F1 but failed AI
+because the controller sat between the extractor and the cable (network line
+`20,100,7` only, so the inserter was off-network). The controller moved south of
+the extractor and run 49944017592 is green.
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.21**, **150,639 B**, sha256
+`8afc34e304a891500ba6df446bf77575ea55bab9d26401b57562fd25de51fe02`, built
+twice locally byte-identical (`cmp` clean), `check` exit 0
+(`xnet 0.2.21 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`),
+`fits --build 7ec3f5b46c2cd06bff377e8080bffef3e7edff19` -> `7ec3f5b  made for`,
+version inside 0.2.21. Not published here (the orchestrator appends the bump via
+the publisher); no registry entry touched. Own `target/` and `.horizon` cleaned
+after verification; the delivered package is in the port root.
+
+### Coverage for the advanced access side
+
+| Family in the jar | State |
+|---|---|
+| advanced extractor access side (entry side) | `tested` (AI: 10 emerald moved from the furnace top, exactly 0 diamond from the bottom; `SELFTEST=accessside` inverted `EXIT:1`) |
+| normal connector access side (the differential) | `tested` (AI: the same entry moved 10 diamond from the furnace bottom and 0 emerald from the top) |
+| advanced inserter access side (`:349`) | `tested` in the `## Accessside-inserter` section below (AJ: the destination call site proved in game; `SELFTEST=accessside-insert` inverted `EXIT:1`) |
+| the GUI facing override (`TAG_FACING`) | `not ported` (no facing field in the settings or the server-built menu; the default arm is what this slice implements) |
+
+### Changelog (0.2.21, for the registry record)
+
+> **0.2.21 - the advanced connector's access side.** An item entry on an
+> advanced connector now reaches the inventory on the connector's own side
+> (upstream's `getFacing`, the entry side when no facing override is set),
+> while a normal connector keeps reaching the opposite face. Proven in a
+> hosted run on a furnace, whose faces answer different slots: the advanced
+> extractor moved 10 emerald from the top face and exactly 0 diamond from the
+> refused bottom face, and the same entry on a normal connector moved 10
+> diamond from the bottom and 0 emerald from the top; `SELFTEST=accessside`
+> inverted the assertion and exited 1.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the advanced inserter's access side (`ItemChannelSettings.java:349`,
+  the destination call site of `getAccessSide`), the one arm of the rule AI could
+  not observe: the destination connector was normal there.
+- **Exact gap line:** the coverage row `advanced inserter access side (:349) | not ported separately`.
+- **Why it fits the tier:** `machines` - the same rule in the same item tick; no new
+  block, menu or capability. The furnace fixture and the side-sensitive capability
+  read are already proven (AI).
+- **Gate first:** `ItemChannelSettings.java:349` (`getItemHandlerAt(consumer.getConnectedEntity(), getAccessSide(consumer))`)
+  and `:548-554`; pin surface: the `ITEMS` capability with a side (proven in AI).
+- **In-game assertion that proves it:** on an advanced inserter whose entry side
+  faces a furnace's top face, insert into the input slot and assert the item lands in
+  the input (read back through `ctl container`), then assert exactly 0 arrived in the
+  output/fuel slots reachable from the refused opposite face, with
+  `SELFTEST=accessside-insert` inverting the refused-side assertion and `EXIT:1`.
+
+## Accessside-inserter - the advanced inserter's access side (no bump; 0.2.21 stays)
+
+*Gap line closed*, from the 0.2.21 coverage table above:
+
+> `advanced inserter access side (:349) | not ported separately (same access_side rule; the destination in AI is a normal connector, so the advanced insert arm is unobserved in game)`
+
+and the 0.2.21 notes-tail `## Next slice` named it with the `SELFTEST=accessside-insert` inversion.
+Full logs: hosted run 49970367073 (success) at
+`ports/_shared/evidence/github-actions-probes/xnet/run-49970367073/` and
+`ports/_shared/evidence/xnet-e2e/e2e-0.2.21-hosted-inserter{,-selftest}.log`.
+Gate: licence MIT rank 0 (`licence-gate` exit 0); `dispatch-gate` exit 0 (ours on main ->
+Update route); merge state checked: registry `main` entry head **0.2.19**, PR #2679
+(`Update xnet 0.2.21`) **OPEN** (not merged), so nothing was published for this evidence-only
+slice; manifest already at pin `7ec3f5b`; delivered package re-measured **0.2.21**, 150,639 B,
+sha256 `8afc34e304a891500ba6df446bf77575ea55bab9d26401b57562fd25de51fe02`.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+Visual: headless (the advanced inserter's access side is machine state: the furnace and connector blocks render identically whichever face is reached, so a screenshot cannot show which face was used, and the run exported no frames), no frames, no visual claim
+
+**Why no bump.** The destination call site (`network.rs` `move_up_to`) already used the
+`access_side` rule 0.2.21 implemented for the extractor: no `src/` byte changed in this slice,
+whose product is the in-game observation and the AJ harness phase. Per the ruling "an
+evidence-only slice is not a version" (2026-11-21) 0.2.21 stays delivered and no package was
+rebuilt.
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, 1.21-7.0.10) and at the pack jar's commit
+`559b1d9` (1.21-7.0.7), shallow clone `ports/_shared/upstream/xnet` (deleted after the
+findings): `ItemChannelSettings.getAccessSide` at `:548-554` returns `settings.getFacing()`
+for an advanced connector and `sidedConsumer().side().getOpposite()` otherwise; its two call
+sites are `:226` (extractor, proved in 0.2.21) and **`:349` (destination, this slice)**:
+`getItemHandlerAt(consumer.getConnectedEntity(), getAccessSide(consumer))`. At `559b1d9`
+both call sites read `settings().getFacing()` (`:220`, `:342`) - the rule 7.0.10 splits into
+two arms. `getFacing()` is the saved facing override or the SidedConsumer side; the GUI
+override is not carried (gap). The facing field is handled only for advanced connectors
+(`ConnectorEditorPanel` imports `TAG_FACING`; `ItemConnectorSettings` gates it on `advanced`).
+Pin surface: `level.capability(host, &ITEMS, pos, Some(face))` - expressible, and now proved
+for the destination lookup.
+**Upstream defects found: none.**
+
+### In game (phase AJ, quoted from `e2e-0.2.21-hosted-inserter.log`, EXIT:0)
+
+```
+  inserter connector at 30,100,14: xnet:advanced_connector[down=false,east=true,north=false,south=true,up=false,west=false]
+  side-sensitive fixture at 30,101,14: minecraft:furnace[facing=north,lit=false]
+  furnace seeded: input empty, fuel 3 coal, output 7 gold; source chest 16 emerald
+  furnace slots after seeding: [null,{"count":3,"item":"minecraft:coal"},{"count":7,"item":"minecraft:gold_ingot"}]
+  furnace slots before the advanced window: [null,{"count":3,"item":"minecraft:coal"},{"count":7,"item":"minecraft:gold_ingot"}]
+  furnace slots after the advanced window: [{"count":10,"item":"minecraft:emerald"},{"count":3,"item":"minecraft:coal"},{"count":7,"item":"minecraft:gold_ingot"}]
+  fixture after the advanced window: minecraft:furnace[facing=north,lit=false]
+  advanced window: 10 paid operation(s): furnace got 10 emerald (entry side), fuel 3 coal, output 7 gold (refused side), source left 6
+  normal window (differential): 10 paid operation(s): furnace emerald 10 -> 10, source left 16 emerald
+```
+
+The fixture is the furnace from AI (top face = input slot only; bottom face = output and
+fuel). The advanced inserter sat below it with entry side `up`; the 120 FE window paid 10
+operations and delivered exactly 10 emerald into slot 0 (the raw dump), leaving the refused
+side's 3 coal and 7 gold untouched. The same entry on a normal connector reached the
+opposite (`down`) face, whose slots refuse emerald: 0 more arrived and the source kept its
+16. 120 FE windows = 100 paid ticks x 1 FE + 10 operations x 2 FE.
+
+Counterfactual in the same workflow: `SELFTEST=accessside-insert` ->
+`FAIL: SELFTEST: the advanced inserter delivered 10 emerald(s) to the entry-side input and left 3 coal + 7 gold in the refused opposite-face slots in 10 paid operation(s), so the check is alive`
++ `EXIT:1` (`e2e-0.2.21-hosted-inserter-selftest.log`).
+
+### Ladder (hosted run 49970367073, success)
+
+| Step | Result |
+|---|---|
+| runtime unit | **77 passed**, `EXIT:0` - `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` - `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and the four siblings - `native-build.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` |
+| selftest (accessside-insert) | `FAIL: SELFTEST: the advanced inserter delivered 10 emerald(s) ...`, `EXIT:1` - `e2e-selftest.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (97 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision` exit 0; `check-skills.py --ci` exit 0; `verify-sdk-package.py xnet` 1/1 |
+
+Runs before the green, kept honestly: 49952006605 failed at the R phase because prepare
+regenerated the workflow from the shared template, which lacks xnet's sibling-workspace
+steps (the ID/IF/rftoolsbase/fluxnetworks packages were absent: `Unknown block type
+'integrateddynamics:variablestore'`, `FAIL: the source cable did not register in the
+four-native game: minecraft:air`). The sibling steps were restored on the current template
+and the branch re-run. 49961892686 reached AJ but read slot-indexed counts: the container
+reply's slot entries carry no `slot` field in this readout, so `select(.slot == N)` matched
+nothing (the seeded coal/gold read 0 while the source had lost exactly 10 emerald); AJ now
+reads by item id (emerald is accepted only by the furnace's top face) and dumps the raw
+slots.
+
+### Coverage for the advanced inserter access side
+
+| Family in the jar | State |
+|---|---|
+| advanced inserter access side (`:349`) | `tested` (AJ: 10 emerald into the furnace input from the entry side, 0 more from the refused bottom face, source 16 -> 6; `SELFTEST=accessside-insert` inverted `EXIT:1`) |
+| normal connector destination (the differential) | `tested` (AJ: the same entry moved nothing; the source kept 16) |
+| advanced extractor access side (`:226`) | `tested` in 0.2.21 (AI) |
+| the GUI facing override (`TAG_FACING`) | `not ported` (no facing field in the settings or the server-built menu; the default arm is what this slice implements) |
+
+### Changelog
+
+None: evidence-only, no registry version (0.2.21 stays; PR #2679 carries 0.2.20 + 0.2.21).
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the energy channel's filter and stock level (`EnergyConnectorSettings`'s
+  filter slots and `count`/`minmax`), the same reduction the fluid channel got in 0.2.20.
+- **Exact gap line:** from `## Slice boundary and gaps` item 1: "the energy entries'
+  filter and stock level stay gaps".
+- **Why it fits the tier:** `machines` - the entry settings the energy operation already
+  reads; no new block, menu or capability. The flux-storage source/sink fixture and the
+  FE readouts (`flux_energy`, `/xnet info` energy lines) are already proven (H, AG).
+- **Gate first:** `EnergyChannelSettings` in the upstream clone (its `getMatcher` and
+  stock fields) and the port's `EnergySettings`; pin surface: the existing
+  `native_move_energy` path - expressible.
+- **In-game assertion that proves it:** on the H energy fixture, a filter naming the
+  source's block item keeps the channel moving FE while a filter for something the
+  source does not hold moves exactly 0 FE in a window that still pays its operations;
+  `minmax 500` on the sink stocks it to exactly 500 FE, read back from the flux status
+  line, with `SELFTEST=energyfilter` inverting the kept-amount assertion and `EXIT:1`.
+
+## Energyminmax - the energy channel's stock level (0.2.22)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 1:
+
+> the energy entries' filter and stock level stay gaps
+
+and the notes-tail `## Next slice` named the minmax with a `SELFTEST=energyfilter`
+inversion. **The artefact corrects one half of that premise: the energy connector
+has no filter to port.** At both analysed commits its GUI offers mode, priority,
+rate and minmax only (`EnergyConnectorSettings.java:114-127`), its insert/extract
+tag sets carry no `TAG_FLT` (`:129-130`), and the whole energy package has zero
+"filter" hits - the item and fluid connectors are the ones with ghost-slot
+filters. Nothing is invented to fill it: the slice is the `minmax` stock level,
+the inversion is `SELFTEST=energyminmax`, and `/xnet filter`/`unfilter` now refuse
+on an energy channel instead of editing another kind's entry. Full logs: hosted
+run 50006009222 (success) at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50006009222/` and
+`ports/_shared/evidence/xnet-e2e/e2e-0.2.22-hosted{,-selftest}.log`.
+
+Resume-check: no in-flight work on the port (the last recorded slice is
+Accessside-inserter, 0.2.21, delivered). The dispatch brief on disk
+(`var/migration/brief-slice-xnet-topup.md`) was written for the earlier access-side
+slice; the dispatch message was taken as authoritative, as the HANDOVER precedent
+records for a stale brief.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0); `dispatch-gate` exit 0 (ours on
+main -> Update route); `precheck-mod` exit 3 ("already ported - not a new
+dispatch" - the continuation-slice reading). Merge state checked with
+`gh pr view 2679`: registry `main` entry head **0.2.19**; PR #2679 (`Update xnet
+0.2.21`, head `submit/xnet-0.2.20`) **OPEN**, `mergedAt` null, so **0.2.22
+unused**. Author repo `AdLf0208/xnet` is PUBLIC and `test/github-actions-xnet`
+resolved; its `.circleci/config.yml`, `README.md`, `RECEIPT.md` and `notes.md` are
+present (`CONTENT.md` does not exist in this campaign's repos - recorded, not
+invented). Delivered package at the gate: 0.2.21, 150,639 B, sha256 `8afc34e3…`;
+manifest already at pin `7ec3f5b`, no recut.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full; GH core 90%); single backend: no other backend tried
+
+Visual: screenshots read-open 2 frame(s), sha256 fba0f7ff25eefbe1c4b426e3435c6a0ee6093557327163abc009aaf44f5a54d9 (xnet-screens), 7f0c90520dc80cea249949f76c7fdebc0b9dc079c143f669b452ef90de924c63 (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged).
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10) and at the pack jar's
+commit `559b1d9` (1.21-7.0.7), shallow clone `ports/_shared/upstream/xnet`,
+deleted after the findings. The minmax rules are identical in both; 7.0.7 line
+numbers in parentheses.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| extract minmax | `EnergyChannelSettings.java:117-123` (7.0.7 `:116-122`): `count = settings.getMinmax()`; `level = getEnergyLevel(te, side.getOpposite())`; `level < count` -> `continue` (the extractor is disabled) | `energy_extract_limit(rate, level, minmax)`: 0 under the count, else the rate |
+| insert minmax | `:184-190`: `level >= count` -> `continue` (the consumer is skipped); else `totransfer = min(consumer.rate(), energy)` (`:192`) | `energy_insert_limit(rate, offered, level, minmax)`: 0 at the count, else `min(rate, offered)` |
+| the level | `getEnergyLevel` `:211-219` reads the connected block's `Capabilities.EnergyStorage.BLOCK` on the facing side | `source_cap.amount(host)` / `target_cap.amount(host)` through the same side-filtered `ENERGY` handler |
+| settings | `EnergyConnectorSettings.java:42` field, `:158-160` getter, `:126` GUI, `:167,178,191` update/JSON/NBT | `EnergySettings.minmax` as the fourth saved settings field (`-` = unset), `with_minmax`/`without_minmax`, `/xnet minmax` edits energy and fluid entries, `/xnet info` reads it |
+| filter | **none exists** (see the opening paragraph) | nothing ported; the command refuses |
+
+**Semantics, recorded rather than "fixed":** the jar's own tooltip
+(`xnet.energy.minmax.tooltip.formatted` in the pack jar's `en_us.json`) is
+"Disable %s if energy|is too %s" - a disable gate, not a clamp. So an operation
+may take the source below the count (600 with minmax 500 runs 600 -> 500 -> 400)
+and the sink can overshoot if its rate is larger than the remainder. The fluid
+channel clamps; the energy channel gates. That asymmetry is the mod's stated
+design in both tooltips, not an internal inconsistency, so the port reproduces
+each exactly (coverage row and limits below).
+
+Pin surface: the `ENERGY` capability's `EnergyHandler::amount(host)`
+(`horizon-mod-vocab` `item/energy_capability.rs:12-21`) - expressible.
+**Upstream defects found: none.**
+
+### Red -> green
+
+Tests first (hosted, baseline quoted from 0.2.21: **77 passed**): **12 compile
+errors** for the missing surface (E0425 `energy_extract_limit` /
+`energy_insert_limit`, E0599 `EnergySettings::with_minmax` / `without_minmax` /
+`minmax`), `error: could not compile xnet (lib test) due to 12 previous errors`,
+`EXIT:101` - run 49985169733. Green after the implementation: **80 passed**
+(77 + 3), `EXIT:0`; fmt `EXIT:0`; clippy `-D warnings` `EXIT:0` - hosted run
+50006009222.
+
+### In game (phase AK, quoted from `e2e-0.2.22-hosted.log`, EXIT:0)
+
+Five-native hosted game at `7ec3f5b`: xnet 0.2.22 + fluxnetworks +
+industrialforegoing + integrateddynamics + rftoolsbase, the H lane reused
+(flux storage at 43,8 and 48,8; connectors 44,8 and 47,8; controller 44,9),
+both storages reset to known values first.
+
+```
+  sink minmax window: sink 500 FE (minmax 500), source 99500 FE
+  sink minmax second window: sink 500 -> 500 FE
+  without minmax: sink 500 -> 10500 FE
+  extractor minmax under the level: source 400 FE, sink +0
+  extractor minmax at 600: source 600 -> 400 FE
+```
+
+The inserter's 100 FE/tick rate meets minmax 500 in exactly five operations, and
+the next 100-tick paid window moves nothing (`500 -> 500`): the gate disables the
+inserter at the count. Clearing it moves 10,000 FE again in the same window - the
+differential inside one passing run. The extractor with minmax 500 and a 400 FE
+source is disabled (0 FE moved while the channel paid its tick), and from 600 FE
+it runs two 100 FE operations and stops under the count (the gate's threshold
+semantics, as upstream). The readout matched each edit
+(`44,100,8 west extract, 100 FE/tick, priority 0, minmax 500` /
+`47,100,8 east insert, ... minmax 500`), and `/xnet filter` on the energy
+channel answered `an energy connector has no filter` without touching the entry.
+
+Counterfactual in the same workflow: `SELFTEST=energyminmax` ->
+`FAIL: SELFTEST: minmax 500 stocked the sink to 500 FE (source 99500 FE), so the
+check is alive (selftest: must fail)` + `EXIT:1`
+(`e2e-0.2.22-hosted-selftest.log`). The normal run's `[ "$ak_k1" = 500 ]` is what
+would go red had minmax leaked; the held second window and the clear-and-resume
+differential are its internal controls. Every earlier leg (A-G3, Q-Q4d, R, R2,
+V-AH, AI, AJ, D, P, E) is green in the same run.
+
+Runs before the green, kept honestly: run 49996041673 had the e2e PASS and the
+inversion failing, but the workflow refused it - the inverted leg must print its
+marker (`(selftest: must fail)`, `(selftest, must fail)` for `SELFTEST=1`) and the
+port's `fail` printed none. `fail()` now appends the marker to every SELFTEST
+message, which fixes all 21 inversions at once instead of one message. Also:
+`prepare` regenerates the workflow from the shared template, which carries none
+of xnet's sibling-workspace steps and loses the root-package knob (phase E reads
+`$PORT/xnet.hmod`); both were restored on the branch, as the 49927353608 and
+49952006605 failures had shown before.
+
+### Ladder (0.2.22), hosted run 50006009222 (success)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 12 compile errors, `EXIT:101` - run 49985169733 |
+| runtime GREEN | **80 passed**, `EXIT:0` - `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` - `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0` for xnet and the four siblings - `native-build*.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` |
+| selftest (energyminmax) | `FAIL: SELFTEST: minmax 500 stocked the sink to 500 FE ...`, `EXIT:1` - `e2e-selftest.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (99 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision` exit 0; `check-skills.py --ci` exit 0; `verify-sdk-package.py xnet` 1/1 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.22**, **151,793 B**, sha256
+`c90aebc93c41d4e86ee5f695d3d9b1ed9e2f059ed4b52e5c5f990a874110174e`, 164
+entries, no packed `Cargo.lock`; built twice locally byte-identical (`cmp`
+clean), `check` exit 0, `fits --build 7ec3f5b46c2cd06bff377e8080bffef3e7edff19`
+-> `7ec3f5b  made for`, version inside 0.2.22. Deployed to the port root. Not
+published here (the orchestrator appends the bump via the publisher); no
+registry entry touched.
+
+### Coverage for the energy channel's settings
+
+| Family in the jar | State |
+|---|---|
+| `minmax` on an extractor (disable under the count) | `tested` (AK: 400 FE moved 0 in a paid window, 600 FE ran to 400) |
+| `minmax` on an inserter (stock to the count) | `tested` (AK: exactly 500, held in a second window, resumed after clearing; `SELFTEST=energyminmax` inverted `EXIT:1`) |
+| the `minmax` saved setting across a channel edit | `tested` (the `/xnet info` readback after each edit; the D relaunch reads saved entries back) |
+| the filter on energy entries | `not in the jar` (`EnergyConnectorSettings.java:114-127,129-130`: mode, priority, rate, minmax only; nothing to port, none invented) |
+| multiple energy handlers behind one connector | `not ported` (gap; the legs use the flux storage's single handler) |
+
+Changelog (0.2.22, for the registry record):
+
+> **0.2.22 - energy stock levels.** An energy connector's `minmax` stock level
+> now works on both ends, as the jar's disable gate: an extractor is disabled
+> while its source holds less than the count, and an inserter is disabled once
+> its destination holds the count, so minmax 500 on a sink stocks it to exactly
+> 500 FE and leaves it there while the channel keeps paying its tick. `/xnet
+> minmax` edits energy entries (it was fluid-only) and `/xnet info` reads the
+> level back; `/xnet filter` says an energy connector has no filter instead of
+> editing another kind's entry. Proven in a hosted run with
+> SELFTEST=energyminmax inverting the stocked-sink assertion.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the logic channel's other sensor modes - the energy sensor first
+  (`xnet.enum.logic.sensormode.energy` = "Scans the amount of energy in
+  connected block"), then the remaining item/fluid sensor variants.
+- **Exact gap line:** from `## Slice boundary and gaps` item 1: "the logic
+  channel's other sensor modes, colour bits and boolean filters".
+- **Why it fits the tier:** `machines` - the same logic tick and saved sensor
+  settings; no new block, menu or capability. The RS sensor pair is already
+  proven in game (`## Logicchannel2`), and the `ENERGY` handler's `amount` is
+  just proven in AK.
+- **Gate first:** `LogicConnectorSettings`' sensor mode field and `RSSensor`'s
+  energy mode in the upstream clone; pin surface: the `ENERGY` capability's
+  `EnergyHandler::amount` plus the existing `signal` read.
+- **In-game assertion that proves it:** on the logic fixture, a sensor in
+  energy mode over a flux storage charged to a known amount thresholds it
+  (`gt` a value below the amount -> the DIRECT output drives its exact
+  configured level; above it -> 0), read back parsed from the reader cable,
+  with `SELFTEST=logicsenergy` inverting the driven level and `EXIT:1`.
+
+## Sensormodes - the logic channel's energy sensor (0.2.23)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 1:
+
+> the logic channel's other sensor modes, colour bits and boolean filters
+
+and the notes-tail `## Next slice` named the energy sensor first
+(`xnet.enum.logic.sensormode.energy` = "Scans the amount of energy in
+connected block"), then the remaining item/fluid variants. This slice closes
+the **energy** mode (and the OFF mode); the item and fluid modes stay the
+gap's remainder. Full logs: hosted run 50034142207 (success) at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50034142207/` and
+`ports/_shared/evidence/xnet-e2e/e2e-0.2.23-hosted{,-selftest}.log`; the red
+is run 50025732572.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0); `dispatch-gate` exit 0
+(ours on main -> Update route); merge state checked with `gh pr view 2679`:
+registry `main` entry head **0.2.19**; PR #2679 (`Update xnet 0.2.22`, head
+`submit/xnet-0.2.20`) **OPEN**, `mergedAt` null, so **0.2.23 unused**;
+manifest already at pin `7ec3f5b`, no recut. Author repo `AdLf0208/xnet`
+PUBLIC, branch `test/github-actions-xnet` resolved; `.circleci/config.yml`
+(present, current template markers), `README.md`, `RECEIPT.md` and `notes.md`
+present (`CONTENT.md` does not exist in this campaign's repos - recorded, not
+invented). Delivered package at the gate: 0.2.22, 151,793 B, sha256
+`c90aebc9…174e`.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+Visual: screenshots read-open 2 frame(s), sha256 dd97620e0cb79339bc965295c87bd20ce7a296788d38e9441c9f40a29fed18d0 (xnet-screens), 3707d404a82229bde05d9211329d16d8de67304c8c6665f1d290d7fa38000cfa (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged).
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10) and at the pack
+jar's commit `559b1d9` (1.21-7.0.7), shallow clone
+`ports/_shared/upstream/xnet`, deleted after the findings. `RSSensor.java` is
+**identical at both commits** (the only logic-package file that differs
+between them is `LogicChannelSettings.java`), so one citation covers both.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| sensor modes | `SensorMode.java`: OFF, ITEM, FLUID, ENERGY, RS; `RSSensor.java:147-186` switches on it | `SensorMode { Off, Rs, Energy }` in runtime; item/fluid stay the gap |
+| energy read | `:171-175`: `isEnergyTE(te, getFacing())` then `operator.match(getEnergyLevel(te, getFacing()), amount)`; `EnergyChannelSettings.java:204-219` reads `Capabilities.EnergyStorage.BLOCK` at the connected position on the given side | the `ENERGY` capability at the block behind the connector, `amount(host)`, queried on the face facing the connector (`opposite(entry.side)` - the energy channel's measured convention), compared by `SensorOperator::matches` |
+| mode setting | `RSSensor.java:38` field default OFF, `:78-80` getter, `:132` the stack slot is item/fluid only, `:138-145` the GUI choice, `:189` update | `LogicSettings.sensor_mode` as the fifth saved field (`rs` when a 0.2.22 save has four); `/xnet sensormode` edits it, `/xnet info` reads it back |
+| off mode | `:181-184` returns false | `sensor_test` returns false for Off |
+| threshold | the operator/amount are shared by every mode (`:177-180` is RS's `world.getSignal(pos, getFacing())`) | the RS read is unchanged; the same `SensorOperator`/amount compare the energy amount |
+
+Pin surface: the `ENERGY` capability's `EnergyHandler::amount`
+(`horizon-mod-vocab` `item/energy_capability.rs:12-21`), already used by the
+energy channel (0.2.5, AK) - expressible, no new hook, capability or block.
+
+**Deviations recorded (not defects):** the jar's fresh sensor defaults to OFF
+with operator EQUAL and amount 0 (`RSSensor.java:38-40`); the port keeps its
+proven `gt 0` and RS read so entries saved before a mode existed keep working
+(a 0.2.22 four-field save loads as `rs`). Upstream's sensor passes
+`getFacing()` to `getEnergyLevel` while its own energy channel passes
+`side.getOpposite()`; the port uses one measured convention
+(`opposite(entry.side)`) for both (the flux storage answers every face, so the
+in-game leg cannot distinguish them; the unit rule and the energy channel's
+proven read are what the port follows).
+
+**Upstream defects found: none.**
+
+### Red -> green
+
+Tests first (hosted, baseline quoted from 0.2.22: **80 passed**): **25
+compile errors** for the missing surface (19x E0433 `cannot find type
+'SensorMode' in this scope`, 6x E0599 `no method named
+sensor_mode/with_sensor_mode`), `error: could not compile xnet (lib test) due
+to 25 previous errors`, `EXIT:101` - run 50025732572 (`unit.log`). The first
+red dispatch (50021746115) failed at fmt instead, because the pushed test-only
+file was not yet rustfmt'ed; the formatted one is the red quoted here. Green
+after the implementation: **83 passed** (80 + 3), `EXIT:0`; fmt `EXIT:0`;
+clippy `-D warnings` `EXIT:0` - hosted run 50034142207.
+
+### In game (phase AL, quoted from e2e-0.2.23-hosted.log, EXIT:0)
+
+Five-native hosted game at `7ec3f5b` (xnet 0.2.23 + fluxnetworks +
+industrialforegoing + integrateddynamics + rftoolsbase, as the H/R lanes
+require). The AL lane: flux storage(21,9) - connector(22,9) [sensor west] -
+cable(23,9) - cable(24,9) - connector(25,9) [output east] - ID
+cable[part_west=reader](26,9); controller(22,8) on the sensor connector.
+
+```
+  flux storage at 21,100,9: fluxnetworks:basic_flux_storage
+  reader cable at 26,100,9: integrateddynamics:cable[part_down=none,part_east=none,part_north=none,part_south=none,part_up=none,part_west=reader]
+  flux storage holds 1000 FE
+  XNet controller at 22,100,8: channel 0 25,100,9 east output 7 direct
+  XNet controller at 22,100,8: channel 0 22,100,9 west sensor energy gt 500
+  XNet controller at 22,100,8: channel 0 logic, 2 connector(s), priority
+  XNet: charged 22,100,8 with 50 FE (50 FE stored)
+  energy sensor over the threshold: sink parsed level 7 (storage 1000 FE, gt 500, configured redstoneOut 7)
+  XNet: charged 22,100,8 with 10 FE (10 FE stored)
+  energy sensor under the threshold: sink parsed level 0 (storage 1000 FE, gt 1500)
+  XNet: charged 22,100,8 with 10 FE (10 FE stored)
+  energy sensor restored: sink parsed level 7 (storage 1000 FE, gt 500)
+```
+
+The flux storage holds a known 1000 FE (parsed from `/fluxnetworks info`), the
+sensor is in the jar's ENERGY mode with `gt 500`, and the reader cable parses
+the output connector's emitted level: exactly 7 (the configured
+`redstoneOut`) while the storage is over the threshold, exactly 0 once the
+threshold is raised above the stored amount, and 7 again on restore. The
+differential is inside the passing run (same fixture, same FE, only the
+threshold changes); `sensor rs` on the same connector is the pre-existing R
+leg, unchanged.
+
+Counterfactual in the same workflow: `SELFTEST=logicsenergy` ->
+`FAIL: SELFTEST: the energy sensor drove the sink to parsed level 7 (flux
+storage 1000 FE over threshold gt 500, configured redstoneOut 7), so the
+check is alive (selftest: must fail)` + `EXIT:1`
+(`e2e-0.2.23-hosted-selftest.log`).
+
+### Ladder (0.2.23), hosted run 50034142207 (success)
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 25 compile errors, `EXIT:101` - run 50025732572 |
+| runtime GREEN | **83 passed**, `EXIT:0` - `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` - `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0`, `native-7ec3f5b-193f37000e67 built and selected for its instance` - `native-build.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` |
+| selftest (logicsenergy) | `FAIL: SELFTEST: the energy sensor drove the sink to parsed level 7 ...`, `EXIT:1` - `e2e-selftest.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (101 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision` exit 0; `check-skills.py --ci` exit 0; `verify-sdk-package.py xnet` 1/1 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.23**, **153,595 B**, sha256
+`b5d5d07b9d323b280207b3e51c941120fd3ab01131669f10d756ee77cb1fd226`, 164
+entries, no packed `Cargo.lock`; built twice locally byte-identical (`cmp`
+clean), `check` exit 0 (`xnet 0.2.23 (native-mod, format
+native-1/7ec3f5b…/e59da90…, for 26.3)`), `fits --build
+7ec3f5b46c2cd06bff377e8080bffef3e7edff19` -> `7ec3f5b  made for`, version
+inside 0.2.23, packaged `src/runtime.rs` sha256 `96622fba…f606` identical to
+the tree's. Deployed to the port root. Not published here (the orchestrator
+appends the bump via the publisher); no registry entry touched.
+
+### Coverage for the logic channel's sensor modes
+
+| Family in the jar | State |
+|---|---|
+| energy sensor mode (ENERGY threshold on the stored FE) | `tested` (AL: 1000 FE over `gt 500` drove level 7, under `gt 1500` drove 0, restored 7; `SELFTEST=logicsenergy` inverted `EXIT:1`) |
+| off sensor mode | `tested` (unit: never reads true; the command accepts `off`) |
+| rs sensor mode | `tested` in `## Logicchannel2` (R/R2), readout now says `sensor rs …` |
+| item sensor mode | `not ported` (later slice: needs the sensor's ghost-slot filter and an inventory fixture, `RSSensor.java:149-160`) |
+| fluid sensor mode | `not ported` (later slice: the bucket-to-fluid filter and a tank fixture, `:162-170`) |
+| the sixteen colour bits, non-DIRECT boolean filters | `not ported` (gap 1 remainder, unchanged) |
+
+Changelog (0.2.23, for the registry record):
+
+> **0.2.23 - the logic channel's energy sensor.** A logic sensor now has a
+> mode: `rs` (the redstone signal, the existing behaviour), `energy` (the FE
+> stored in the block behind the connector, read through the ENERGY
+> capability) or `off`. In energy mode the sensor thresholds the stored FE
+> with the same operator and amount as before, so `gt 500` over a storage
+> holding 1000 FE drives the DIRECT output to its configured level while a
+> threshold above the stored amount drives it to 0. `/xnet sensormode` edits
+> the mode and `/xnet info` reads it back (`sensor energy gt 500`); old saved
+> entries load as `rs`. Proven in a hosted run: a flux storage at a known
+> 1000 FE drove the output to 7 (parsed from a reader cable), 0 above the
+> threshold and 7 again on restore, with `SELFTEST=logicsenergy` inverting
+> the driven-level assertion.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the logic sensor's item and fluid modes (`RSSensor.java:149-170`),
+  the remainder of the same gap after the energy mode.
+- **Exact gap line:** from `## Slice boundary and gaps` item 1: "the logic
+  channel's other sensor modes, colour bits and boolean filters" (the item and
+  fluid modes).
+- **Why it fits the tier:** `machines` - the same logic tick and saved sensor
+  settings; no new block, menu or capability. The `ITEMS` and `FLUIDS`
+  capability reads are already proven by the item and fluid channels, and the
+  readout/command shape exists (`/xnet sensormode`).
+- **Gate first:** `RSSensor.countItem`/`countFluid` (`:204-250`) and the
+  sensor's ghost-slot `filter` (`:44,154-160`), `FluidTools.convertBucketToFluid`;
+  pin surface: `ITEMS`/`FLUIDS` capability reads plus the existing signal read.
+- **In-game assertion that proves it:** on the logic fixture, an item sensor
+  over a chest holding 10 stone with `gt 5` drives the output to 7 and with
+  `gt 15` to 0, and a fluid sensor over a seeded rancher tank (4,000 mB) with
+  `gt 3000` drives 7 and `gt 5000` 0, each parsed from the reader cable, with
+  `SELFTEST=logicsitem` / `logicsfluid` inverting and `EXIT:1`.
+
+## Sensormodes2 - the logic channel's item and fluid sensors (0.2.24)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 1:
+
+> the logic channel's other sensor modes, colour bits and boolean filters
+
+and the notes-tail `## Next slice` after 0.2.23 named exactly this family: the
+logic sensor's item and fluid modes (`RSSensor.java:149-170`), the remainder of
+the same gap. This slice closes the **item** and **fluid** modes and the
+sensor's ghost-slot **filter**; the sixteen colour bits and the non-DIRECT
+boolean filters stay the gap's remainder. Full logs: hosted runs 50056634321
+and 50066371592 (both success) at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50056634321/` and
+`run-50066371592/`, copied to `ports/_shared/evidence/xnet-e2e/e2e-0.2.24-*`; the
+red is run 50043946225 and the first (failed) green attempt is 50047307271.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0); `dispatch-gate` exit 0 (ours
+on main -> Update route); merge state checked with `gh pr view 2679`: registry
+`main` entry head **0.2.19**; PR #2679 (`Update xnet 0.2.23`, head
+`submit/xnet-0.2.20`) **OPEN**, `mergedAt` null, so **0.2.24 unused**; manifest
+already at pin `7ec3f5b`, no recut. Author repo `AdLf0208/xnet` PUBLIC, branch
+`test/github-actions-xnet` resolved (at `4d28265` at the gate);
+`.circleci/config.yml`, `README.md`, `RECEIPT.md` and `notes.md` present
+(`CONTENT.md` does not exist in this campaign's repos - recorded, not
+invented). Delivered package at the gate: 0.2.23, 153,595 B, sha256
+`b5d5d07b…fd226`.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+Visual: screenshots read-open 2 frame(s), sha256 843b20c0c00d43810881eff02bc7c2ec28e92a46c1e3123a87d92fc9ce5cf609 (xnet-screens), e284ccba8a16b291284a3b7d4d3fe04379714c41874162061f080fcbf1de9078 (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+**Pin.** Horizon `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (unchanged).
+
+### The gate (upstream measured, file and line)
+
+Upstream read at `4873d52` (`1.21_neo`, version 1.21-7.0.10) and at the pack
+jar's commit `559b1d9` (1.21-7.0.7), shallow clone
+`ports/_shared/upstream/xnet`, deleted after the findings. `RSSensor.java` is
+**identical at both commits** (`git diff 559b1d9 4873d52` touches only
+`LogicChannelSettings.java` and `LogicTools.java` in the logic package), so one
+citation covers both.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| sensor modes | `SensorMode.java`: OFF, ITEM, FLUID, ENERGY, RS; `RSSensor.java:147-186` switches on it | `SensorMode { Off, Rs, Energy, Item, Fluid }` in runtime |
+| item read | `:149-160`: storage scanner, else `ItemChannelSettings.getItemHandlerAt(te, getFacing())`; null handler -> false; `countItem(handler, filter, amount + 1)` then `operator.match(cnt, amount)` | the `ITEMS` capability at the block behind the connector on the connector's access side (`access_side`, the item channel's measured rule), every stack summed by `matching_items` |
+| fluid read | `:162-170`: `FluidChannelSettings.getFluidHandlerAt(te, getFacing())`; null -> false; `countFluid(handler, filter, amount + 1)` then `operator.match` | the `FLUIDS` capability on the same face, tanks summed by `matching_fluid` |
+| filter | `:44` one ghost `ItemStack`; `:118-135` the GUI enables it only for ITEM/FLUID; `:154-160` item matcher; `:228-255` a bucket converts to a fluid (`FluidTools.convertBucketToFluid`) | one optional id string per logic entry, the sixth saved field; `/xnet filter` sets it and `-` clears it; matched verbatim against the counted id |
+| count | `countItem`/`countFluid` stop at `amount + 1` | the port sums fully: the early stop only shortens the sum and no operator's answer differs on it (documented in `matching_items`) |
+| storage scanner | `RFToolsSupport.isStorageScanner(te)` special case | not ported: no storage-scanner surface among our ports and no cross-mod API at the pin |
+
+Pin surface: the `ITEMS`/`FLUIDS` capabilities' `ResourceHandler` reads
+(`size/resource/amount`), already used by the item channel (0.2.1) and the
+fluid channel (0.2.6) - no new hook, capability or block, so the `machines`
+tier shape holds.
+
+**Deviations recorded (not defects):** the jar's fluid filter is a bucket item
+converted to a fluid; the port has no item -> fluid conversion, so the filter
+is the fluid id itself (the same reduction the fluid channel's filter already
+made). The jar's storage-scanner branch is not ported (no referent). The port
+reads the access side with `access_side` (the item channel's rule) where
+upstream passes `settings.getFacing()` directly; on a normal connector that is
+the same opposite face the energy sensor reads.
+
+**Upstream defects found: none.** The early stop is an optimisation with the
+same operator answers; the bucket filter is a design choice, not a broken
+behaviour.
+
+### Red -> green
+
+Tests first (hosted, baseline quoted from 0.2.23: **83 passed**): run
+**50043946225** failed the ladder with **15 compile errors** (E0599
+`SensorMode::Item`/`Fluid` and `with_filter`, E0425 `matching_items`, two
+`&LogicSettings is not an iterator`, two E0609 `no field settings`),
+`error: could not compile xnet (lib test) due to 15 previous errors`,
+`EXIT:101` (`run-50043946225/unit.log`); fmt `EXIT:0`.
+
+Green after the implementation: **84 passed** (83 + 1 new test; two existing
+tests extended), `EXIT:0`; fmt `EXIT:0`; clippy `-D warnings` `EXIT:0` - both
+hosted runs.
+
+The first green attempt, run **50047307271**, failed in the pre-existing AB
+lane: the new AM lane sat at x=31..36, z=9, directly beside AB's blue network
+at z=10, and the networks joined - AB's expected member list no longer
+matched (`network ... 33,100,9 32,100,9 34,100,9 35,100,9` appeared). The fix
+moved AM to x=8..13 (an empty arena window); the AM/AN assertions themselves
+had already passed in that run. 50056634321 is the first green.
+
+### In game (phases AM/AN, quoted from the hosted logs, EXIT:0)
+
+AM, run 50056634321:
+
+```
+  chest at 8,100,9: minecraft:chest[facing=north,type=single,waterlogged=false]
+  chest holds 10 stone
+  XNet controller at 9,100,8: channel 0 9,100,9 west sensor item gt 5
+  item sensor over the threshold: sink parsed level 7 (chest 10 stone, gt 5, configured redstoneOut 7)
+  item sensor under the threshold: sink parsed level 0 (chest 10 stone, gt 15)
+  XNet controller at 9,100,8: channel 0 9,100,9 west sensor item gt 0, filter minecraft:dirt
+  dirt filter over the stone chest: sink parsed level 0 (gt 0)
+  filter cleared: sink parsed level 7 (chest 10 stone, gt 0)
+```
+
+AN, run 50066371592:
+
+```
+  rancher at 38,100,9: industrialforegoing:animal_rancher[subfacing=north]
+  rancher holds 4000 mB of industrialforegoing:milk
+  XNet controller at 39,100,8: channel 0 39,100,9 west sensor fluid gt 3000
+  fluid sensor over the threshold: sink parsed level 7 (rancher 4000 mB milk, gt 3000, configured redstoneOut 7)
+  fluid sensor under the threshold: sink parsed level 0 (rancher 4000 mB milk, gt 5000)
+  XNet controller at 39,100,8: channel 0 39,100,9 west sensor fluid gt 0, filter minecraft:water
+  water filter over the milk tank: sink parsed level 0 (gt 0)
+  filter cleared: sink parsed level 7 (rancher 4000 mB milk, gt 0)
+```
+
+Each lane's threshold change is the differential inside the passing run (same
+fixture, same stored amount, only the comparison changes), and the filter
+window is a second one (same count, only the filter changes: 0 filtered vs 7
+cleared).
+
+Counterfactuals in the same workflows: `SELFTEST=logicsitem` ->
+`FAIL: SELFTEST: the item sensor drove the sink to parsed level 7 (chest 10
+stone over threshold gt 5, configured redstoneOut 7), so the check is alive
+(selftest: must fail)` + `EXIT:1` (run 50056634321), and `SELFTEST=logicsfluid`
+-> `FAIL: SELFTEST: the fluid sensor drove the sink to parsed level 7 (rancher
+4000 mB milk over threshold gt 3000, configured redstoneOut 7), so the check
+is alive (selftest: must fail)` + `EXIT:1` (run 50066371592).
+
+### Ladder (0.2.24), hosted runs
+
+| Step | Result |
+|---|---|
+| runtime RED (tests first) | 15 compile errors, `EXIT:101` - run 50043946225 |
+| runtime GREEN | **84 passed**, `EXIT:0` - runs 50056634321 / 50066371592 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build | in-workflow `.hmod` build `EXIT:0` - `package-build.log` |
+| native-build | released launcher 0.2.110 `EXIT:0`, `native-7ec3f5b-… built and selected for its instance` - `native-build.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` |
+| selftest (logicsitem) | FAIL naming the driven level, `EXIT:1` - run 50056634321 `e2e-selftest-1.log` |
+| selftest (logicsfluid) | FAIL naming the driven level, `EXIT:1` - run 50066371592 `e2e-selftest-1.log` |
+| gates | `check-e2e-logs.py xnet-e2e --strict` exit 0 (105 ok); `check-slice.py xnet --strict` exit 0; `check-skills.py --notes ports/xnet --strict` exit 0; `check-skills.py --vision/--ci` exit 0; `verify-sdk-package.py xnet` 1/1 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.24**, **155,037 B**, sha256
+`dcac2472c2db32c71a22a1c7b1a4a01df08e4c036bb48b98ed08898d90d71287`, 164
+entries, no packed `Cargo.lock`; built twice locally byte-identical (`cmp`
+clean), `check` exit 0 (`xnet 0.2.24 (native-mod, format
+native-1/7ec3f5b…/e59da90…, for 26.3)`), `fits --build
+7ec3f5b46c2cd06bff377e8080bffef3e7edff19` -> `7ec3f5b  made for`, version
+inside 0.2.24, packaged `src/runtime.rs` sha256 `dc8582bb…8ea5` identical to
+the tree's. Deployed to the port root. Not published here (the orchestrator
+appends the bump via the publisher); no registry entry touched.
+
+### Coverage for the logic channel's sensor modes
+
+| Family in the jar | State |
+|---|---|
+| energy sensor mode (ENERGY threshold on the stored FE) | `tested` in `## Sensormodes` (0.2.23) |
+| off sensor mode | `tested` (unit: never reads true; the command accepts `off`) |
+| rs sensor mode | `tested` in `## Logicchannel2` (R/R2) |
+| item sensor mode (ITEM count against the threshold) | `tested` (AM: 10 stone over `gt 5` drove 7, under `gt 15` drove 0; `SELFTEST=logicsitem` inverted `EXIT:1`) |
+| fluid sensor mode (FLUID count against the threshold) | `tested` (AN: 4,000 mB over `gt 3000` drove 7, under `gt 5000` drove 0; `SELFTEST=logicsfluid` inverted `EXIT:1`) |
+| the sensor's ghost filter | `tested` (AM/AN: a filter for an absent id counted 0 at `gt 0` while clearing it drove 7 on the same fixture) |
+| storage-scanner special case | `not ported` (no storage-scanner surface among our ports; no cross-mod API at the pin) |
+| the sixteen colour bits, non-DIRECT boolean filters | `not ported` (gap 1 remainder, unchanged) |
+
+Changelog (0.2.24, for the registry record):
+
+> **0.2.24 - the logic channel's item and fluid sensors.** A logic sensor's
+> mode now also includes `item` (counts the items in the container behind its
+> connector) and `fluid` (the fluid in the tanks there), each read through the
+> same capability the item and fluid channels use and compared with the
+> sensor's operator and amount. The sensor's filter decides what is counted:
+> `/xnet filter` sets one id (or `-` clears it) and `/xnet info` shows it. Old
+> saved entries load unchanged. Proven in hosted runs: a chest of 10 stone
+> over `gt 5` drove the DIRECT output to 7 (parsed from a reader cable), 0
+> above the count, and a dirt filter counted 0 where clearing it drove 7
+> again; a rancher tank of 4,000 mB did the same at `gt 3000`/`gt 5000`, with
+> `SELFTEST=logicsitem` and `logicsfluid` inverting the driven-level
+> assertions.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the logic channel's sixteen colour bits and its non-DIRECT
+  boolean output filters (`LogicChannelSettings.java:103-110`, `RSOutput.java`),
+  after this slice's item/fluid modes.
+- **Exact gap line:** from `## Slice boundary and gaps` item 1: "the logic
+  channel's other sensor modes, colour bits and boolean filters" - the sensor
+  modes are now all carried, so only the colour bits and boolean filters
+  remain (plus gap 6's redstone gates).
+- **Why it fits the tier:** `machines` - the same logic tick and saved
+  settings; no new block, menu or capability; the output bit is already
+  written per side.
+- **Gate first:** `LogicChannelSettings.java:103-110` (the sixteen colour
+  bits) and `RSOutput.java`'s filter modes; pin surface: the existing
+  `block_signal` write.
+- **In-game assertion that proves it:** on the logic fixture, a non-DIRECT
+  output filter (e.g. inverted) flips the reader cable's parsed level against
+  the same sensor state, with `SELFTEST=logicfilter` inverting it.
+
+## Logicfilter - the logic channel's colour bits and boolean filters (0.2.25)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 1:
+
+> the logic channel's other sensor modes, colour bits and boolean filters
+
+The sensor modes are all carried (0.2.23 energy, 0.2.24 item/fluid); this
+slice closes the **sixteen colour bits** and the **non-DIRECT stateless
+boolean filters**. The stateful filters (latch, counter, timer), the impulse
+modifier and the redstone gates stay the recorded remainder. Evidence: hosted
+run 50142794599 (mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50142794599/`) and the
+reconstructed red run 50153340288 (`run-50153340288/`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported ->
+dispatchable`); `dispatch-gate` exit 0 (`OURS on main (status=ported): publish
+an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` +
+mixins `e59da90`, manifest already at it (no recut). Delivered package at the
+gate: **0.2.24**, 155,037 B, sha256 `dcac2472…d71287`. Registry state
+re-checked with `gh`: `main` entry head **0.2.24** (PR **#2679** `Update xnet
+0.2.24` **MERGED** 2026-12-17T18:32:42Z at the gate) and **no open xnet PR**,
+so **0.2.25 is unused**. Author repo `AdLf0208/xnet` public; branch
+`test/github-actions-xnet` resolved (44a9d15 at the gate); `.circleci/config.yml`,
+`README.md`, `RECEIPT.md` and `notes.md` present (`CONTENT.md` does not exist in
+this campaign's repos - recorded, not invented).
+
+### The gate (upstream measured, file and line, both commits)
+
+Upstream read from the clone at `4873d52` (`1.21_neo`, 1.21-7.0.10) and at the
+pack jar's commit `559b1d9` (1.21-7.0.7). The two commits differ in this area
+only by the chunk-load check (`isLoaded` -> `LevelTools.isLoaded`), which shifts
+`LogicChannelSettings.java` by one line; `RSOutput.java` and
+`LogicOperations.java` are identical at both.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| colour mask | `LogicChannelSettings.java:105` (`:106` at `4873d52`): `sensorColors \|= 1 << sensor.getOutputColor().ordinal()`; `:109-110` saves the side's mask and ORs it into the channel's; a chunk-unloaded side reuses its remembered mask (`:95`) | `LogicColour` with upstream's ordinal as the bit index (`bit() = 1 << ordinal`), ORed by `channel_logic_colors` for each sensor that reads true |
+| bit reads | `:126-128`: `LogicTools.intToBinary(colors)` (`LogicTools.java:140-146`, LSB = ordinal), then `input1 = colorsArray[ch1.ordinal()]`, `input2 = colorsArray[ch2.ordinal()]` | `output_level(colors)`: `colors & input1.bit() != 0`, the same for input2 |
+| output fields | `RSOutput.java:25-28`: filter DIRECT, input channels OFF, `redstoneOut` 0 | four saved fields after the sensor's six, the same defaults |
+| boolean set | `LogicOperations.java:8-17` dispatches DIRECT/INVERTED/OR/AND/NOR/NAND/XOR/XNOR to `processImpulseMode` (`:75-102`), STATIC answers true, LATCH/COUNTER/TIMER are stateful; the impulse modifier wraps the same booleans (`RSOutput.java:37-41`) | `LogicFilter::apply` answers exactly the eight stateless filters and STATIC; LATCH/COUNTER/TIMER answer nothing, the impulse is not carried |
+| colour order | `rftoolsbase .../api/xnet/channels/Color.java`: OFF, WHITE, RED, GREEN, BLUE, YELLOW, CYAN, PURPLE, ORANGE, GRAY, DARK_RED, DARK_GREEN, DARK_BLUE, DARK_YELLOW, DARK_CYAN, DARK_PURPLE | the same order, `#[repr(u8)]`, `Off = 0` |
+| redstone gate | `checkRedstone(settings, connector, context)` gates sensors and outputs | not carried (gap 6's redstone gates) |
+
+Pin surface: the existing per-side `block_signal` mirror (`BlockEntityRef`)
+already writes a redstone level; the colour mask and the filter are pure runtime
+state, so **no new hook, capability or block** - the `machines` tier shape
+holds.
+
+### Red -> green
+
+Baseline 0.2.24: **84 passed**. The three tests (`LogicColour` bits and the
+mask, every stateless filter's answer, the round trip and an old save) were
+written against the missing surface; the predecessor spawn wrote them into the
+same tree as the implementation without capturing a red run, so the red was
+**reconstructed from the delivered 0.2.24 sources plus those three tests** and
+replayed hosted (recorded as a reconstruction, not as the original run):
+
+- RED: run **50153340288** (head 1d3450c) - **96 compile errors**
+  (`E0433` `LogicColour`/`LogicFilter`, `E0599` `with_output_colour`/
+  `with_logic_filter`/`output_colour`/`logic_filter`/`input1`/`input2`,
+  `E0425` `channel_logic_colors`), `error: could not compile xnet (lib test)
+  due to 96 previous errors`, `EXIT:101`; fmt `EXIT:0`. That branch state has
+  no ladder gate on e2e, so the in-game leg also ran and failed at AO against
+  the 0.2.24 commands (`EXIT:1`) - the e2e is itself fail-capable against the
+  old package.
+- GREEN: run **50142794599** - **87 passed**, `EXIT:0`; fmt and clippy
+  `-D warnings` `EXIT:0`; package build x2 byte-identical.
+
+### In game (phase AO, quoted from run 50142794599 `e2e-human.log`, EXIT:0)
+
+```
+  reader cable at 75,100,9: integrateddynamics:cable[...part_west=reader]
+  XNet controller at 71,100,8: channel 0 71,100,9 west sensor rs gt 5, colour red
+  XNet controller at 71,100,8: channel 0 74,100,9 east output 7 direct red
+  filter direct: sink parsed level 7 (expected 7; red sensor set, input1 red, input2 blue)
+  filter or: sink parsed level 7 (expected 7; ...)
+  filter and: sink parsed level 0 (expected 0; ...)
+  filter nand: sink parsed level 7 (expected 7; ...)
+  filter xor: sink parsed level 7 (expected 7; ...)
+  filter xnor: sink parsed level 0 (expected 0; ...)
+  filter nor: sink parsed level 0 (expected 0; ...)
+  filter and: sink parsed level 7 (expected 7; ...)      (input2 switched to red: both bits set)
+  filter xor: sink parsed level 0 (expected 0; ...)
+  filter direct: sink parsed level 0 (expected 0; ...)   (input1 switched to blue: unset colour)
+  filter inverted: sink parsed level 0 (expected 0; ...)
+```
+
+A redstone block behind the sensor keeps the red bit set. The same sensor
+state drives different answers only because the filter (or an input channel)
+changed: DIRECT 7 vs INVERTED 0; AND 0 vs OR 7 with the second channel unset;
+AND 7 and XOR 0 with both set; DIRECT 0 on a colour no sensor set. The
+configured level is 7 throughout.
+
+Counterfactual in the same run: `SELFTEST=logicfilter` runs the INVERTED
+window as DIRECT, so the demanded 0 is observed as 7:
+
+```
+FAIL: SELFTEST: the direct output drove parsed level 7 where the inverted assertion demanded 0 (red sensor bit set, configured redstoneOut 7), so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 87dc207d299630e943ecd808aa86265276271dbff547d3efdd8cd0fc4641c8db (xnet-connectorscreen), a03c1230cb2ec9ee29a1592f5d37d1b4a440a83f21382ba647ae0069f99bce81 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are the AD/AE screen legs of the same run (the controller screen with slot 0 = `xnet:connector_blue` and the other seven empty, agreeing with the parsed `menu slots[0..1]`; the connector screen's six side slots with the west arm toggled green, agreeing with `after toggle: slot4=minecraft:lime_dye west=true`). No frame exists for AO: a colour bit is machine state that an identical-looking block cannot show, and the harness asserts no screenshot for it - every AO number above is a parsed chat/`ctl` value.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+(Route at dispatch: `ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04`;
+`ROUTE_RATIONALE=GH queued: active 45 >= limit 20; ... Sengi at capacity (active
+11/8); Groundbox at capacity (active 6/4); ...`. No other backend was tried for
+this run; the predecessor's sengi dispatch was a different run.)
+
+### Ladder (0.2.25), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED (reconstructed) | 96 compile errors, `EXIT:101` - run 50153340288 |
+| runtime GREEN | **87 passed**, `EXIT:0` - run 50142794599 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 159,612 B - `package-manifest.txt` |
+| check | `xnet 0.2.25 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` |
+| selftest (logicfilter) | FAIL naming the driven level 7, `EXIT:1` - `e2e-selftest.log` |
+| gates | `check-slice.py xnet --strict`, `check-e2e-logs.py xnet --strict`, `check-skills.py --notes/--vision/--ci`, `verify-sdk-package.py xnet` - all exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.25**, **159,612 B**, sha256
+`1bae2d714d68aa83e78d50711a13460e436a32593dff86db526d884634667ce5`, 164
+entries, no packed `Cargo.lock`; two builds byte-identical (`cmp`), check exit
+0, fits `7ec3f5b made for`, version inside 0.2.25, packaged `src/runtime.rs`
+sha256 `3ca6da4f…2e13d` identical to the tree's. Deployed to the port root by
+`gh-slice.sh mirror` (hosted manifest sha verified). Not published here; no
+registry entry or PR touched.
+
+### Coverage for the colour bits and filters
+
+| Family in the jar | State |
+|---|---|
+| sixteen colour bits: a true sensor sets its output colour's bit; an output reads its two named bits | `tested` (AO: red sensor; DIRECT on input1 red drove 7, an input on the unset blue colour drove 0; unit: all sixteen bits distinct, union `u16::MAX`, OFF = bit 0) |
+| stateless filters INVERTED, OR, AND, NOR, NAND, XOR, XNOR | `tested` (AO: every one parsed from the reader cable; unit: both bit pairs for the two-input ones) |
+| STATIC filter | carried (`apply` answers true, `LogicOperations.java:14`) but not asserted in game this slice - recorded gap (the unit test only round-trips its name) |
+| LATCH, COUNTER, TIMER | `not ported` (stateful: they need saved runtime state; the port drives nothing instead of a made-up bit) |
+| impulse modifier | `not ported` (`RSOutput.java:37-41`; same saved state) |
+| redstone gate on sensors/outputs (`checkRedstone`) | `not ported` (gap 6) |
+| remembered colour mask for chunk-unloaded sides (`:95`) | `not ported` (deviation: the port has no unloaded-chunk simulation; the mask is recomputed from loaded sensors) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- `intToBinary` indexes by `Color.ordinal()` and the mask is `1 << ordinal`,
+  so the read and the write agree - the bit index is the enum order, which the
+  port reproduces (including OFF as bit 0).
+- A true sensor with colour OFF sets bit 0 and an output whose input channel
+  is OFF reads it. Odd but consistent: the jar lets OFF be a colour and the
+  port does the same instead of inventing a special case.
+- `sensorColors` is local per connector, saved on that connector's settings
+  and ORed into the channel mask after the sensor loop (`:103-110`); the port's
+  fold over sensors gives the same mask.
+- The stateful filters and the impulse are carried by the jar's GUI but need
+  runtime state the pin cannot save inside a tick; they are a recorded gap,
+  not a broken upstream behaviour.
+
+Changelog (0.2.25, for the registry record):
+
+> **0.2.25 - the logic channel's colour bits and boolean filters.** A logic
+> sensor now sets the bit of its output colour (sixteen colours in the jar's
+> order) and an output reads the two channel colours it names, combining them
+> through its filter: direct, inverted, or, and, nor, nand, xor, xnor or
+> static. `/xnet color` sets a sensor's colour, `/xnet input` sets an output's
+> two input channels and `/xnet logicfilter` its filter; `/xnet info` shows
+> them, and saves from 0.2.24 and older load unchanged. The stateful filters
+> (latch, counter, timer), the impulse modifier and the redstone gates are
+> still to come. Proven hosted: a red sensor drove a DIRECT output to 7 while
+> the same output on an unset colour drove 0, every stateless filter's answer
+> was parsed from a reader cable, and `SELFTEST=logicfilter` inverted the run
+> to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the logic channel's stateful filters - LATCH, COUNTER and TIMER
+  - and the impulse modifier (`LogicOperations.java:18-73,75-102`,
+  `RSOutput.java:37-41`).
+- **Exact gap line:** the coverage row above: `LATCH, COUNTER, TIMER` `not
+  ported` and `impulse modifier` `not ported`, the remainder of "the logic
+  channel's other sensor modes, colour bits and boolean filters".
+- **Why it fits the tier:** `machines` - the same logic tick and saved
+  settings; the per-output runtime state can live in the port's session map
+  (as the round-robin offsets do), because a block-entity write inside the
+  tick is reverted at this pin; no new block, menu or capability.
+- **Gate first:** `toggleLatch`/`counting`/`timer` (file and line above) and
+  how the jar persists `flipFlapState`/`lastInputTrue`/`countingCurrent`/
+  `ticksCurrent` in `RSOutput`; decide the honest subset (the counters need
+  per-output state keyed by connector/side, the impulse a remaining-ticks
+  field).
+- **In-game assertion that proves it:** on the AO fixture, toggling the
+  redstone block behind the sensor off and on flips a LATCH output between 0
+  and 7 on each rising edge, a COUNTER with holder 2 drives 7 only on every
+  second edge, and a TIMER with holder 5 pulses 7 every five paid ticks, each
+  parsed from the reader cable; `SELFTEST=logicstate` inverts the latch
+  assertion and its `EXIT:1` stays in the log.
+
+## Logicstate - the logic channel's stateful filters and impulse modifier (0.2.26)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 1:
+
+> the logic channel's other sensor modes, colour bits and boolean filters
+
+The sensor modes and the colour bits/boolean filters are carried (0.2.23-0.2.25); this slice closes the **stateful output filters** (LATCH, COUNTER, TIMER) and the **impulse modifier**, the last of that item. The redstone gates stay the recorded remainder (item 6). Evidence: hosted runs **50204002249** (default) and **50207105546** (`SELFTEST=logicstate`) at head f3c3604, mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50204002249/` and `run-50207105546/`; the RED run **50164967444** at `run-50164967444/`.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it (no recut). Delivered package at the gate: **0.2.25**, 159,612 B, sha256 `1bae2d71…67ce5`. Registry state re-checked with `gh`: `main` entry head **0.2.25** (PR **#2771** `Update xnet 0.2.25` **MERGED** 2026-12-17T21:27:55Z) and **no open xnet PR**, so **0.2.26 is unused**. Author repo `AdLf0208/xnet` public; branch `test/github-actions-xnet` resolved (88f66c9 at the gate); `.circleci/config.yml`, `README.md`, `RECEIPT.md` and `notes.md` present (`CONTENT.md` does not exist in this campaign's repos - recorded, not invented).
+
+### The gate (upstream measured, file and line, both commits)
+
+Upstream read from the clone at `4873d52` (`1.21_neo`, 1.21-7.0.10) and at the pack jar's commit `559b1d9` (1.21-7.0.7). `git diff 559b1d9 4873d52` is empty for `LogicOperations.java`, `RSOutput.java` and `LogicFilter.java`; `LogicChannelSettings.java` differs only by the chunk-load check (`isLoaded` -> `LevelTools.isLoaded`), so every line below is the same at both commits.
+
+| Rule | Upstream | Here |
+|---|---|---|
+| dispatch | `LogicOperations.applyFilter` (`:8-17`): DIRECT..XNOR -> `processImpulseMode`, LATCH -> `toggleLatch`, COUNTER -> `counting`, TIMER -> `timer`, STATIC -> true | `LogicSettings::apply_filter` splits the same way; `LogicFilter::apply` still answers only the stateless set |
+| latch | `toggleLatch` (`:41-49`): on a change of the input to true toggle `flipFlapState`, always save `lastInputTrue`, answer the flip every tick | `LogicOutputState::{flip_flap, last_input_true}` with the same sequence |
+| counter | `counting` (`:51-63`): a rising edge increments `countingCurrent`; at `>= countingHolder` answer true once and reset to 0 | the same, holder `counting_holder` |
+| timer | `timer` (`:65-73`): at `ticksCurrent >= ticksHolder` answer true and reset, else increment - it ignores its input bits | the same, holder `ticks_holder` |
+| impulse | `processImpulseMode` (`:75-102`) + `RSOutput.java:195-207`: a rising answer sets `impulseRemaining = impulseDuration` (minus one) and answers true while it counts down even after the input falls; a held input never rearms | `apply_impulse` + `LogicOutputState::decrease_impulse`, the same |
+| settings | `RSOutput.java:30-34`: `impulse=false`, `impulseDuration=1`, `countingHolder=0`, `ticksHolder=5`; `:149-157` a holder change restarts its current at the holder (called when the settings load, `LogicConnectorSettings.java:232-233`) | four new saved fields with those defaults; the state machine restarts a current when its holder changes |
+| runtime state | `RSOutput.java:36-41` fields, saved in the connector's NBT (`:244-258`) | `LogicOutputState` in the controller's session map - a block-entity write inside a tick is reverted at this pin (the round-robin offsets' precedent); recorded deviation: the state restarts on load where upstream restores it |
+
+Pin surface: the existing per-side `block_signal` mirror and the session map - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.25: **87 passed**. The five tests (`LogicOutputState` latch edges and hold, counter holder and restart, timer schedule, impulse duration/retrigger/hold, the 14-field round trip and a 0.2.25 ten-field save) were written first against the missing surface and dispatched hosted:
+
+- RED: run **50164967444** (head 031edc5) - `cargo test` **EXIT:101** with 29 errors (`E0433` `LogicOutputState` x9, `E0061` `output_level` arity x8, `E0599` the missing holder/impulse API x10), `error: could not compile xnet (lib test) due to 29 previous errors`. A first run **50163734153** stopped earlier at `fmt --check` on the hand-written test layout; the layout was fixed to rustfmt's own diff and re-run.
+- GREEN: run **50204002249** - **92 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package build x2 byte-identical.
+
+### Top-up (respawn): the red with mirrored logs, the frames' run, and the final green
+
+The record above was written by the session that landed the state machine. This
+respawn re-ran the same bytes and adds only what it verified:
+
+- RED re-proved with mirrored logs: run **50210921023** (head b2cc657: the
+  delivered 0.2.25 sources from the `xnet-0.2.25` release asset - sha256
+  verified `1bae2d71…67ce5` - plus the five 0.2.26 tests) - **29 compile
+  errors** (`E0433` `LogicOutputState` x9, `E0061` `output_level` arity x8,
+  `E0599` the missing holder/impulse API), `error: could not compile xnet
+  (lib test) due to 29 previous errors`, ladder `EXIT:101`, e2e skipped
+  (ladder gate); logs at `run-50210921023/`.
+- Frame attribution: the two hashes in the record's own Visual line
+  (`0d50bf32…`, `de7c8b49…`) are run **50207105546**'s shots; run 50204002249's
+  hash `c05df9e3…`/`86987aaa…`. Both pairs are the same two screens and both
+  agree with the parsed assertions.
+- The P crafting step flaked once (`no menu is open` right after the
+  interact, run 50211729685); `tools/craft_check.py` now retries the interact
+  until the menu answers. The final run **50214807949** re-proved the slice on
+  that hardened harness: ladder success, **92 passed**, fmt/clippy/check/fits
+  `EXIT:0`, package x2 byte-identical 164,354 B `70a09e8d…`, e2e **PASS +
+  `EXIT:0`**, `SELFTEST=logicstate` -> `FAIL: SELFTEST: the latch dropped
+  with its input, so the second rising edge fired again: the chest holds 1,
+  expected 2 (selftest: must fail)` + `EXIT:1`.
+
+Visual: screenshots read-open 2 frame(s), sha256 2b261294e0022f19e6e75169d88bbfc831cc85b4fc141f1c5c30d4ce12ce121c (xnet-connectorscreen), 595951b7ea20dcf28530ee44722633d3df1f0fb84ce04b049af58038a46f7bd9 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are run 50214807949's AD/AE screen legs: the controller screen with slot 0 = the blue connector and seven empty slots (agreeing with the parsed `menu slots[0..1]`), the connector screen with three grey and three green side slots after the west toggle (agreeing with the parsed `west=true`), read-open and then deleted.
+
+### In game (phase AP, quoted from run 50204002249 `e2e-human.log`, EXIT:0)
+
+The fixture is self-contained (no integrateddynamics): redstone block(85,9) - connector(86,9) [sensor west, red] - cables(87,9)(88,9) - connector(89,9) [output east, 7] - dropper(90,9) into chest(90,10), controller(86,8). A dropper fires once per rising edge of the power it sees, so the chest counts one-tick pulses; a lamp carries the impulse.
+
+```
+  chest holds 1
+  chest holds 1
+  chest holds 2
+  chest holds 0
+  chest holds 1
+  chest holds 1
+  chest holds 2
+  120 ticks: holder 5 moved 20, holder 10 moved 11
+  lamp lit=true
+  lamp lit=true
+  lamp lit=false
+```
+
+The latch's first rising edge counted one stone, the falling edge counted none (the hold), the second rising edge counted none (it had held, so it flipped to off instead of firing again) and the third counted one (flipped on). The counter of 2 moved nothing on edge 1, one on edge 2, one on edge 3 and two on edge 4 - the pulse on every second edge. The timer fired 20 times at holder 5 and 11 at holder 10 in the same 120-tick window, no input edges involved. The impulse leg read the lamp lit right after the input fell, kept it lit while the duration ran, and read it dark when it expired.
+
+Counterfactual in the logicstate run 50207105546: `SELFTEST=logicstate` demands the chest a second fire after the falling edge:
+
+```
+FAIL: SELFTEST: the latch dropped with its input, so the second rising edge fired again: the chest holds 1, expected 2 (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 0d50bf3258bc5ddd77ab8bb5b880fd9b659a8806982a467dea49295cd94717d2 (xnet-connectorscreen), de7c8b496b78b1246b067ecc0df5c6f5899a863811e998ebe625e69e24f8d066 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are the AD/AE screen legs of the same run (the connector screen's six side slots with the toggled west arm green, agreeing with the parsed readout and the redrawn menu; the controller screen with slot 0 = the configured channel-kind item and the other seven empty, agreeing with the parsed `menu slots[0..1]`). No frame exists for AP: a chest count and a lamp bit are machine state an identical-looking block cannot show, and the harness asserts no screenshot for it - every AP number above is a parsed value.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Ladder (0.2.26), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 29 compile errors, `EXIT:101` - run 50164967444 |
+| runtime GREEN | **92 passed**, `EXIT:0` - run 50204002249 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 164,354 B - `package-manifest.txt` |
+| check | `xnet 0.2.26 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50204002249) |
+| selftest (logicstate) | FAIL naming the held chest, `EXIT:1` - `e2e-selftest.log` (run 50207105546) |
+| gates | `check-slice.py xnet --strict`, `check-e2e-logs.py xnet --strict`, `check-skills.py --notes/--vision/--ci`, `verify-sdk-package.py xnet` - all exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.26**, **164,354 B**, sha256 `70a09e8d881057ed1f57b0f8cd579a6a900abe42aae18506e2bc9683b500b8e9`, no packed `Cargo.lock`; two builds byte-identical (`cmp`), check exit 0, fits `7ec3f5b made for`, version inside 0.2.26, packaged `src/runtime.rs` identical to the tree's. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified). Not published here; no registry entry or PR touched.
+
+### Coverage for the stateful filters and the impulse
+
+| Family in the jar | State |
+|---|---|
+| LATCH (`LogicOperations.java:41-49`) | `tested` (AP: chest 1 after the first rising edge, 1 after the falling edge and after the second rising edge - the hold - and 2 after the third; unit: full edge/hold sequence) |
+| COUNTER (`:51-63`) | `tested` (AP: 0/1/1/2 stone after edges 1-4 with holder 2; unit: holder 1 and the holder restart) |
+| TIMER (`:65-73`) | `tested` (AP: 20 pulses at holder 5 vs 11 at holder 10 in 120 ticks; unit: the exact `TFFFFFTFFFFFT` schedule and holder 10 at ticks 0, 11, 22) |
+| impulse modifier (`:75-102`, `RSOutput.java:195-207`) | `tested` (AP: lamp held lit after the input fell, expired, retriggered on a new edge and dropped at once when disabled; unit: duration, no rearm on a held input, plain without impulse) |
+| counter/timer/impulse settings and their readout | `tested` (AP: `/xnet counter`, `/xnet timer`, `/xnet impulse`, `/xnet impulseduration`, each quoted in `/xnet info`; unit: 14-field round trip and a 0.2.25 save) |
+| STATIC filter | carried (`apply` answers true) but not asserted in game this slice - recorded gap from 0.2.25 |
+| redstone gate on sensors/outputs (`checkRedstone`) | `not ported` (gap 6) |
+| remembered colour mask for chunk-unloaded sides (`:95`) | `not ported` (deviation: the port has no unloaded-chunk simulation; the mask is recomputed from loaded sensors) |
+| runtime state saved across a relaunch | `not ported` (deviation: the pin reverts a block-entity write inside a tick, so `LogicOutputState` lives in the session map and restarts on load; upstream saves `flipFlapState`/`lastInputTrue`/`countingCurrent`/`ticksCurrent`/`impulseRemaining` in NBT) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- The timer's period is `holder + 1` ticks, not `holder`: the check is `>=` *before* the increment, and the jar's `ticksCurrent` starts at `ticksHolder` (`RSOutput.java:34,41`), so a fresh timer fires at once and then every `holder + 1`. Odd but intended - the port reproduces it exactly instead of "fixing" the period.
+- A holder change fires once at once, because `setCountingHolder`/`setTicksHolder` set the current to the holder (`:149-157`) and the check is `>=`. The port reproduces it (the AP window settles and clears the catcher before counting).
+- `lastInputTrue` is shared by the latch, the counter and the impulse wrapper: switching filters keeps it, as the jar's single field does. The port keeps one field.
+- The impulse keeps counting down after its input falls and cannot be cut short by the filter turning false - that is the modifier's purpose, not a bug.
+
+Changelog (0.2.26, for the registry record):
+
+> **0.2.26 - the logic channel's stateful filters and impulse modifier.** A logic output now carries latch, counter and timer filters: the latch toggles on each rising edge of its input bit and holds its answer, the counter pulses every holder rising edges and the timer every holder ticks. The impulse modifier stretches a stateless filter's answer for its duration after the input falls. `/xnet counter`, `/xnet timer`, `/xnet impulse` and `/xnet impulseduration` set their fields, `/xnet info` shows them, and saves from 0.2.25 and older load unchanged. The redstone gates are still to come. Proven hosted: a latch held its 7 across the falling edge and flipped back on the second rising edge, a counter of 2 moved one stone on every second edge, a timer moved about twice the stone at holder 5 than at holder 10, an impulse held after its input fell until it ran out, and `SELFTEST=logicstate` inverted the latch check to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Redstonegate - the shared redstone gate (0.2.27)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 6:
+
+> the redstone gates
+
+Every connector entry, of every channel kind, now carries upstream's redstone
+mode and is gated on the redstone power reaching its connector:
+`DefaultChannelSettings.checkRedstone` (`rftoolsbase .../api/xnet/helper/DefaultChannelSettings.java:33-43`)
+over `RSMode` (`.../api/xnet/channels/RSMode.java:9-13`). Evidence: hosted run
+**50286828289** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=redstonegate`
+`EXIT:1`; ladder 96 tests, fmt/clippy/check/fits `EXIT:0`, package x2
+byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50286828289/`; the RED
+is run **50275189709** (`45` compile errors, ladder `EXIT:101`, e2e skipped) at
+`run-50275189709/`.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`OURS on main (status=ported): publish an Update, never an Add`).
+Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already
+at it (no recut). Delivered package at the gate: **0.2.26**, 164,354 B,
+sha256 `70a09e8d…8e9`. Registry re-checked with `gh`: `main` entry head
+**0.2.26** and **no open xnet PR**, so **0.2.27 is unused**.
+
+### The gate (upstream measured, file and line)
+
+Read from the clone at `4873d52` (`1.21_neo`, 1.21-7.0.10) and the pack jar's
+commit `559b1d9` (1.21-7.0.7); the `checkRedstone` call sites are the same at
+both (only line numbers shift). The rule itself is in the `rftoolsbase`
+dependency (clone `4088467`; the pack ships `rftoolsbase-1.21-6.0.11.jar`).
+
+| Rule | Upstream | Here |
+|---|---|---|
+| modes | `RSMode`: IGNORED, OFF, ON, PULSE (`RSMode.java:10-13`); the fresh connector is IGNORED (`AbstractConnectorSettings.DEFAULT_SETTINGS`) | `RsMode` with the same four names |
+| gate | `checkRedstone`: IGNORED true; OFF `powerLevel == 0`; ON `powerLevel != 0`; PULSE `prevPulse != pulseCounter` (then stores the counter) | `rs_gate(mode, power, pulse, prev) -> (open, next_prev)`, one call per entry per tick |
+| power | `ConnectorBlock.checkRedstone:175-180`: `world.getBestNeighborSignal(pos)` into the connector's cached `powerLevel` on neighbour change (`setPowerInput`, `ConnectorTileEntity:156-162`) | `external_power`: the live best-neighbour read with the connector's own emitting faces skipped (see the deviation below) |
+| pulse | `pulseCounter` rises on each 0 → >0 edge (`setPowerInput:156-162`), saved in the connector NBT (`:191,202`); `prevPulse` saved in the connector settings NBT (`AbstractConnectorSettings:246-258`) | `PulseCounter` (counter + last power) and per-entry `prevPulse` in the controller's session map, because a block-entity write inside a tick is reverted at this pin (the logic state precedent); both restart equal on load |
+| where | item extractor `:219` and destination `:355`; energy extractor `:113` and inserter `:180`; fluid extractor `:128` and destination `:238`; logic sensor `:101` and output `:124` | the same six call sites in `run_channel`/`move_up_to`/`run_energy_channel`/`run_fluid_channel`, plus the logic pass for sensors and outputs |
+| GUI | `AbstractEditorPanel.redstoneMode:321-339` offers Ignored/Off/On/Pulse per connector | `/xnet redstone <pos> <ch> <conn> <side> <ignored|off|on|pulse>`; the readout adds `, rs <mode>` when not ignored |
+
+Pin surface: the existing `block_signal` mirror and the `signal` read - no new
+hook, capability or block; the `machines` tier shape holds.
+
+**Deviation (the live read), measured:** a live `getBestNeighborSignal` at the
+connector also sees the connector's own output conducted back through the
+block it powers (a dropper is a solid conductor, and the connector answers
+direct signal too). The first e2e run with the plain live read
+(50284026294) failed exactly there: in OFF mode one source edge fired the
+dropper **three** times instead of one, because the gate closed on its own
+output and reopened when it fell. Upstream does not see this because it reads
+a cached `powerLevel` that the powered block's own state change (block flag 4)
+never refreshes. The port therefore skips the faces the connector emits on
+(`external_power`), which is the same external power the cache holds; recorded
+as a deviation from the literal read, not a jar defect.
+
+### Red -> green
+
+Baseline 0.2.26: **92 passed**. The four tests (`rs_gate` for all four modes
+and its consume, the rising-edge counter, the four settings kinds' round trip,
+and an older save per kind loading IGNORED with its filters intact) were
+written first, against the 0.2.26 sources, and dispatched hosted:
+
+- RED: run **50275189709** (head add067b) - `cargo test` `EXIT:101` with **45
+  compile errors** (`E0433` `RsMode`, `E0425` `rs_gate`, `E0599` the missing
+  `rs_mode`/`with_rs_mode`), `error: could not compile xnet (lib test) due to
+  45 previous errors`; e2e skipped by `needs: ladder`.
+- GREEN: run **50286828289** - **96 passed**, `EXIT:0`; fmt and clippy
+  `-D warnings` `EXIT:0`; package x2 byte-identical; `check`
+  `xnet 0.2.27 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`,
+  `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase AQ, quoted from run 50286828289 `e2e-human.log`, EXIT:0)
+
+Same AP fixture: the sensor's red bit follows the redstone block at 85,9; the
+output at 89,9 drives 7 through the dropper into the chest; the output
+connector's own redstone input is a redstone block at 89,8 (diagonal to the
+dropper, so it powers only the connector).
+
+```
+  chest holds 0     (ON gate, connector unpowered: the true sensor bit reached no output)
+  chest holds 1     (the redstone block powered the connector: the held 7 was one edge)
+  chest holds 2     (another sensor edge while the gate stayed open)
+  chest holds 2     (the block removed: the closed gate dropped the next edge)
+  chest holds 3     (OFF gate, unpowered: the edge passed)
+  chest holds 3     (OFF gate, powered: blocked)
+  chest holds 3     (PULSE consumed its pending count while the sensor was off)
+  chest holds 4     (PULSE: one edge when the connector rose)
+  chest holds 4     (no repeat while the power stayed on)
+  chest holds 5     (PULSE reopened on the next rising edge)
+  chest holds 6     (IGNORED, powered)
+  chest holds 7     (IGNORED, unpowered)
+```
+
+Counterfactual in the same run's inverted leg (`SELFTEST=redstonegate` demands
+the fire the closed gate must not produce):
+
+```
+FAIL: SELFTEST: the closed redstone gate still drove the output: the chest holds 0, expected 1 (selftest: must fail)
+EXIT:1
+```
+
+### Coverage for the redstone gate
+
+| Family in the jar | State |
+|---|---|
+| `RSMode.IGNORED` | `tested` (AQ: passed edges powered and unpowered) |
+| `RSMode.ON` | `tested` (AQ: suppressed with no power, then one edge per sensor edge while powered; `SELFTEST=redstonegate` inverts the suppression) |
+| `RSMode.OFF` | `tested` (AQ: passed unpowered, blocked powered) |
+| `RSMode.PULSE` | `tested` (AQ: one fire per rising edge, none while held, the pending count consumed once) |
+| the settings field, readout and command | `tested` (AQ: `expect_info` `rs on`, a refused mode word changes nothing; unit: four kinds round-trip and old saves load IGNORED) |
+| the gate on item/energy/fluid entries | `tested` by the shared rule and unit tests; the in-game leg gates a logic output (the same `checkRedstone` call) |
+| `context.matchColor` (per-connector colour mask) | `not ported` (the port's colour model is the logic channel's 16 bits) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- `PULSE` updates `prevPulse` on every check, so switching a connector's mode to pulse can fire once for a count accumulated while another mode ran. The port reproduces it (AQ consumes that pending pulse with the sensor off, so it drives nothing).
+- The gate is ANDed with `context.matchColor` upstream; that half is a connector colour model this port does not carry, recorded as a gap, not a redstone rule.
+- `OFF` means "works while unpowered", not "disable the connector": the jar's own naming, reproduced as read.
+
+Changelog (0.2.27, for the registry record):
+
+> **0.2.27 - the redstone gate.** Every connector entry, on every channel kind (item, energy, fluid, logic), now has the jar's redstone mode: `ignored`, `off` (works only while its connector is unpowered), `on` (only while powered) or `pulse` (once per rising edge). `/xnet redstone` sets it and `/xnet info` shows it; saves from 0.2.26 and older load unchanged with the gate ignored. The connector's own emitted signal is excluded from its gate input, so an output driving a block next to its connector does not gate on itself. Proven hosted: a closed ON gate kept a logic output dark despite a true sensor, powering the connector let each sensor edge through, OFF was the inverse, PULSE fired once per rising edge and IGNORED ignored the power, with `SELFTEST=redstonegate` inverted to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+Visual: screenshots read-open 2 frame(s), sha256 32f63568da3c6371bdbd41b78ffca4401bb868485ddad829fa77c02239cd4b08 (xnet-connectorscreen), 77b780b38d9bb9cca4bd169d050112c0f9d58f1cde43e5d5d70b6e9c2d48c467 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are run 50286828289's AD/AE screen legs: the connector screen with three grey and three green side slots after the west toggle (agreeing with the parsed `west=true` readout), and the controller screen with slot 0 = the configured channel-kind item and seven empty slots (agreeing with the parsed `menu slots[0..1]`). No frame exists for AQ: a chest count is machine state an identical-looking block cannot show, and the harness asserts no screenshot for it.
+
+CI: backend=groundbox (ROUTE_DECISION backend=groundbox kind=full runner_label=groundbox-2vcpu-ubuntu-2404); single backend: no other backend tried
+
+### Ladder (0.2.27), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 45 compile errors, `EXIT:101` - run 50275189709 |
+| runtime GREEN | **96 passed**, `EXIT:0` - run 50286828289 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 169,150 B - `package-manifest.txt` |
+| check | `xnet 0.2.27 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50286828289) |
+| selftest (redstonegate) | FAIL naming the closed gate's chest, `EXIT:1` - `e2e-selftest.log` (run 50286828289) |
+| gates | `check-slice.py xnet --strict`, `check-e2e-logs.py xnet --strict`, `check-skills.py --notes/--vision/--ci`, `verify-sdk-package.py xnet` - all exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.27**, **169,150 B**, sha256 `0c13b617eceda8089a31a3bc5a69825521b95aaf6b32aeded4181d4cd11a4b52`, no packed `Cargo.lock`; two builds byte-identical (`cmp`), check exit 0, fits `7ec3f5b made for`, packaged `src/runtime.rs` identical to the tree's. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified). Not published here; no registry entry or PR touched.
+
+## Next slice
+
+- **Family:** the item channel's extract-mode slot cursor - `ExtractMode.FIRST`/`RND`/`ORDER`
+  (`ItemConnectorSettings.getExtractMode`, the saved `extractIndices` map).
+- **Exact gap line:** `## Slice boundary and gaps` item 6: "`ExtractMode.RANDOM`/`ORDER`" (the
+  coverage row's `not ported` remainder).
+- **Why it fits the tier:** `machines` - the same item tick and saved settings; the cursor is
+  session state like the round-robin offset (a block-entity write inside the tick is reverted),
+  no new block, menu or capability.
+- **Gate first:** `getStartExtractIndex`/`rememberExtractIndex` in `ItemChannelSettings.java` and
+  the `extractIndices` codec, and the GUI's three modes.
+- **In-game assertion that proves it:** on the A fixture with one chest holding stone in two
+  slots, `ORDER` alternates the start slot so both drain where `FIRST` drains only slot 1, and
+  `RND` over many operations drains both, each parsed from the destination chest counts; a
+  `SELFTEST=extractmode` inversion keeps its `EXIT:1` in the log.
+
+## Extractmode - the item channel's extract-mode slot cursor (0.2.28)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 6:
+
+> `ExtractMode.RANDOM`/`ORDER`
+
+An item extractor now has the jar's three extract modes - `FIRST`, `RND` and
+`ORDER` - and remembers the slot cursor the last operation left. Evidence:
+hosted run **50439481644** (default e2e PASS + `EXIT:0`, inverted
+`SELFTEST=extractmode` `EXIT:1`; ladder 100 tests, fmt/clippy/check/fits
+`EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50439481644/`; the RED is
+run **50299343398** (38 compile errors, ladder `EXIT:101`, e2e skipped) at
+`run-50299343398/`.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`).
+Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already
+at it (no recut). Delivered package at the gate: **0.2.27**, 169,150 B,
+sha256 `0c13b617…4b52`. Registry re-checked with `gh`: `main` entry head
+**0.2.26** and one open PR **#2909** `Update xnet 0.2.27` (`submit/xnet-0.2.27`,
+opened 2026-12-18T12:14:28Z), so **0.2.28 is unused**. Jar re-derived:
+`ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, 520 entries,
+`ExtractMode.class` and `ItemChannelSettings.class` present; upstream clone
+`ports/_shared/upstream/xnet` at `559b1d9`.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream | Here |
+|---|---|---|
+| the three modes | `ExtractMode.java:12-15`: FIRST, RND, ORDER; a fresh connector is FIRST (`ItemConnectorSettings.java:49`) | `ExtractMode` with the same three names, default `First`, saved per entry |
+| start slot | `ItemChannelSettings.getStartExtractIndex:233-269`: FIRST -> 0; RND -> five random tries over all slots for a non-empty one, then one draw from the list of non-empty slots (0 when empty); ORDER -> the saved index | `start_extract_index`: the same three branches, the saved index wrapped by the handler size |
+| remember | `rememberExtractIndex:151-155`, called after every extractor operation as `(idx + 1) % slots` (`:226-228`) | the cursor is written after every operation (success, refusal, energy stop, none) as `(last + 1) % slots` |
+| saved state | `extractIndices` is a channel field, saved as the `extidx` id/index list in the channel CODEC (`:59-108`) | the *mode* is saved per entry; the cursor lives in the controller's session map, because a block-entity write inside its own tick is reverted at this pin (the round-robin offset precedent, `## Slice boundary and gaps` slice 2) |
+| the scan | `fetchItem:410-444` walks `i % slots` from the start for `slots` steps | `slot_walk(start, slots)`, the same wrapped order |
+| the GUI | `ItemConnectorSettings.java:195` `translatableChoices(TAG_EXTRACT, extractMode, ExtractMode.values())` | `/xnet extractmode <pos> <ch> <conn> <side> <first\|rnd\|order>`; the screen is the recorded screen gap |
+| the RNG | `java.util.Random` (`:239`) | `next_random` SplitMix64 seeded from the connector's position: a recorded deviation (a run is reproducible instead of truly random; the contract that every non-empty slot is reachable is unit-proven) |
+
+Pin surface: the existing item tick, the per-entry settings and the session map - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.27: **96 passed**. The four tests
+(`extract_modes_are_named_and_round_trip_through_a_save`,
+`the_extract_start_follows_first_order_and_rnd`,
+`the_extract_walk_visits_every_slot_once_from_its_start`,
+`rnd_draws_reach_both_full_slots_within_a_window`) were written first against the
+0.2.27 sources and dispatched hosted:
+
+- RED: run **50299343398** (head 5fc132a) - fmt `EXIT:0`, `cargo test`
+  `EXIT:101` with **38 compile errors** (`E0433` `ExtractMode`, `E0425`
+  `start_extract_index`/`slot_walk`/`next_random`/`extract_seed`, `E0599` the
+  missing `with_extract_mode`/`extract_mode`), `error: could not compile xnet
+  (lib test) due to 38 previous errors`; e2e skipped by `needs: ladder`.
+- GREEN: run **50436493850** - **100 passed**, `EXIT:0`; fmt and clippy
+  `-D warnings` `EXIT:0`; package x2 byte-identical; check `EXIT:0`, fits
+  `EXIT:0`. The first hosted attempt of the implementation (**50435316931**)
+  failed clippy `explicit_auto_deref` at `runtime.rs:917:57`/`918:37`; fixed to
+  `ExtractMode::named(mode)` and re-run.
+- The final run **50439481644** re-ran the same bytes with the extract-mode
+  inversion (`selftest_name=extractmode`).
+
+### In game (phase AR, quoted from run 50439481644 `e2e-human.log`, EXIT:0)
+
+```
+  source slots before FIRST: 63 / 64
+  FIRST after 100 ticks: 53 / 64 (the second slot must be untouched)
+  ORDER window: slot 0 lost 5, slot 1 lost 5
+  RND window: 21 item(s) reached the destination, source slots 59 / 48
+```
+
+FIRST drained ten operations from slot 0 and left slot 1 at 64. ORDER
+alternated from the cursor the FIRST window left (slot 1), so both slots lost
+5 in the next 100 ticks. RND over twenty operations picked both slots (slot 0
+lost 5, slot 1 lost 16 - both non-empty starts - and 21 items reached the
+destination). Every number is parsed from `ctl container` slot counts.
+
+Counterfactual in the same run's inverted leg (`SELFTEST=extractmode` demands
+that ORDER left the second slot untouched):
+
+```
+FAIL: SELFTEST: ORDER drained the second slot by 5 items, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 f8098ebb00364d09727ba00902ff3d926d9c3b334f736a08d834f94fa5b8dfd3 (xnet-connectorscreen), db2ef5133d520f22192ec482da564086ff9ec42c6d7b6753f8a0cdc1de955a06 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are the AD/AE screen legs of the same run: the connector screen
+with three grey and three green side slots after the west toggle (agreeing with
+the parsed `west=true` readout, which also shows `single, xm rnd`), and the
+controller screen with slot 0 = the configured channel-kind item and seven
+empty slots (agreeing with the parsed `menu slots[0..1]`). No frame exists for
+AR: chest slot counts are machine state an identical-looking chest cannot show,
+and the harness asserts no screenshot for it.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend: no other backend tried
+
+(Routing history on this tree, none of it a recorded verdict: Groundbox runs
+50302219085 and 50303177172 failed at `fmt --check` on the pre-fix bytes,
+50304049797 was cancelled after 5h55 queued, and Sengi run 50369756379 queued
+7h45 with no runner (Sengi credits exhausted) and was cancelled. Both recorded
+runs above are GitHub-hosted `ubuntu-24.04`.)
+
+### Coverage for the extract-mode cursor
+
+| Family in the jar | State |
+|---|---|
+| `ExtractMode.FIRST` | `tested` (AR: slot 1 stayed 64 through the FIRST window; unit: start 0 ignores the remembered cursor) |
+| `ExtractMode.ORDER` | `tested` (AR: both slots drained in the ORDER window; unit: the remembered start and its wrap past a shrunken handler) |
+| `ExtractMode.RND` | `tested` (AR: both slots picked over twenty operations; unit: a first-try hit, five misses then the non-empty list, an empty handler drawing exactly five times) |
+| `extractIndices` saved across a relaunch | `not ported` (deviation: the cursor is session state and restarts at 0, because a block-entity write inside the tick is reverted at this pin; the mode itself is saved) |
+| the `extidx` channel CODEC | `not ported` (same deviation - there is no saved cursor to encode) |
+| the GUI's three choices | command `/xnet extractmode`; the screen is the recorded screen gap |
+| `java.util.Random` | deviation: SplitMix64 seeded from the connector position (reproducible; every non-empty slot is reachable, unit-proven) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- `getStartExtractIndex` returns the raw saved index and `fetchItem` wraps it
+  with `i % slots`; the port wraps it in `start_extract_index` - the same
+  effective start.
+- RND draws five times even when the handler is empty and only then answers 0;
+  reproduced (the unit test pins exactly five draws).
+- ORDER's index is saved after every operation in every mode (`:226-228`), so
+  switching to ORDER continues from the last operation - the port writes the
+  cursor on every path too.
+- A stock-blocked operation (`count` reached) leaves a slightly different
+  remembered index than upstream's early `return startIdx`
+  (`tickItemHandler:275-279`): the port's scan advances past the last
+  candidate. Both are modulo the handler and the next ORDER scan wraps every
+  slot once, so the difference only reorders the scan, never what can move;
+  recorded rather than "fixed".
+
+Changelog (0.2.28, for the registry record):
+
+> **0.2.28 - the item channel's extract-mode slot cursor.** An item extractor now has the jar's three extract modes: `first` always starts at its first slot, `order` starts where its last operation left the cursor so a source with several full slots drains round-robin, and `rnd` starts at a random non-empty slot. `/xnet extractmode` sets it and `/xnet info` shows `, xm <mode>` when it is not `first`; saves from 0.2.27 and older load unchanged with `first`. Proven hosted: FIRST drained only the first of two full source slots, ORDER drained both, RND drained both over twenty operations, and `SELFTEST=extractmode` inverted the ORDER check to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the item filter's matching toggles - `tagsMode`, `metaMode` and
+  `componentMode` (`ItemConnectorSettings.getMatcher:223-248`).
+- **Exact gap line:** `## Slice boundary and gaps` item 6's remainder: "the
+  tag/meta/component filter toggles".
+- **Why it fits the tier:** `machines` - the same item tick and saved
+  per-entry filter; no new block, menu or capability.
+- **Gate first:** `getMatcher`'s three flags and how each widens or narrows a
+  ghost slot's match, and what the pin exposes for a stack's tags and
+  components.
+- **In-game assertion that proves it:** on the A fixture, a filter holding
+  `minecraft:oak_planks` with `tagsMode` on drains oak and birch (both
+  `#minecraft:planks`) into the destination while stone stays, and with it off
+  only oak drains; counted from the destination chest; `SELFTEST=filtermode`
+  inverts one of the two counts and keeps its `EXIT:1` in the log.
+
+## Filtermode - the item filter's matching toggles (0.2.29)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 6:
+
+> the tag/meta/component filter toggles
+
+The item filter now carries the jar's three matching toggles - `tagsMode`,
+`metaMode` and `componentMode` (the screen's "Tags", "Meta" and "NBT") - so a
+filter can match a stack by shared item tags, by damage or by its whole
+component patch, not only by item id. Evidence: hosted run **50455792863**
+(default e2e PASS + `EXIT:0`, inverted `SELFTEST=filtermode` `EXIT:1`; ladder
+103 tests, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored
+at `ports/_shared/evidence/github-actions-probes/xnet/run-50455792863/`; the
+RED is run **50448541330** (23 compile errors, ladder `EXIT:101`, e2e skipped)
+at `run-50448541330/`.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`).
+Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already
+at it (no recut). Delivered package at the gate: **0.2.28**, 173,743 B,
+sha256 `fb6ccd64…9b5d`. Registry re-checked with `gh`: `main` entry head
+**0.2.26** and one open PR **#2909** `Update xnet 0.2.28` (`submit/xnet-0.2.27`,
+opened 2026-12-18T12:14:28Z, updated 2026-12-19T04:59:42Z), so **0.2.29 is unused**.
+Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B,
+sha256 `0f393a4b…9d80`, 520 entries, `ItemFilterCache.class` (3,215 B),
+`ItemConnectorSettings.class` and `ItemChannelSettings.class` present; upstream
+clone `ports/_shared/upstream/xnet` at `559b1d9`.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream | Here |
+|---|---|---|
+| tags | `ItemFilterCache` constructor builds `tagMatches` from every filter item's tags; `match:34-51`: a tagged stack matches when its tags intersect it, a tagless stack falls back to `itemMatches` | `ItemSettings::matches` with `FilterStack::tags` and the caller's `filter_tags` union; `Tags::item_tags` is the pin's item-tag read |
+| meta | `itemMatches:54-77`: with `metaMode`, a filter entry whose `getDamageValue` differs is skipped | `meta_mode`: an entry requires `stack.damage == 0` (a filter entry is an id, i.e. a fresh stack) |
+| components | the same loop with `ItemStack.isSameItemSameComponents` under `componentMode` | `component_mode`: an entry requires `!stack.custom_components` (`ItemStack::same_components` against `ItemStack::of(item)`) |
+| blacklist | `return match != blacklistMode` | `matched != self.blacklist`, after the tag branch |
+| saved fields and GUI | the three booleans in the connector's codec (`:70-72,105-107`) and the three toggle buttons (`:201-203`) | three saved fields after the extract mode (`on`/`off`), `/xnet filtermode <pos> <ch> <conn> <side> <tags\|meta\|nbt> <on\|off>`, readout `, tags`/`, meta`/`, nbt` |
+
+Pin surface: `Host::tags()` (`Tags::item_tags`, `Tags::name`), `ItemStack::of`,
+`damage`, `same_components` and the existing per-entry settings - no new hook,
+capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.28: **100 passed**. The three tests
+(`the_filter_matching_toggles_round_trip_and_old_saves_still_load`,
+`a_tags_filter_matches_a_shared_tag_and_falls_back_on_a_tagless_stack`,
+`meta_and_component_matching_narrow_a_filter`) were written first against the
+0.2.28 sources (the delivered package's `src/runtime.rs` + the new tests) and
+dispatched hosted:
+
+- RED: run **50448541330** (head a3a3d23) - fmt `EXIT:0`, `cargo test`
+  `EXIT:101` with **23 compile errors** (`E0599` the missing
+  `with_tags_mode`/`tags_mode`/`meta_mode`/`component_mode`, `E0061` the
+  `matches` arity, `E0425`/`E0433` the missing helpers), `error: could not
+  compile xnet (lib test) due to 23 previous errors`; e2e skipped by
+  `needs: ladder`. A first red attempt **50448132994** stopped at
+  `fmt --check` (two hunks in the new tests), fixed and re-dispatched - the
+  same precedent as 0.2.26's fmt-first red.
+- GREEN: run **50455792863** - **103 passed**, `EXIT:0`; fmt and clippy
+  `-D warnings` `EXIT:0`; package x2 byte-identical; check
+  `xnet 0.2.29 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`,
+  `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+- Two intermediate runs are preserved, both honest iterations of the green
+  code, not of the rule: **50450229932** failed `fmt --check` (three hunks:
+  the import wrap, the toggle tuple and one test assert), and
+  **50451965390** was ladder-green with the e2e failing at
+  `FAIL: expected /xnet info to say 'filter minecraft:diamond_pickaxe, meta'`
+  because the harness had left the oak entry in the filter - fixed by
+  clearing it before the pickaxe legs (`cd87a4f`).
+
+### In game (phase AS, quoted from run 50455792863 `e2e-human.log`, EXIT:0)
+
+```
+  tags off: oak 4, birch 0, stone 0
+  tags on: oak 0, birch 11, stone 0
+  damaged pickaxe, meta off: destination 1
+  damaged pickaxe, meta on: destination 0
+  damaged pickaxe, nbt on: destination 0
+  fresh pickaxe, nbt on: destination 1
+```
+
+With tags matching off, a filter naming oak planks drained the four oak and no
+birch; with it on, birch (same `#minecraft:planks`) drained while stone stayed in
+the source. A damaged pickaxe (`{components:{"minecraft:damage":5}}` written into
+the chest with `data merge`) moved under a plain filter, was refused under
+metadata matching (damage 5 vs the filter's fresh 0) and under NBT matching (its
+component patch differs), while a fresh pickaxe passed the same NBT filter. Every
+number is parsed from a chest (`ctl container`).
+
+Counterfactual in the same run's inverted leg (`SELFTEST=filtermode` demands the
+tags filter left birch untouched):
+
+```
+FAIL: SELFTEST: the tags filter drained 11 birch planks, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 46fceeb656ffd8ccf8ac70ca28ff04911e877cad8c3a7a5f2da0b658143ff670 (xnet-connectorscreen), 3a53658b4aa26ef26c87d4ef2d0c3ce62e2c71a7b105c8774aed94eadcc21002 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are the AD/AE screen legs of the same run: the connector screen
+with three grey and three green side slots after the west toggle (agreeing with
+the parsed `west=true` readout), and the controller screen with slot 0 = the
+configured channel-kind item and seven empty slots (agreeing with the parsed
+`menu slots[0..1]`). No frame exists for AS: chest counts are machine state an
+identical-looking chest cannot show, and the harness asserts no screenshot for
+it.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+(Route at the push: `ROUTE_BACKEND=github`, `ROUTE_RUNNER_LABEL=ubuntu-24.04`,
+`ROUTE_RATIONALE=GH queued: GH unavailable: circuit-open: queue-stalled
+backend=github run=50447946210 status=queued age=1828s (circuit cooldown 1156s
+remaining); Cloudflare ineligible (platform boundary: cannot run cargo
+ladder/Minecraft e2e); Sengi unavailable (sengi health: credits-exhausted …);
+Groundbox at capacity (active 2/10; queued 2); CircleCI token invalid/suspended`.
+The run itself was push-triggered on the branch and ran GitHub-hosted
+`ubuntu-24.04`; no other backend was tried.)
+
+### Ladder (0.2.29), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 23 compile errors, `EXIT:101` - run 50448541330 |
+| runtime GREEN | **103 passed**, `EXIT:0` - run 50455792863 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 177,407 B - `package-manifest.txt` |
+| check | `xnet 0.2.29 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50455792863) |
+| selftest (filtermode) | FAIL naming the drained birch, `EXIT:1` - `e2e-selftest.log` (run 50455792863) |
+| gates | `check-slice.py xnet --strict`, `check-e2e-logs.py xnet --strict`, `check-skills.py --notes/--vision/--ci`, `verify-sdk-package.py xnet` - all exit 0 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.29**, **177,407 B**, sha256
+`e9f4497542ca1bf6c1aab4382972b7f5619e3eef7aefab4422aed0a75269dd06`, 164 entries,
+no packed `Cargo.lock`; two builds byte-identical (`cmp`), check exit 0, fits
+`7ec3f5b made for`, packaged `src/runtime.rs` sha256 `636044e9…856e` identical
+to the tree's. Deployed to the port root by `gh-slice.sh mirror` (hosted
+manifest sha verified). Not published here; no registry entry or PR touched.
+
+### Coverage for the matching toggles
+
+| Family in the jar | State |
+|---|---|
+| `tagsMode` | `tested` (AS: tags off drained oak only; on drained birch while stone stayed; unit: shared tag, unshared tag, tagless fallback, blacklist inversion) |
+| `metaMode` | `tested` (AS: a damaged pickaxe moved with it off and stayed with it on; unit: worn vs pristine) |
+| `componentMode` (NBT) | `tested` (AS: the damaged pickaxe stayed while a fresh one moved; unit: modified vs pristine) |
+| `blacklist` interaction with the tag branch | `tested` (unit: the tag answer is inverted; A3's blacklist leg in game) |
+| saved fields, readout and command, older save | `tested` (AS readouts `, tags`/`, meta`/`, nbt`; unit: round trip and a 0.2.28 save loads all off with its filter intact) |
+| the indexed filter (`filterIndex`, `getIndexFilterMatcher`) | `tested` (0.2.30 AT: index 1 drained the controller's slot-1 item while the entry's list was empty, index 2 the other item, the entry filter ORed with the index, an empty slot matched nothing; `SELFTEST=filterindex` inverted `EXIT:1`, see `## Filterindex`) |
+| the three toggle buttons | command `/xnet filtermode`; the screen is the recorded screen gap |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- In tags mode a tagged stack matches only by shared tags (an exact id with no
+  shared tag is refused) and a tagless stack falls back to `itemMatches` -
+  reproduced exactly, odd but as written.
+- The blacklist XOR applies after tag matching, so a blacklist with tags on
+  accepts a stack sharing no tag - reproduced.
+- `metaMode` and `componentMode` compare against the filter's fresh stack, so
+  they can only refuse damaged/modified stacks. That is a limit of the port's
+  id-only filter entries (the screen's ghost slots can hold a damaged stack),
+  recorded below, not a jar defect.
+
+### Limits this slice adds
+
+- The filter entries are item ids, so metadata/NBT matching compare against a
+  fresh stack (damage 0, default components); a filter for a *damaged* stack is
+  not expressible without the screen's ghost slots.
+- Item tags are resolved per match (the SDK advises caching `item_tags`, which
+  walks every item tag per call); fine at this port's scale, a cache is the
+  next step if a network gets busy.
+
+Changelog (0.2.29, for the registry record):
+
+> **0.2.29 - the item filter's matching toggles.** A connector's item filter now has the jar's Tags, Meta and NBT matching: with Tags on, a stack matches when it shares an item tag with a filter entry (oak planks then also take birch); Meta also compares a stack's damage and NBT its whole component patch, so a damaged pickaxe is refused by a filter naming a fresh one. `/xnet filtermode` sets each toggle and `/xnet info` shows `, tags`/`, meta`/`, nbt`; saves from 0.2.28 and older load unchanged with all three off. Proven hosted: a tags filter drained birch while stone stayed, metadata and NBT each refused a damaged pickaxe a plain filter took, a fresh pickaxe passed, and `SELFTEST=filtermode` inverted the tags check to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the item channel's `filterIndex` indexed filter - `ItemConnectorSettings.getIndexFilterMatcher` (`:251-258`) over the controller's indexed filters (`IControllerContext.getIndexedFilter`), one of the filter's remaining GUI fields.
+- **Exact gap line:** `## Slice boundary and gaps` item 6 and the coverage row above: `the indexed filter (filterIndex, getIndexFilterMatcher)` `not ported`.
+- **Why it fits the tier:** `machines` - the same item tick and saved per-entry filter; the indexed filter is one saved index plus the controller's own filter table, no new block, menu or capability.
+- **Gate first:** `getIndexFilterMatcher` and how `filterIndex` is saved (`ItemConnectorSettings` codec), and what `IControllerContext.getIndexedFilter` reads on the controller (where the indexed filter list lives and how the screen fills it).
+- **In-game assertion that proves it:** on the A fixture, a filter entry set to index 1 drains the item the controller's index-1 filter names even though the entry's own ghost list is empty, while index 0 drains the other item, counted from the destination chest; `SELFTEST=filterindex` inverts one count and keeps its `EXIT:1` in the log.
+
+## Filterindex - the item channel's indexed filter (0.2.30)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 6 and the Filtermode section's coverage row:
+
+> the indexed filter (`filterIndex`, `getIndexFilterMatcher`) - `not ported` (a separate field; the screen is gap 3)
+
+The item entry now carries the jar's `filterIndex`: it matches what one of the controller's four
+indexed filter slots holds, ORed with its own filter list (alone when that list is empty). The
+controller's slots - upstream's four filter module slots - are saved id lists set with
+`/xnet indexfilter`. Evidence: hosted run **50483667960** (default e2e PASS + `EXIT:0`, inverted
+`SELFTEST=filterindex` `EXIT:1`; ladder 108 tests, fmt/clippy/check/fits `EXIT:0`, package x2
+byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50483667960/`. The RED is run
+**50464559652** (14 compile errors, ladder `EXIT:101`, e2e skipped by `needs: ladder`) at
+`run-50464559652/`; a first red attempt **50463046468** stopped at `fmt --check` (one hunk in the
+new tests), fixed and re-dispatched - the same precedent as 0.2.26's and 0.2.29's fmt-first reds.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never
+an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it
+(no recut). Delivered package at the gate: **0.2.29**, 177,407 B, sha256 `e9f44975…dd06`.
+Registry re-checked with `gh`: `main` entry head **0.2.26** and one open PR **#2909**
+`Update xnet 0.2.29` (`submit/xnet-0.2.27`, opened 2026-12-18T12:14:28Z, updated
+2026-12-19T07:44:36Z), so **0.2.30 is unused**. Jar re-derived:
+`ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`, 520 entries,
+`ItemConnectorSettings.class` (26,967 B), `ItemChannelSettings.class` (26,088 B),
+`TileEntityController.class` (59,450 B) and `ItemFilterCache.class` (3,215 B) present. Upstream
+clone `ports/_shared/upstream/xnet` at `559b1d9` (version `1.21-7.0.7`); the parent's
+`FilterModuleItem`/`FilterModuleCache` read at `ports/_shared/upstream/rftoolsbase`.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the saved index | `ItemConnectorSettings.java:61` `filterIndex = -1`; codec `:69,78-84,104,113-119`; NBT `:350,378-380` (`TAG_FILTER_INDEX`, `safeIntOrValue(idx, -1)`) | `ItemSettings::filter_index` (i32, `-1` off), saved after the matching toggles as `-` or a number |
+| the index matcher | `getIndexFilterMatcher:251-258`: `-1` -> null; else `s -> context.getIndexedFilter(filterIndex-1).test(s)` | `runtime::indexed_filter_for(settings, table)`: `None` when off; the slot's list (empty for an out-of-range index or an empty slot) otherwise |
+| the controller's slots | `TileEntityController.java:101` `FILTER_SLOTS = 4`; `:158-171` `getIndexedFilter(idx)`: out of range -> `s -> false`; a `FilterModuleItem` slot -> its cache, else `s -> false` | `Controller`'s four saved id lists (`filter0..filter3` in the block entity); an empty slot or an out-of-range index matches nothing |
+| the module's cache | `FilterModuleCache` (rftoolsbase): the module's own stacks, tags, blacklist and damage/component modes | reduced to an item-id whitelist per slot (the port's filter entries are ids throughout); recorded under limits |
+| the combination | `getMatcher:223-248`: own list empty -> the index matcher or accept-all; else `indexMatcher.test(s) \|\| ownCache.match(s)` | `ItemSettings::matches_with_index`: the same OR; the blacklist stays inside the own-filter branch |
+| the count's matcher | `ItemChannelSettings:274,356-357` count through the same matcher | `count_matching` takes the resolved index list too |
+| the GUI field | `:216-219` the Off/1/2/3/4 choice; `:286` `getFilterIndex` | `/xnet filterindex` on the entry, `/xnet indexfilter` on the slots; readout `, idx N` and `indexed filter N: …` |
+
+Pin surface: the existing per-entry settings, `Tags`/`ItemStack` reads and the block-entity
+compound - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.29: **103 passed**. Five tests were written first against the 0.2.29 sources and
+dispatched hosted:
+
+- `the_filter_index_round_trips_and_old_saves_still_load`
+- `an_indexed_filter_stands_alone_when_the_entry_filter_is_empty`
+- `an_indexed_filter_widens_a_nonempty_entry_filter`
+- `an_indexed_filter_out_of_range_matches_nothing`
+- `the_indexed_filter_table_reads_the_slot_the_entry_names`
+
+RED: run **50464559652** (head `907317d`) - `fmt EXIT:0`, `cargo test EXIT:101` with **14 compile
+errors** (`E0599` the missing `with_filter_index`/`filter_index`/`matches_with_index`/
+`with_indexed_filter`, `E0425` the missing `indexed_filter_for`/`INDEXED_FILTER_SLOTS`), `error:
+could not compile xnet (lib test) due to 14 previous errors`; e2e skipped by `needs: ladder`.
+
+GREEN: run **50483667960** - **108 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.30 (native-mod, format
+native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+Intermediate runs are preserved, each an honest iteration: **50466133701** and
+**50467057735** were ladder-red (fmt hunks; then one `E0277` `can't compare &str with str` in
+the new save loader, fixed per rustc's own suggestion), **50467663194** had a fully green ladder
+and failed the e2e at the parent-dependent controller recipe (the hosted single-repo workspace has
+no `ports/rftoolsbase`, which the older branch workflow used to check out), **50473481790** failed
+the same recipe after the parent gate (the router/wireless/proxy recipes also need the parent's
+`machine_frame`) and **50475717177** failed on `#c:ender_pearls`/`#c:glass_blocks`, convention tags
+no mod declared in a parent-less game, and **50479764563** a fully green run whose package still
+carried the branch's stale `README.md` (`prepare` copies no root documents; `verify-sdk-package`
+refused the packed README) - the final run **50483667960** re-cut it after the slice README was
+pushed to the branch.
+
+### In game (phase AT, quoted from run 50483667960 `e2e-human.log`, EXIT:0)
+
+```
+  index 1 (stone): destination stone 11, dirt 0
+  index 2 (dirt): destination dirt 11, stone 11
+  own dirt filter + index 1 (stone in source): destination stone 11
+  own dirt filter + index 1 (dirt in source): destination dirt 10
+  index 4 (empty slot): destination stone 0, dirt 0
+```
+
+The controller's slot 1 named stone and its slot 2 dirt (`indexed filter 1: minecraft:stone`,
+`indexed filter 2: minecraft:dirt` in the readout); the entry's own list was empty, and with
+`idx 1` it drained 11 stone and no dirt, with `idx 2` 11 dirt and no further stone. With the
+entry's own filter naming dirt and `idx 1` still stone, each item drained on its own window
+(11/10): the OR. With `idx 4` (an empty slot) nothing moved. Every number is parsed from the
+destination chest (`ctl container`).
+
+Counterfactual in the same run's inverted leg (`SELFTEST=filterindex` demands the indexed filter
+drained no stone):
+
+```
+FAIL: SELFTEST: the indexed filter drained 10 stone, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 5f4bde494619cd28c51aa5815f96c2540523b6e42d76aaf305528c7320df8275 (xnet-connectorscreen), 770d88d01b9e415e49b6f877f418a100d35ae7e30c3357fd3597f62e339eca34 (xnet-screens), verdict recorded, PNGs deleted
+
+The two frames are the AD/AE screen legs of the same run: the connector screen with three grey
+and three green side slots after the west toggle (agreeing with the parsed `west=true` and
+`slot4=minecraft:lime_dye`), and the controller screen with slot 0 = the configured channel-kind
+item and seven empty slots (agreeing with `menu slots[0..1]: xnet:connector_blue none`). No frame
+exists for AT: chest counts are machine state an identical-looking chest cannot show, and the
+harness asserts no screenshot for it.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+(Route at the dispatch: `ROUTE_BACKEND=github`, `ROUTE_KIND=full`, `ROUTE_RUNNER_LABEL=ubuntu-24.04`,
+`ROUTE_RATIONALE=GH queued: … Sengi unavailable (sengi health: credits-exhausted …); Groundbox at
+capacity (active 7/10; queued 2); CircleCI token invalid/suspended`. The run was a manual
+`gh workflow run` with `-f selftest_name=filterindex` because `gh-slice.sh dispatch` does not
+forward that input; the push twin was cancelled by the workflow's concurrency group, as the
+pipeline doc expects.)
+
+### Ladder (0.2.30), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 14 compile errors, `EXIT:101` - run 50464559652 |
+| runtime GREEN | **108 passed**, `EXIT:0` - run 50483667960 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 181,211 B - `package-manifest.txt` |
+| check | `xnet 0.2.30 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50483667960) |
+| selftest (filterindex) | FAIL naming the drained stone, `EXIT:1` - `e2e-selftest.log` (run 50483667960) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.30**, **181,211 B**, sha256
+`05696652369786acede5b05edfbea750e3fe7f013a227dfecf94097b7df747b4`, two builds byte-identical
+(`cmp`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror`
+(hosted manifest sha verified). Not published here; no registry entry or PR touched.
+
+### Coverage for the indexed filter
+
+| Family in the jar | State |
+|---|---|
+| `filterIndex` saved, readout and command, older saves | `tested` (AT readouts `, idx 1`/`, idx 2`; unit: round trip and a 0.2.29 save loads off with its filter intact) |
+| `getIndexFilterMatcher` alone (empty entry list) | `tested` (AT: index 1 drained stone only, index 2 dirt only; unit: match and no-match) |
+| OR with the entry's own `ItemFilterCache` | `tested` (AT: dirt filter + stone index drained each on its own window; unit: both directions) |
+| `getIndexedFilter` out of range / empty slot | `tested` (AT: index 4 moved nothing; unit: empty slice, matches nothing) |
+| the controller's four slots | `tested` (AT: `/xnet indexfilter` set slots 1-2, readout lines; unit: slot resolution) |
+| `countItems` through the combined matcher | `tested` by construction (unit path shares `matches_with_index`); no in-game count leg with an index |
+| the module's own tags/blacklist/damage/component modes | `not ported` (the port's indexed entries are id lists; the screen's ghost slots are gap 3) |
+| the filter module items and the controller filter slots as a container | `not ported` (the slots are saved id lists; the module item is parent content not in this package) |
+
+### Upstream defect fixed (this slice)
+
+5. **The recipes name `#c:ender_pearls` and `#c:glass_blocks`, which no mod declared at this pin**
+   (the same class as the four tags slice 2 declared). A parent-less game could not craft the
+   advanced connectors, the antenna dish or the facades; the parent package happened to supply
+   them in the two-package runs. Fixed by declaring both in this package with their complete
+   vanilla members (`c:ender_pearls` = ender pearl; `c:glass_blocks` = glass, tinted glass and the
+   16 stained glass). A user would notice nothing but recipes that never matched without
+   rftoolsbase.
+
+### Harness fixes (not upstream defects)
+
+- **F1's delta race (0.2.30):** the destination baseline was read *after* the source refill, so an
+  operation completing in between made the delta read 0 with the source already drained (run
+  50470603211). The baseline is now read before the refill - the destination is fed only by this
+  channel and the source is empty until then, so the delta is exact; the poll loop is unchanged.
+- **The parent-dependent recipe legs:** the hosted single-repo workspace carries no
+  `ports/rftoolsbase` (an older branch workflow checked sibling repos out; the current template
+  does not). `tools/e2e.sh` now exports `PARENT_OK`, `tools/craft_check.py` skips exactly the
+  recipes that need the parent's `machine_frame` and says so, and the PASS line claims only what
+  ran.
+
+### Limits this slice adds
+
+- The controller's indexed filter slots are saved id lists, not the filter module items the jar
+  puts there: the module's own tag/damage/component/blacklist modes are not carried. A slot is a
+  whitelist of item ids.
+- `/xnet indexfilter` adds one id per call and `-` clears the slot; the controller screen's filter
+  slots (gap 3) are still the full editor upstream has.
+- `filter_index` is stored unclamped, as upstream's `safeIntOrValue`; the readout shows whatever a
+  save holds, and only the four slots can match.
+
+Changelog (0.2.30, for the registry record):
+
+> **0.2.30 - the item channel's indexed filter.** An item connector can now name one of the
+> controller's four indexed filters (`filterIndex`); it matches when the stack passes that
+> filter, ORed with the connector's own filter list (alone when that list is empty), and an
+> empty or out-of-range slot matches nothing. `/xnet indexfilter` sets the controller's slots and
+> `/xnet filterindex` sets an entry's index; `/xnet info` shows `, idx N` and the controller's
+> `indexed filter N: …`. Also declares the `c:ender_pearls` and `c:glass_blocks` convention tags
+> its recipes name. Proven hosted: index 1 drained only the item its controller slot named while
+> the entry list was empty, index 2 the other, both directions of the OR, an empty slot matched
+> nothing, and `SELFTEST=filterindex` inverted the stone count to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the connector colour mask (`context.matchColor`), the other half of `checkRedstone` - `TileEntityController.matchColor:261-264` tests an entry's four colour bits against the controller's saved `CONTROLLER_DATA.colors` (`(colors & colorMask) == colorMask`).
+- **Exact gap line:** the global coverage table's `connector colour mask (context.matchColor, the other half of checkRedstone)` `not ported` row.
+- **Why it fits the tier:** `machines` - two saved bitmasks (one on the controller, one per entry) and one gate in the existing tick; no new block, menu or capability.
+- **Gate first:** how `colors` is saved and set (`ControllerData`, the controller GUI's colour toggles), how an entry's `TAG_COLOR0..3` are saved, and where `checkRedstone` calls `matchColor` for each channel kind.
+- **In-game assertion that proves it:** on the A fixture, the controller's colour mask set to red and two extractor entries demanding red and blue: only the red entry moves its item, counted from the destination chest; switching the controller's mask to blue moves the other, and `SELFTEST=colourmask` inverts one count and keeps its `EXIT:1` in the log.
+
+## Colormask - the connector colour mask (0.2.31)
+
+*Gap line closed*, from the global coverage table:
+
+> connector colour mask (`context.matchColor`, the other half of `checkRedstone`) - `not ported`
+> (the port's colour model is the logic channel's 16 bits, not per-connector colour0..3)
+
+The entry gate is now both halves of upstream's `checkRedstone`: the redstone half
+(`RSMode`, 0.2.27) AND `context.matchColor(settings.getColorsMask())`. Evidence: hosted run
+**50504454746** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=colourmask` `EXIT:1`; ladder
+112 tests, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50504454746/`. The RED is run
+**50496530117** (27 compile errors, ladder `EXIT:101`, e2e skipped by `needs: ladder`); a first
+red attempt **50495492819** stopped at `fmt --check` (four hunks in the new tests), fixed and
+re-dispatched - the 0.2.26/0.2.29/0.2.30 precedent.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never
+an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it
+(no recut). Delivered package at the gate: **0.2.30**, 181,211 B, sha256 `05696652…47b4`.
+Registry re-checked with `gh`: `main` entry head **0.2.26** and one open PR **#2909**
+`Update xnet 0.2.30` (`submit/xnet-0.2.27`), so **0.2.31 is unused**. Jar re-derived:
+`ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`, 520 entries,
+`TileEntityController.class` (59,450 B), `ControllerData.class` (5,877 B) and
+`ItemConnectorSettings.class` (26,967 B) present. Upstream clone `ports/_shared/upstream/xnet` at
+`559b1d9` (version `1.21-7.0.7`) and the parent's API read at `ports/_shared/upstream/rftoolsbase`.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the colour model | `Color.java`: 16 colours, OFF = ordinal 0, the ordinal is the bit (`calculateColorsMask` ORs `1 << color.ordinal()` per non-OFF slot) | `LogicColour` (already the logic channel's 16 bits, same order) + `ColourMask` (four slots, `bits()` the OR of their bits) |
+| the entry's slots | `AbstractConnectorSettings`: `color0..color3` in `BaseSettings`, saved as `TAG_COLOR+"0..3"`; its GUI is `colorsGui` (four "Enable on color" selectors) | four saved colour words at the end of every entry's field list (`ColourMask::save`/`peel`), `/xnet enablecolor`, readout `, enable on red blue` |
+| the controller's mask | `TileEntityController.matchColor:261-264`: `(colors & colorMask) == colorMask`; `getColors:266-268` | `runtime::match_color` |
+| where the mask comes from | `tickServer:295-307`: `newcolors \|= channel.getChannelSettings().getColors()` over enabled channels, saved via `withColors` | `Controllers::derive_colour_mask` after each controller's channel pass: `runtime::controller_colors` over the channels' kinds and the logic channels' last-tick masks |
+| per-kind `getColors` | item `ItemChannelSettings:120-123` 0, energy `:76-79` 0, fluid `:340-343` 0, none `:79-82` 0; logic `LogicChannelSettings:78-96` the sensor bits (`colors \|= 1 << sensor.getOutputColor().ordinal()` when the gated sensor reads true), 0 when no sensor is chunk-loaded | `runtime::channel_colors` (only `Logic` answers) and the logic channel's existing `channel_logic_colors`, remembered in `Controllers::logic_colours` |
+| the gate | `DefaultChannelSettings.checkRedstone:32-48` (rftoolsbase): the redstone condition is computed first, then ANDed with `matchColor` | `rs_open`: the colour answer AND the redstone half; the pulse branch still observes the counter when the colour refuses, as upstream's order does |
+| the call sites | extractor and every inserter of item/energy/fluid, sensor and output of logic | the same seven `rs_open` call sites |
+
+Pin surface: the existing per-entry settings, the block-entity compound and the session state in
+`Controllers` - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.30: **108 passed**. Four tests were written first against the 0.2.30 sources and
+dispatched hosted:
+
+- `a_colour_mask_lights_the_bit_of_every_colour_it_names`
+- `an_entry_passes_the_controller_gate_only_with_all_its_colours`
+- `the_controller_mask_gathers_only_enabled_logic_channels`
+- `the_colour_slots_round_trip_in_every_channel_kind_and_old_saves_still_load`
+
+RED: run **50496530117** (head after the fmt fix) - `fmt EXIT:0`, `cargo test EXIT:101` with **27
+compile errors** (E0425 the missing `channel_colors`/`controller_colors`/`match_color`, E0433 the
+missing `ColourMask`, E0599 the missing `with_colour`/`colors` on the four settings types), `error:
+could not compile xnet (lib test) due to 27 previous errors`; e2e skipped by `needs: ladder`.
+
+GREEN: run **50504454746** - **112 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.31 (native-mod, format
+native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+Intermediate runs are preserved, each an honest iteration: **50495492819** (fmt, four hunks in the
+new tests), **50497999216** (fmt, three hunks in the new code), **50498579605** (two compile
+errors: a missing lifetime on `ColourMask::peel` and the `ColourMask` import), **50500403137** (one
+test expectation: two slots naming red listed it twice - `names()` now reads the bits, so a colour
+is listed once), **50503661541** (clippy `explicit_auto_deref` on `LogicColour::named(*word)`).
+
+### In game (phase AU, quoted from run 50504454746 `e2e-human.log`, EXIT:0)
+
+```
+  mask red: east destination stone 8, north destination stone 0
+  mask blue: east destination stone 8, north destination stone 13
+  mask none: east 8 -> 8, north 13 -> 13
+```
+
+The controller's derived mask was read from `/xnet info` at each step (`color mask red`, `color
+mask blue`, `color mask none`): the logic sensor over a 10-stone chest set the red bit (gt 5), so
+with the mask red the east inserter demanding red moved 8 stone and the north one demanding blue
+moved 0; after `/xnet color … blue` only the blue-demanding inserter moved (13 more) while the red
+destination kept its 8; emptying the sensor's chest cleared the mask and neither moved. Every
+count is parsed from its destination chest (`ctl container`).
+
+Counterfactual in the same run's inverted leg (`SELFTEST=colourmask` demands the red-masked
+inserter moved no stone with the mask red):
+
+```
+  mask red: east destination stone 7, north destination stone 0
+FAIL: SELFTEST: the red-masked inserter moved 7 stone with the controller mask red, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 6fab76efcaa5ddc2b1210ff1ceea031a18c95b24209613440fd2ef278932ce7a (xnet-screens), 78440f2521417c5fbbeab9a985ed7b6347a020496bf5c7a274994014b8415d2d (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+The two frames are the AD/AE screen legs of the same run: the controller screen with slot 0 = the
+configured channel-kind item and seven empty slots (agreeing with the parsed `menu slots[0..1]:
+xnet:connector_blue none`; behind it the chat shows a `color mask none` line of another
+controller), and the connector screen with three grey and three green side slots after the west
+toggle (agreeing with the parsed `west=true` before the toggle-back). No frame exists for AU:
+chest counts are machine state an identical-looking chest cannot show, and the harness asserts no
+screenshot for it.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+(Route at the dispatch: `ROUTE_BACKEND=github`, `ROUTE_KIND=full`, `ROUTE_RUNNER_LABEL=ubuntu-24.04`,
+`ROUTE_RATIONALE=GH queued: GH queued backlog 33 >= 20; Cloudflare ineligible (platform boundary:
+cannot run cargo ladder/Minecraft e2e); Sengi unavailable (sengi health: credits-exhausted …);
+Groundbox unavailable (groundbox health: quota-exhausted …); CircleCI token invalid/suspended`.
+The run was a manual `gh workflow run` with `-f selftest_name=colourmask`; the push twin was
+cancelled by the workflow's concurrency group, as the pipeline doc expects.)
+
+### Ladder (0.2.31), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 27 compile errors, `EXIT:101` - run 50496530117 |
+| runtime GREEN | **112 passed**, `EXIT:0` - run 50504454746 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 186,151 B - `package-manifest.txt` |
+| check | `xnet 0.2.31 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50504454746) |
+| selftest (colourmask) | FAIL naming the 7 stone the red-masked inserter moved, `EXIT:1` - `e2e-selftest.log` (run 50504454746) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.31**, **186,151 B**, sha256
+`67a30b64c7a3a832a084bea9a599de83a0677664b952f44d9767f6fa481e28df`, two builds byte-identical
+(`cmp`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror`
+(hosted manifest sha verified). Not published here; no registry entry or PR touched.
+
+### Coverage for the colour mask
+
+| Family in the jar | State |
+|---|---|
+| `ColourMask` (four slots, bit per colour, OFF empty) | `tested` (unit: bits, names, empty, out-of-range slot; AU readouts) |
+| `matchColor` (`(colors & colorMask) == colorMask`) | `tested` (unit: every combination incl. extra controller bits; AU red/blue/none) |
+| the controller's derived mask (enabled channels' `getColors`) | `tested` (unit: only logic contributes, none is skipped, OR across channels; AU `color mask red/blue/none`) |
+| the logic channel's `getColors` (gated sensors' output colours) | `tested` (AU: the sensor's red then blue bit; the existing AO/AM legs cover the bits themselves) |
+| the four slots saved and loaded in every kind, older saves | `tested` (unit: round trip in all four types, 0.2.30 saves load all off; AU readouts `, enable on red`) |
+| the gate on each channel kind's call site | `tested` for item (AU) and by construction for energy/fluid/logic (same `rs_open`); the AQ leg covers the redstone half of the same gate |
+| the real controller `ControllerData.colors` saved in the controller's NBT | `not ported` (derived and kept in session state: a block-entity write inside the tick is reverted at this pin, like the round-robin offsets) |
+| the controller GUI's colour toggle widgets | `not ported` (the screen is gap 3; `/xnet enablecolor` stands in) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- The mask is recomputed only inside the channel loop, so a controller that cannot pay any channel
+  tick keeps its previous mask (upstream leaves `data.colors` unchanged too when no channel is
+  enabled, and `checkAndConsumeRF` returning early skips the recompute the same way).
+- The redstone condition is evaluated before the colour answer is ANDed (upstream computes it
+  first), so a PULSE consumes its counter even when the colour gate refuses - reproduced.
+- `Color.colorByValue` returns null for an unknown value and the saved slot then fails the
+  settings load; the port reads an unknown colour word as "not a colour tail" and keeps the older
+  save's fields - a malformed save is not a colour mask in either.
+
+### Limits this slice adds
+
+- The derived mask lives in session state, not in the controller's block entity: after a relaunch
+  it is 0 until the first tick of each logic channel (one tick), where the jar's saved value
+  persists. The controller's readout says `color mask none` until then.
+- The four slots are edited by `/xnet enablecolor`; the screen's colour selectors (gap 3) are the
+  full editor.
+- The logic channel's `getColors` has no chunk-unloaded memory here (the port has no unloaded-chunk
+  simulation): a sensor whose block is unloaded reads nothing and contributes nothing.
+
+Changelog (0.2.31, for the registry record):
+
+> **0.2.31 - the connector colour mask.** Every connector entry now has the jar's four "enable on
+> color" slots, and an entry runs only while the controller's colour mask holds all the colours it
+> names - the other half of the redstone gate (`matchColor`). The controller's mask is derived from
+> its channels' sensor colours, as upstream recomputes it every tick (only logic sensors light
+> bits), and `/xnet info` shows it as `color mask red blue`. `/xnet enablecolor` sets a slot and the
+> entry readout appends `, enable on red`. Proven hosted: with the mask red only the
+> red-demanding inserter moved (8 stone), with blue only the blue one (13 more), an empty mask
+> moved nothing, and `SELFTEST=colourmask` inverted the red count to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the connector's enabled sides (`ConnectorData`, six bits, upstream `EMPTY = 0x3f` all on) gating which sides an entry may reach - the deviation row `The connector's enabled sides (ConnectorData, all six on) | not modelled`.
+- **Exact gap line:** the `## Slice boundary and gaps` deviation table's `the connector's enabled sides` row (`not modelled`; upstream gates `isConnectable` and the visual arm).
+- **Why it fits the tier:** `machines` - one saved bitmask on the connector's block entity and one gate where an entry resolves its container; no new block, menu or capability.
+- **Gate first:** how `ConnectorData` is saved/loaded (`ConnectorTileEntity`), where `isConnectable` is consulted (`ConnectorBlock:254-300`), and whether the channel's container lookup goes through it (it does upstream via the connector's capability face).
+- **In-game assertion that proves it:** on the A fixture, `/xnet side 1 100 0 west off` then 100 ticks: the destination count does not change and the source keeps its stone; `/xnet side 1 100 0 west on`: 100 ticks move at least 3 stone again, with `SELFTEST=connectorside` inverting the disabled-window count and keeping its `EXIT:1` in the log.
+
+## Connectorsides - the connector's enabled sides (0.2.32)
+
+*Gap line closed*, from the deviation table in `## Slice boundary and gaps`:
+
+> The connector's enabled sides (`ConnectorData`, all six on) - not modelled
+
+The connector now saves the jar's own six-bit enabled mask (`ConnectorData.enabled`,
+`EMPTY = 0x3f` all on) on its block entity, `/xnet side <pos> <side> <on|off>` sets one bit
+(the connector screen's direction toggle, `ConnectorTileEntity.CMD_ENABLE`), the visual arm
+follows the mask, and a new channel entry is refused on a disabled side, as upstream's
+controller screen only offers connectable sides. Evidence: hosted run **50550900868**
+(default e2e PASS + `EXIT:0`, inverted `SELFTEST=connectorside` `EXIT:1`; ladder 116 tests,
+fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50550900868/`. The RED is run
+**50541521177** (26 compile errors, ladder `EXIT:101`, e2e skipped by `needs: ladder`).
+Intermediate runs are preserved, each an honest iteration: **50540816455** and
+**50543022307** stopped at `fmt --check` (hunks in the new test and the new imports),
+**50543968720** at clippy (`needless_range_loop` in the new test), **50544398427** failed the
+AS fixture (a pickaxe counted twice because the channel moved it between the two container
+reads), **50546860486** the AT leg (a baseline read before an in-flight operation landed),
+**50549005298** the AV leg (the readout helper read the oldest chat line, not the newest).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update,
+never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest
+already at it (no recut). Delivered package at the gate: **0.2.31**, 186,151 B, sha256
+`67a30b64…28df`. Registry re-checked with `gh`: the `main` entry head is **0.2.31** (PR
+**#3045** `Update xnet 0.2.31` merged 2026-12-19T19:42:40Z) and there is **no open
+`submit/xnet-*` PR**, so **0.2.32 is unused**. Jar re-derived:
+`ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`, 520
+entries, `ConnectorData.class` (4,836 B), `ConnectorTileEntity.class` (19,536 B) and
+`ConnectorBlock.class` (21,243 B) present. Upstream clone `ports/_shared/upstream/xnet` at
+`559b1d9` (version `1.21-7.0.7`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the saved mask | `ConnectorData` is `(String name, byte enabled)` with `EMPTY = 0x3f` (one bit per `Direction` ordinal, all on), codec `enabled` byte; `ConnectorTileEntity.setEnabled:117-129` sets/clears one bit, `isEnabled:132-136` reads it | `runtime::CONNECTOR_SIDES = 0x3f`, `side_enabled`, `side_with`, `saved_sides`; saved on the connector's block entity under `enabled` (upstream's `Constants.TAG_ENABLED`), read as Byte/Short/Int/Long and clamped to the six bits |
+| where it gates | `ConnectorBlock.isConnectable:237-252`: a non-air neighbour, then `connectorTE.isEnabled(facing)`, then the connectable checks | `side_enabled_at` in `/xnet connector`: a new entry on a disabled side is refused with a message naming `/xnet side … on` |
+| the arm | `GenericCableBlock.calculateState:318-338` derives each arm from `getConnectorType`, which asks `isConnectable` (`ConnectorBlock:211-224`) | the arm block-state property follows the mask (written by `/xnet side` and the screen click), so the visible arm and the mask agree |
+| what reads the mask besides the arm | the controller screen's connected-block list (`TileEntityController.getConnectedBlockPositions:462-478`), router detection (`LogicTools.forEachRouter:130`) | the connector screen's six slots and `/xnet info`'s sides line read the mask; the connected-block list is a screen gap |
+| what it does **not** gate | a running channel resolves the neighbour's capability at the connected block itself (`ItemChannelSettings.getItemHandlerAt:541-544`, energy `:208-213`, fluids `:348`); no tick path re-reads `isEnabled` | the same: an existing entry keeps ticking after its side is disabled (proved in game, see AV) |
+
+Pin surface: the existing block-entity compound and block-state property - no new hook,
+capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.31: **112 passed**. Four tests were written first against the 0.2.31 sources:
+
+- `a_fresh_connector_has_every_side_enabled`
+- `one_connector_side_toggles_without_touching_the_others`
+- `a_saved_side_mask_keeps_only_the_six_sides`
+- `the_enabled_sides_read_back_in_face_order`
+
+RED: run **50541521177** - `fmt EXIT:0`, `cargo test EXIT:101` with **26 compile errors**
+(`E0425` the missing `saved_sides`/`side_names`/`side_with`/`side_enabled`, `E0433` the missing
+`CONNECTOR_SIDES`), `error: could not compile xnet (lib test) due to 26 previous errors`;
+e2e skipped by `needs: ladder`.
+
+GREEN: run **50550900868** - **116 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.32 (native-mod, format
+native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase AV, quoted from run 50550900868 `e2e-human.log`, EXIT:0)
+
+```
+== AV: the connector's enabled sides (ConnectorData, six bits) ==
+  west off: info says false, the arm is false
+  with west disabled the existing entry still moved 4
+  creating an entry on the disabled side: refused=1
+  west on again: info says true
+  100 ticks after re-enabling moved 4
+```
+
+The readout of the connector at 1,100,0 after the relaunch in D still says
+`sides down=true up=true north=true south=true west=false east=true` before the phase restores
+it, so the mask is saved data (upstream's `ConnectorData` is saved on the block entity), not
+session state. The first half is the measured upstream semantics: the mask is a *connection
+permission* (which sides a connector may join and which sides the screen offers), not a gate on
+a running entry - the brief's proposed assertion ("the destination count does not change while
+the side is off") assumed the opposite; the gate read the jar's tick path and the in-game run
+confirms the entry keeps moving (`ItemChannelSettings.getItemHandlerAt` resolves the capability
+at the connected block directly). The second half is the refusal a user sees: no entry can be
+created on a disabled side, and re-enabling accepts the same command and moves again.
+
+Counterfactual in the same run's inverted leg (`SELFTEST=connectorside` demands the disabled
+side accepted the entry):
+
+```
+FAIL: SELFTEST: the disabled connector side refused the entry, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 fb9bfb1c244dda649d1769efab96157e8a2ee9eb27e5af60b9aec9638798df03 (xnet-screens), b74270d85542fff933f40b16095ecfa49bceb9f5897ce2c519844521c306aa81 (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+The controller frame shows the "XNet Controller" title, slot 0 holding the configured channel
+kind item and seven empty slots (agreeing with the parsed `menu slots[0..1]:
+xnet:connector_blue none` of the AD leg). The connector frame shows "XNet Connector" with five
+lime and one grey side slot - the grey one at the west face after the AE toggle - agreeing with
+the parsed `after toggle: slot4=minecraft:gray_dye enabled=false arm=false`. No frame exists for
+AV: chest counts are machine state an identical-looking chest cannot show, and the harness
+asserts no screenshot for it.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+(Route at the dispatch: `ROUTE_BACKEND=github`, `ROUTE_KIND=full`, `ROUTE_RUNNER_LABEL=ubuntu-24.04`,
+`ROUTE_RATIONALE=GH queued: active 22 >= limit 20; Cloudflare ineligible (platform boundary:
+cannot run cargo ladder/Minecraft e2e); Sengi unavailable (sengi health: credits-exhausted …);
+Groundbox unavailable (groundbox health: quota-exhausted …); CircleCI token invalid/suspended`.
+The run was a manual `gh workflow run` with `-f selftest_name=connectorside`; the push twin was
+cancelled by the workflow's concurrency group, as the pipeline doc expects.)
+
+### Coverage for the enabled sides
+
+| Family in the jar | State |
+|---|---|
+| `ConnectorData.enabled` saved, read back and commanded (`/xnet side`) | `tested` (AV: off flips the readout and the arm, on restores; D reads `west=false` after the relaunch; unit: round trip, unknown face, old save default) |
+| the mask gating `isConnectable` (a new entry) | `tested` (AV: refused while off, accepted while on; unit: the create gate is the mask bit) |
+| the visual arm derived from the mask | `tested` (AV: arm=false follows the mask; AE clicks the screen toggle and the arm follows) |
+| a running entry bypassing the mask | `tested` (AV: the existing extractor moved 4 while its side was off - the jar's own bypass) |
+| the connector screen's six slots | `tested` (AE: lime/grey per mask, click toggles and redraws) |
+| the controller screen's connected-block list and router detection | `not ported` (screen gap 3; the routers' own path is the published-colour model, `## Routers`) |
+| the `ConnectorData` item component (a connector item carrying its mask) | `not ported` (the port's items carry no block-entity data; the mask is set in place) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- The mask gates `isConnectable` but not a running entry's capability lookup - measured in the
+  jar's tick path and reproduced in game (AV's first half), not a bug to "fix".
+- `setEnabled` re-derives the whole block state after a change (`calculateState`), which can
+  flip other arms too; the port writes the one property, and every other arm is the
+  connection to a cable/controller that the network walk already decides - the observable
+  difference is a cable arm that upstream would draw towards a container and the port only
+  draws towards cables (recorded since slice 1 as the custom cable loader model gap).
+
+### Limits this slice adds
+
+- The mask is edited by `/xnet side`; the screen's six toggles are the reduced connector
+  screen (AE), which now reads and writes the same mask.
+- The mask is one byte on the block entity; a connector item placed from a stack carrying
+  upstream's `ITEM_CONNECTOR_DATA` component starts all on (the component is not carried).
+- A disabled side does not stop an entry that already exists (upstream semantics, proved);
+  the only way to stop it is removing the entry or the channel.
+
+### Ladder (0.2.32), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 26 compile errors, `EXIT:101` - run 50541521177 |
+| runtime GREEN | **116 passed**, `EXIT:0` - run 50550900868 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 188,523 B - `package-manifest.txt` |
+| check | `xnet 0.2.32 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50550900868) |
+| selftest (connectorside) | FAIL naming the refusal, `EXIT:1` - `e2e-selftest.log` (run 50550900868) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.32**, **188,523 B**, sha256
+`c2d53d14db6ba03ff313874657805a1c84535f4e3e1b83ae264e45f5e84bbd61`, two builds byte-identical
+(`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port
+root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not
+published here; no registry entry or PR touched.
+
+Changelog (0.2.32, for the registry record):
+
+> **0.2.32 - the connector's enabled sides.** Every connector now saves the jar's six-bit
+> side mask (`ConnectorData`, all on by default), `/xnet side` turns one side on or off, and
+> the visible arm follows it. A new channel entry cannot be created on a disabled side (the
+> controller screen only offers connectable sides), while an entry that already exists keeps
+> running, as upstream's tick resolves the neighbour's capability directly. The mask is
+> saved on the connector's block entity and survives a relaunch. Proven hosted: the side
+> toggled off in the readout and the arm, a new entry was refused, an existing one still
+> moved 4, re-enabling accepted the entry and moved 4 more, and `SELFTEST=connectorside`
+> inverted the refusal to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** a channel's own enabled toggle (`ChannelInfo.enabled`, the controller channel's on/off switch): upstream saves an `enabled` boolean per channel and `TileEntityController.tickServer` skips a disabled channel before paying its tick cost (`:298`), while the channel keeps its connector entries.
+- **Exact gap line:** `## Energychannel`'s "enabled" row: `enabled unless type none (entries or not; screen toggle not ported)` and `## Slice boundary and gaps` item 3's controller edit panels.
+- **Why it fits the tier:** `machines` - one saved boolean per channel on the controller's block entity, one gate before the channel's cost and tick, and one command (the screen's toggle is gap 3); no new block, menu or capability.
+- **Gate first:** how `ChannelInfo` saves the boolean (`ChannelInfo.java:52,63,113`), where `tickServer` reads it before `checkAndConsumeRF` (`:290-300`), and whether a disabled channel still lists its connectors in the readout.
+- **In-game assertion that proves it:** on the A fixture, `/xnet channel 1 100 1 0 enabled off` then 100 ticks: the destination count does not change and the source keeps its stone, the controller's paid-operation counter stays put; `enabled on`: 100 ticks move at least 3 stone again, and `SELFTEST=channelenabled` inverts one count keeping its `EXIT:1` in the log.
+
+## Channelenabled - a channel's own enabled toggle (0.2.33)
+
+*Gap line closed*, from the `## Energychannel` coverage row:
+
+> enabled | `ChannelInfo.java:84-87,100-102,113-115`: enabled unless type `none` (entries or not; screen toggle not ported) | `runtime::enabled_channels` counts non-`none` kinds
+
+The controller now saves the jar's own per-channel boolean (`ChannelInfo.enabled`) with the
+channel, `/xnet channel <pos> <channel> enabled <on|off>` sets it (the controller screen's
+channel toggle), and a disabled channel is skipped before its 1 FE tick cost and its tick:
+it keeps its connector entries and stays listed in the readout. Evidence: hosted run
+**50568814592** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=channelenabled` `EXIT:1`;
+ladder 118 tests, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50568814592/`. The RED is run
+**50565256868** (3 `E0599` compile errors for the missing `enabled`/`with_enabled`, ladder
+`EXIT:101`, e2e skipped by `needs: ladder`; the first attempt 50564876756 stopped at
+`fmt --check` on the new test).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update,
+never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest
+already at it. Delivered package at the gate: **0.2.32**, 188,523 B, sha256
+`c2d53d14…bd61`. Registry re-checked with `gh`: the `main` entry head is **0.2.32** and there
+is **no open `submit/xnet-*` PR**, so **0.2.33 is unused**. Jar re-derived:
+`ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`,
+`ChannelInfo.class` (11,007 B) and `TileEntityController.class` (59,450 B) present.
+Upstream clone `ports/_shared/upstream/xnet` at `559b1d9` (version `1.21-7.0.7`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the saved flag | `ChannelInfo` holds `enabled` (default `!isEmpty()`, `ChannelInfo.java:84-88`), its codec field is `enabled` (`:49-54`), the stream codec writes a boolean (`:63`), `setEnabled` (`:117-119`) | `runtime::Channel.enabled`, saved on the controller's block entity beside the channel's kind, mode and entries (`ch<i>.enabled`, a byte); a missing key (an old save) reads on, the behaviour it had |
+| where it gates | `TileEntityController.tickServer:290-300`: `if (channel.isEnabled()) { if (checkAndConsumeRF(1)) channel.tick(); newcolors |= channel.getColors(); dirty = true; }` - a disabled channel pays nothing, ticks nothing and contributes no colour | `run_controllers` skips `!channel.enabled()` before `consume(buffer, CHANNEL_COST_FE_PER_TICK)` and before the kind's tick; `derive_colour_mask` skips it too |
+| what it does **not** remove | the channel keeps its connector entries (`ChannelInfo` owns `connectors`); `findChannelInfo` lists every non-empty channel and only passes `enabled` to the screen (`TileEntityController:515-560`) | the entries stay on the channel; `/xnet info` lists them and adds `, disabled`; `/xnet info <connector>` still lists the channel that uses it |
+| the toggle | the controller screen's channel toggle; `updateChannel` reads `TAG_ENABLED` and calls `setEnabled` (`TileEntityController:565-566`) | `/xnet channel <pos> <channel> enabled <on|off>` (operator), a second usage of the `channel` root; the reduced controller screen's click still cycles the kind only (gap 3) |
+
+Pin surface: the existing block-entity compound and the existing command surface - no new
+hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.32: **116 passed**. Two tests were written first against the 0.2.32 sources:
+
+- `a_channel_starts_enabled_unless_it_is_unused`
+- `a_disabled_channel_keeps_its_entries_and_stops_paying`
+
+RED: run **50565256868** - `fmt EXIT:0`, `cargo test EXIT:101` with **3 compile errors**
+(`E0599` no method `enabled` twice, no method `with_enabled` once),
+`error: could not compile xnet (lib test) due to 3 previous errors`; e2e skipped by
+`needs: ladder`. The first attempt (50564876756) stopped at `fmt --check` on the new test's
+long assert line; fixed by hand to rustfmt's exact suggestion.
+
+GREEN: run **50568814592** - **118 passed**, `EXIT:0`; fmt and clippy `-D warnings`
+`EXIT:0`; package x2 byte-identical; check `xnet 0.2.33 (native-mod, format
+native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase AW, quoted from run 50568814592 `e2e-human.log`, EXIT:0)
+
+```
+  XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, disabled
+  XNet controller at 1,100,1: energy 98961/100000 FE, 187 operation(s), tick 7351
+  XNet controller at 1,100,1: network 1,100,0 2,100,0 3,100,0 4,100,0, colour blue, 0 channel(s) enabled, color mask none
+  disabled over 100 ticks: destination +0, source 9 -> 9, operations 187 -> 187, buffer 98961 -> 98961 FE
+  XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority
+  XNet controller at 1,100,1: network 1,100,0 2,100,0 3,100,0 4,100,0, colour blue, 1 channel(s) enabled, color mask none
+  enabled again over 100 ticks: destination +9 in total
+```
+
+`/xnet info` still lists the channel and its two connector sides while it is disabled, and
+the "channel(s) enabled" count drops to 0; the paid-operation counter and the buffer are
+static through the 100-tick disabled window, and the source keeps its stone. Re-enabling
+moves stone again. Counterfactual in the same run's inverted leg (`SELFTEST=channelenabled`
+demands the disabled channel moved):
+
+```
+FAIL: SELFTEST: the disabled channel moved 0 stone, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 fc68691930be0194697b3b077322f58e134cede90a79d5fedfcd344aa1578570 (xnet-screens), 5e3ff7fcdf40424f278a05b044e099d7e76ccc87c9b1f60779d07a83c72ea602 (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Coverage for the channel toggle
+
+| Family in the jar | State |
+|---|---|
+| `ChannelInfo.enabled` saved, read back and commanded | `tested` (AW: off and on change the readout and the tick; D relaunches after the flag is back on; unit: default per kind, round trip through the block entity) |
+| the tick gate (no cost, no operation, no colour) | `tested` (AW: destination, source, operations and buffer static while disabled; AU's mask window is unaffected while enabled) |
+| the entries surviving a disable | `tested` (AW: the readout lists the channel with 2 connector(s) while disabled) |
+| the controller screen's toggle widget | `not ported` (gap 3: the reduced controller screen cycles the kind; `/xnet channel … enabled` is the command stand-in) |
+| the client sync (`ChannelClientInfo.enabled`, `GuiController` toggle) | `not ported` (the same screen gap; no client half in the port) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- A `none` channel is constructed disabled (`enabled = !isEmpty()`), which the port keeps: it is
+  never stored (the reader skips `none`) and the toggle refuses it.
+- `tickServer` still ORs `getColors()` only inside the enabled branch, so disabling a logic
+  channel drops its colour bits at once; the port reproduces that in `derive_colour_mask`.
+
+### Limits this slice adds
+
+- The switch is edited by the command; the controller screen's toggle is still the reduced
+  screen (gap 3).
+- A disabled channel keeps its entries and its round-robin/extract cursors are reset when it is
+  toggled (upstream's `update` resets the offset); nothing else is dropped.
+
+### Ladder (0.2.33), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 3 `E0599` compile errors, `EXIT:101` - run 50565256868 |
+| runtime GREEN | **118 passed**, `EXIT:0` - run 50568814592 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 190,024 B - `package-manifest.txt` |
+| check | `xnet 0.2.33 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50568814592) |
+| selftest (channelenabled) | FAIL naming the disabled channel, `EXIT:1` - `e2e-selftest.log` (run 50568814592) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.33**, 190,024 B, sha256 cc47b16bde5e36f0d07237ce56203d32d9cceb551a791c641851a5a5450470ee, two builds
+byte-identical, check exit 0, fits `7ec3f5b made for`. Deployed to the port root by
+`gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published
+here; no registry entry or PR touched.
+
+Changelog (0.2.33, for the registry record):
+
+> **0.2.33 - a channel's own on/off switch.** The controller now saves upstream's per-channel
+> `enabled` boolean (`ChannelInfo`), and `/xnet channel <pos> <channel> enabled <on|off>`
+> toggles it (the controller screen's channel switch). A disabled channel keeps its connector
+> entries and stays listed in `/xnet info`, but is skipped before its tick cost and its tick:
+> while off, nothing moves and no FE is paid; turning it on resumes. Proven hosted: a disabled
+> channel moved nothing over 100 ticks (destination, source, operation counter and buffer all
+> static), the readout listed it as disabled with the enabled count at 0, re-enabling moved
+> stone again, and `SELFTEST=channelenabled` inverted the count to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** a channel's own name (`ChannelInfo.channelName`, the codec's `name` field).
+- **Exact gap line:** `## Slice boundary and gaps` item 3 (the controller edit panels), next to the closed `enabled` row.
+- **Why it fits the tier:** `machines` - one saved string per channel on the controller's block entity and one command, this slice's shape; no new block, menu or capability.
+- **Gate first:** `ChannelInfo.java:51,90-98,109-111` (the saved name) and where the screen and RFTools Control read it.
+- **In-game assertion that proves it:** on the A fixture, `/xnet channel 1 100 1 0 name Intake` then `/xnet info 1 100 1` reads `channel 0 item, 2 connector(s), priority, named Intake`; `name -` clears it; it survives the D relaunch; `SELFTEST=channelname` inverts the readback keeping its `EXIT:1`.
+
+## Channelname - a channel's own name (0.2.34)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3:
+
+> **The full widget screens** (controller edit panels, filter slots, copy/paste, connector name field).
+
+The controller now saves the jar's own per-channel name (`ChannelInfo.channelName`, the codec's optional `name` field), `/xnet channel <pos> <channel> name <text>` sets it (the controller screen's text field), `-` clears it, and `/xnet info` shows it as a `, named <name>` suffix on the channel's summary line. Evidence: hosted run **50576936421** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=channelname` `EXIT:1`; ladder 120 tests, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50576936421/`. The RED is run **50573493430** (4 `E0599` compile errors for the missing `name`/`with_name`, ladder `EXIT:101`, e2e skipped by `needs: ladder`). An intermediate green run **50574415760** exposed a harness defect in the new phase (its readback grep matched a connector entry line, not the channel summary, so the clear check could not fail); the phase now greps the summary line, and 50576936421 is the corrected record.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it (no recut). Delivered package at the gate: **0.2.33**, 190,024 B, sha256 `cc47b16b…70ee`. Registry re-checked with `gh`: the `main` entry head is **0.2.32** and there is **no open `submit/xnet-*` PR**, so **0.2.34 is unused** (0.2.33 is delivered but unpublished). Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`, 520 entries, `ChannelInfo.class` (11,007 B) and `TileEntityController.class` (59,450 B) present. Upstream clone `ports/_shared/upstream/xnet` at `559b1d9` (version `1.21-7.0.7`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the saved name | `ChannelInfo.channelName = ""` (`:38`), the codec's `Codec.STRING.optionalFieldOf("name", "")` (`:51`), the stream codec writes it (`:62`), `getChannelName` normalises null to "" (`:105-106`), `setChannelName` (`:109-110`) | `runtime::Channel.name`, saved on the controller's block entity beside the channel's kind, mode, enabled and entries (`ch<i>.name`, a string); a missing key (an old save) reads "", the codec's default |
+| where it is shown | `findChannelInfo:527-560` builds `ChannelClientInfo(channel.getChannelName(), …)` for the screen; `GuiController.java:361` renders the text field | `/xnet info` appends `, named <name>` to the channel summary; `/xnet info <connector>` is unchanged |
+| the editor | the controller screen's text field, written back by `updateChannel` (`TileEntityController.java:568-569`) | `/xnet channel <pos> <channel> name <text>` (operator, a second use of the `channel` root; `-` clears); the reduced controller screen still cycles the kind only (gap 3) |
+| what a name drives besides the screen | `getRoutedConnectors:364-370` pulls router connectors only for a named channel, and `TileEntityRouter` publishes/pairs channels by name (`:154-199`) | not wired: the port's router model routes by published colour; the name is saved and shown only (recorded below) |
+
+Pin surface: the existing block-entity compound and the existing command surface - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.33: **118 passed**. Two tests were written first against the 0.2.33 sources:
+
+- `a_fresh_channel_has_no_name`
+- `a_channel_name_keeps_its_other_settings`
+
+RED: run **50573493430** - `fmt EXIT:0`, `cargo test EXIT:101` with **4 compile errors** (`E0599` no method `name` three times, no method `with_name` once), `error: could not compile xnet (lib test) due to 4 previous errors`; e2e skipped by `needs: ladder`.
+
+GREEN: run **50576936421** - **120 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.34 (native-mod, format native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase AX, quoted from run 50576936421 `e2e-human.log`, EXIT:0)
+
+```
+== AX: a channel's own name (ChannelInfo.channelName) ==
+  name read back: XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, named Intake
+  after name -: XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority
+  channel 1: XNet controller at 1,100,1: channel 1 item, 0 connector(s), priority
+```
+
+The D relaunch reads the saved name back on the same controller:
+
+```
+  XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, named Intake
+```
+
+so the name is block-entity data, not session state. A name keeps its spaces ("Main Intake" was set and read back before the final "Intake"), `-` clears it (the summary line loses the suffix), and a second channel stays unnamed - the differential that the name is per channel.
+
+Counterfactual in the same run's inverted leg (`SELFTEST=channelname` demands the named readback):
+
+```
+FAIL: SELFTEST: the channel at 1,100,1 reads back 'XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, named Intake' after /xnet channel name, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 3802f197631399cf4c3e56a726cf9e15a5fe7bdf44bdaf686290045b5bdb24c6 (xnet-screens), 49b1758eb30f16160d2a436af0e0462d68703535bbfb7ebe92f48ee35c3698b0 (xnet-connectorscreen), verdict recorded, PNGs deleted
+
+The controller frame shows "XNet Controller" with slot 0 holding the connector item and seven empty slots (agreeing with AD's parsed `menu slots[0..1]: xnet:connector_blue none`), and the connector frame shows six side slots, five lime and one gray at the west face after the AE toggle (agreeing with the parsed `slot4=minecraft:gray_dye enabled=false arm=false`). No frame exists for AX: a saved name is machine state the reduced screen cannot show (gap 3), so its evidence is the parsed readback above; the verdict and hashes are in `ports/_shared/evidence/xnet/shots-50576936421/shots-verdict.txt`, the PNGs were deleted after it and the manifest stays.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+(Route at the dispatch: `ROUTE_BACKEND=github`, `ROUTE_KIND=full`, `ROUTE_RUNNER_LABEL=ubuntu-24.04`, `ROUTE_RATIONALE=GH queued: active 20 >= limit 20; Cloudflare ineligible (platform boundary …); Sengi unavailable (credits-exhausted …); Groundbox unavailable (quota-exhausted …); CircleCI token invalid/suspended`. The family leg was a manual `gh workflow run … -f selftest_name=channelname`; the push twin was cancelled by the workflow's concurrency group.)
+
+### Coverage for the channel name
+
+| Family in the jar | State |
+|---|---|
+| `ChannelInfo.channelName` saved, read back and commanded | `tested` (AX: set, read, clear, set again; D reads it after the relaunch; unit: default "", round trip keeping the switch, mode and entries) |
+| a name with spaces | `tested` (AX: "Main Intake" read back whole - the text argument is greedy) |
+| the name is per channel | `tested` (AX: channel 1 stays unnamed while channel 0 is named) |
+| the controller screen's name text field | `not ported` (gap 3: the reduced controller screen cycles the kind; `/xnet channel … name` is the command stand-in) |
+| the client sync (`ChannelClientInfo.channelName`) | `not ported` (the same screen gap; no client half in the port) |
+| router pairing by channel name (`getRoutedConnectors`, `TileEntityRouter`) | `not ported` (the port's router model routes by published colour; the name-based routed-connector path is not implemented) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- `getChannelName` maps a null name to "" (`:105-106`), so a screen update that clears the field stores "" and not null; the port stores "" directly.
+- The name gates no tick and no cost - the router path is the only behaviour it changes upstream, and that path is a recorded gap here, not a broken rule.
+
+### Limits this slice adds
+
+- The name is edited by the command; the controller screen's text field stays in gap 3.
+- The name is one NBT string per channel with no length rule of its own (the codec's stream form caps at 32,767 UTF-16 units, `:62`); the port does not truncate.
+- A kind change replaces the channel object (`Channel::new`), so the name is dropped with the old channel's settings, as the switch is.
+
+### Ladder (0.2.34), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 4 `E0599` compile errors, `EXIT:101` - run 50573493430 |
+| runtime GREEN | **120 passed**, `EXIT:0` - run 50576936421 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 190,948 B - `package-manifest.txt` |
+| check | `xnet 0.2.34 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50576936421) |
+| selftest (channelname) | FAIL naming the named readback, `EXIT:1` - `e2e-selftest.log` (run 50576936421) |
+| selftest (generic 1) | FAIL, `EXIT:1` - `e2e-selftest-1.log` (run 50576936421) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.34**, **190,948 B**, sha256 `5286d4d2b6c29a740e3270c11f1b2806cf1fb7b77ccbfd1765516a3f56057cfb`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.34, for the registry record):
+
+> **0.2.34 - a channel's own name.** The controller now saves upstream's per-channel name (`ChannelInfo.channelName`), and `/xnet channel <pos> <channel> name <text>` sets it (the controller screen's text field; `-` clears it). `/xnet info` shows it as a `, named <name>` suffix on the channel's summary, a name keeps its spaces, and a second channel stays unnamed. The name is saved on the controller's block entity and survives a relaunch. Proven hosted: the named readback, the cleared suffix, the per-channel differential and the post-relaunch read, with `SELFTEST=channelname` inverting the readback to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller's `error` block state - a controller that is on more than one network stops ticking and shows the error, upstream's `TileEntityController.tickServer` early return (`:272-278` in this commit: `if (error) return;` before the power and channel loop) and `ControllerBlock`'s `ERROR` property.
+- **Exact gap line:** `## Slice boundary and gaps` known limits - "the controller has no `facing`/`error` state".
+- **Why it fits the tier:** `machines` - one block-state property on the existing controller plus one gate before its channels, exactly the shape of the closed `enabled` row; no new block, menu or capability.
+- **Gate first:** how upstream derives the flag (the network provider is unique per controller; a second connector network sets it) and where `tickServer` returns; the port's `controller_network` walk already knows a controller's network, so the rule is "a controller touching two connectors of different networks".
+- **In-game assertion that proves it:** on a controller touching one connector network, `ctl block` reads `error=false` and the A channel moves stone; after wiring a second connector on a separate cable run, `ctl block` reads `error=true` and the destination count stays put over 100 ticks; removing it restores both; `SELFTEST=controllererror` inverts the frozen window keeping its `EXIT:1`.
+
+## Controllererror - the controller's error block state (0.2.35)
+
+*Gap line closed*, from `## Slice boundary and gaps` known limits:
+
+> Known limits: the controller has no `facing`/`error` state ...
+
+The controller block now declares the jar's `error` boolean state (with its `controller_error` model and animated texture carried from the jar) and the level tick sets it from upstream's own rule: while the blob the controller owns carries a second network provider, the controller shows the error and returns before power, channels and colour; with one provider it clears the state and ticks. Evidence: hosted run
+**50586238079** (default e2e PASS + `EXIT:0`, generic `SELFTEST=1` `EXIT:1`; ladder 122 tests, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical) and the family leg run **50588650722** (`SELFTEST=controllererror` `EXIT:1`), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50586238079/` and `run-50588650722/`. The RED is run
+**50582003136** (8 `E0425` compile errors for the missing `controller_error`, ladder `EXIT:101`, e2e skipped by `needs: ladder`). Three intermediate runs are fmt/clippy iterations, each fixed by applying the tool's exact output: 50583507126 (`fmt --check`, 5 hunks), 50584204977 (`clippy -D warnings`, `needless_borrows_for_generic_args` twice), 50585385907 (`fmt --check`, 2 hunks).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.34**, 190,948 B, sha256 `5286d4d2…57cfb`. Registry re-checked with `gh`: the `main` entry head is **0.2.34** (sha `5286d4d2…57cfb`, the delivered bytes) and there is **no open `submit/xnet-*` PR**, so **0.2.35 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`, 520 entries, `TileEntityController.class` (59,450 B) present. Upstream clone `ports/_shared/upstream/xnet` at `559b1d9` (version `1.21-7.0.7`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the flag and the blockstate | `TileEntityController.tickServer:272-286`: `if (worldBlob.getNetworksAt(getBlockPos()).size() > 1) { if (!state.getValue(ERROR)) level.setBlock(worldPosition, state.setValue(ERROR, true), Block.UPDATE_ALL); return; } else if (state.getValue(ERROR)) level.setBlock(worldPosition, state.setValue(ERROR, false), Block.UPDATE_ALL);` - `ERROR` is the block's own `BooleanProperty` (`:98`, added to the state definition at `:184`) | the controller block declares `error` (`data/xnet/horizon/block/controller.json`, `state_properties` + `default_state`); `run_controllers` writes it from the level tick and `continue`s before the buffer, the channels and the colour mask |
+| what the position's set means | `ChunkBlob.getNetworksForPosition:104-107` returns the `networkMappings` of the position's blob; `fixNetworkAllocations` maps every network-provider position's blob to its network id; providers are the controllers (`TileEntityController:1101 createNetworkProvider`), the routers (`TileEntityRouter:373`) and the wireless routers (`TileEntityWirelessRouter:360`) | `runtime::controller_error`: another controller counts when it touches the blob and inherits the same colour; routers are not modelled as providers (the reduced router is not a blob provider - recorded limit) |
+| the blob | `ChunkBlob.createCableSegment:241-300`: a segment joins only adjacent blobs of its colour; the controller's segment sits at its position with the colour of a touched connector (`findNeighbourConnector:1082-1112`, no `break`, so the last connector in direction order wins unless one has the old colour) | `controller_in_error`: the walks through every touched connector of the controller's colour (the port's `controller_colour` picks the first connector in position order), plus the controller's own position |
+| the model | `assets/xnet/blockstates/controller.json` maps `error=true` to `xnet:block/controller_error` (the red face) | carried: both variants in the port's blockstate, `controller_error.json` adapted to the port's texture names, `machine_controller_error.png` (4,437 B) and its `.mcmeta` from the jar |
+
+Measured deviation from the brief's proposed assertion: "a second connector on a separate cable run" does **not** set the error upstream. A same-colour second run merges into the controller's blob through its own segment (one provider), and a different colour is a different blob. The error is a second **provider** on the blob, and a second controller is the case a player causes; the AY phase proves that.
+
+### Red -> green
+
+Baseline 0.2.34: **120 passed**. Two tests were written first against the 0.2.34 sources:
+
+- `a_second_controller_on_the_blob_is_the_error`
+- `the_error_rule_reads_a_colour_only_where_a_controller_touches`
+
+RED: run **50582003136** - `fmt EXIT:0`, `cargo test EXIT:101` with **8 `E0425` compile errors** (`cannot find function controller_error`), `error: could not compile xnet (lib test)`; e2e skipped by `needs: ladder`.
+
+GREEN: run **50586238079** - **122 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.35 (native-mod, format native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase AY, quoted from run 50586238079 `e2e-human.log`, EXIT:0)
+
+```
+  one controller: xnet:controller[error=false]
+  it moves: 7 stone in 60 ticks
+  two controllers: xnet:controller[error=true] ; xnet:controller[error=true]
+  errored over 100 ticks: destination +0, source 12 -> 12
+  removed: xnet:controller[error=false]
+  it moves again: 1 stone
+```
+
+On a dedicated lane (chest(0) - connector(1) - cable(2) - cable(3) - connector(4) - chest(5) at z=-5, controller at 1,101,-5), the single controller read `error=false` and moved stone; the second controller at 4,101,-5 shares the blob, both read `error=true`, and 100 ticks moved nothing from the destination and nothing out of the source; removing it read `error=false` and movement resumed.
+
+Counterfactual in the family leg (`SELFTEST=controllererror` demands movement in the frozen window, run **50588650722**):
+
+```
+FAIL: SELFTEST: the errored controller moved 0 stone in 100 ticks (the inversion demands movement), so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 4 frame(s), sha256 1aec0ccd60769b60afc6e5f01b29aee632a79e05e0319f2a1f1202841d8b9e63 (xnet-screens), 1075e04e12a321dcf08cdc75cec8ff063f18bc16df9a86f8287f994e54f1ade5 (xnet-connectorscreen), 5f0c4dc4991d64c76534a47247e846c4b93db1575caf3998b96ac7196f21f372 (xnet-controller-error-false), bc6cd6b98d8cd3db685577c57121b59811ba270c97839452efa184cb9511a1bb (xnet-controller-error-true), verdict recorded, PNGs deleted
+
+The two controller frames are the slice's visual differential: the same controller renders its normal face at `error=false` and the red `controller_error` face at `error=true`, with the second controller visible on the left also red. The two GUI frames agree with AD/AE's parsed slot contents. Verdicts and hashes are in `ports/_shared/evidence/xnet/shots-50586238079/shots-verdict.txt`; the PNGs were deleted after it and the manifest stays.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Coverage for the error state
+
+| Family in the jar | State |
+|---|---|
+| the ERROR block property on the controller | `tested` (AY: false -> true -> false in one run; the model differential in the read-open frames) |
+| the tick gate (return before power, channels, colour) | `tested` (AY: destination, source and buffer static over 100 ticks while errored) |
+| the multi-provider rule | `tested` (AY in game; unit: colour match, blob adjacency, the controller's own position, no-connector case, lazy colour read) |
+| router and wireless-router providers | `not ported` (the reduced router routes by published colour and is not a blob provider, so a controller sharing a routing blob with a router is not detected) |
+| the `facing` half of the blockstate | `not ported` (the recorded known limit; a separate slice) |
+| the screen's error display (`GuiController`) | `not ported` (gap 3: the reduced controller screen has no error widget) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- `getNetworksAt` returns the providers on the position's blob, not "the networks the controller is next to": both controllers of a shared blob read the error, which is the conflict the state is for.
+- The check runs inside `tickServer` after the block entity tick starts, so it gates the channels, not the block entity - the port keeps the block entity tick and gates the channel pass.
+
+### Limits this slice adds
+
+- The provider scan reads the session's known-controller set (every controller whose block entity ticked, capped at 256): a controller in an unloaded chunk is not seen, and a level with more than 256 controllers may miss one.
+- Routers and wireless routers are providers upstream; the port's reduced router model is not, so only controllers are counted.
+- The state is written from the level tick: a controller whose block entity does not tick keeps its last state.
+- The blob walk stays inside `MAX_NETWORK_VISITS`, as every network walk of the port does.
+- The property write is one block-state write per change (an unchanged value writes nothing).
+
+### Harness fixtures adjusted (the new rule applies to them)
+
+- **G (line 1159)**: its run is now red, not blue. The G controller at 44,100,7 is also adjacent to the H run's connector at 44,100,8, so two controllers shared one blob and both would have errored, freezing G's exact FE window. The colour is not what G proves.
+- **H0 (line 1236)**: a red connector was placed under controllerB at 49,100,7 so B inherits red instead of blue. A and B both touch connector 50,100,8; with both blue the error would freeze the very channel the control drains, making it vacuous. B is still the block behind the connector A extracts from.
+
+Both fixes were re-derived against the whole harness with a static walk of its block placements: zero remaining shared-blob controller pairs.
+
+### Ladder (0.2.35), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 8 `E0425` compile errors, `EXIT:101` - run 50582003136 |
+| runtime GREEN | **122 passed**, `EXIT:0` - run 50586238079 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 198,019 B - `package-manifest.txt` |
+| check | `xnet 0.2.35 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50586238079) |
+| selftest (generic 1) | FAIL, `EXIT:1` - `e2e-selftest-1.log` (run 50586238079) |
+| selftest (controllererror) | FAIL demanding movement in the frozen window, `EXIT:1` - run 50588650722 `e2e-selftest.log` |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.35**, **198,019 B**, sha256 `fd167f382f778380b74492e4047f1fa9a121dc26315e1ea1e6681f092c173239`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.35, for the registry record):
+
+> **0.2.35 - the controller's error state.** The controller block now carries upstream's `error` boolean state (with the red `controller_error` model and its animated texture from the jar), and the controller tick sets it from XNet's own rule: while the blob the controller owns carries a second network provider, it shows the error and returns before power, channels and colour; with one provider it clears the state and runs. A second connector of another network is not the error (a different colour is a different blob, and same-colour runs merge); a second controller wired into the same run is. Proven hosted: one controller read `error=false` and moved 7 stone in 60 ticks; a second controller set `error=true` on both and 100 ticks moved nothing (destination +0, source unchanged); removing it cleared the state and movement resumed; `SELFTEST=controllererror` inverted the frozen window to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller's `facing` block state - the other half of the closed gap line: upstream's controller block faces a direction and the jar's blockstate rotates its model for all six (`assets/xnet/blockstates/controller.json`).
+- **Exact gap line:** `## Slice boundary and gaps` known limits - "the controller has no `facing` state".
+- **Why it fits the tier:** `machines` - one enum state property on the existing controller plus a placement hook that sets it; no new block, menu or capability.
+- **Gate first:** how upstream sets FACING at placement (`BaseBlock`/`ControllerBlock` `getStateForPlacement` at `559b1d9`: the player's direction or the clicked face) and which variant each face maps to; whether the port's `state_for_placement` hook is enough.
+- **In-game assertion that proves it:** place a controller against the north side and `ctl block` reads the measured `facing` value; place a second from the east and it reads the other; the two frames read-open show the rotated model; `SELFTEST=controllerfacing` inverts the readback keeping its `EXIT:1`.
+
+
+## Controllerfacing - the controller's facing block state (0.2.36)
+
+*Gap line closed*, from `## Slice boundary and gaps` known limits:
+
+> Known limits: the controller has no `facing` state ...
+
+The controller block now declares the jar's `facing` property (the six
+directions, default north) with the jar's model rotations for all twelve
+facing × error variants, and a placement part sets it from the placer's
+direction: the front of the model turns toward the player who placed it, as
+McJtyLib's `BaseBlock.getStateForPlacement` does for `RotationType.ROTATION`.
+Evidence: hosted run **50597280486** (default e2e PASS + `EXIT:0`, generic
+`SELFTEST=1` `EXIT:1`; ladder 124 tests, fmt/clippy/check/fits `EXIT:0`,
+package x2 byte-identical) and the family leg run **50601595477**
+(`SELFTEST=controllerfacing` `EXIT:1`), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50597280486/` and
+`run-50601595477/`. The RED is run **50593881739** (3 `E0425` errors for the
+missing `controller_facing`/`horizontal_look`, ladder `EXIT:101`, e2e skipped by
+`needs: ladder`). An intermediate run **50595629403** passed the ladder but
+failed AZ and proved the mapping in game while the harness aimed late
+(`ctl place` aims and clicks in one command, but the click reads the player
+entity's rotation, which the aim reaches only on the next tick): with the
+entity still on AY's south look the controller read `facing=north`, and with
+the first aim's north look it read `facing=south` - both exactly this rule.
+The phase now pre-aims with `ctl look-at` and waits a tick, so the intended
+directions are deterministic. Run **50594613173** was a clippy red (an unused
+import and doc-list lints) fixed before the green run.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`).
+Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it.
+Delivered package at the gate: **0.2.35**, 198,019 B, sha256
+`fd167f38…c173239`. Registry re-checked with `gh`: the `main` entry head is
+**0.2.35** and there is **no open `submit/xnet-*` PR**, so **0.2.36 is
+unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar`
+611,577 B, sha256 `0f393a4b…9d80`, `TileEntityController.class` (59,450 B),
+`assets/xnet/blockstates/controller.json` (1,156 B) and both controller models
+present. Upstream clone `ports/_shared/upstream/xnet` at `559b1d9` (version
+`1.21-7.0.7`); McJtyLib read at `1.21_neo` (`68c94f2`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 + McJtyLib @68c94f2 | Here |
+|---|---|---|
+| the property | `BlockStateProperties.FACING` on the controller: `TileEntityController.createBlock` adds only `ERROR` to the state definition, and the blockstate is generated over `FACING` × `ERROR` (`ControllerModule.java:66-76`), default north | `data/xnet/horizon/block/controller.json` declares `facing` as an enum of the six directions, default `north` |
+| the placement rule | `BaseBlock.getStateForPlacement` (`mcjty/lib/blocks/BaseBlock.java:389-397`): for `RotationType.ROTATION` (the default, `:321-323`, not overridden by the controller) `FACING = OrientationTools.getFacingFromEntity(clickedPos, placer)` | `ControllerPlacement::state_for_placement` (`src/network.rs`) writes `facing` with `LevelHost::state_with_property` |
+| what that function is | `OrientationTools.java:76-93`: null entity -> UP; within 2 blocks horizontally and eye > blockY+2 -> UP, blockY > eye -> DOWN; else `entity.getDirection().getOpposite()` | `runtime::controller_facing(yaw)` = `opposite(horizontal_look(yaw))`; the vertical override is not expressed (limit below) |
+| what `getDirection` is | horizontal, from yaw only (`Direction.fromYRot`; the pin documents `Entity.getDirection` as "north, south, east or west", `native_entity_moves.rs:358`, and `pumpkin.rs:24` carves from yaw) | `runtime::horizontal_look`: the quarter turn of yaw (`0` south, `1` west, `2` north, `3` east) |
+| the model | `assets/xnet/blockstates/controller.json`: `facing=north` unrotated, `south` y=180, `west` y=270, `east` y=90, `down` x=90, `up` x=-90, each for `error` false/true | carried into the port's blockstate: all twelve variants |
+
+Pin surface: `state_for_placement` (a `BlockPart` method) and
+`state_with_property` on `LevelHost` - no new block, capability or menu; the
+`machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.35: **122 passed**. Two tests were written first against the
+0.2.35 sources:
+
+- `the_controller_faces_the_placer_from_yaw`
+- `a_facing_is_the_side_the_player_stands_on`
+
+RED: run **50593881739** - `fmt EXIT:0`, `cargo test EXIT:101` with **3
+`E0425` errors** (`cannot find function controller_facing` twice,
+`horizontal_look` once), `error: could not compile xnet (lib test) due to 3
+previous errors`; e2e skipped by `needs: ladder`.
+
+GREEN: run **50597280486** - **124 passed**, `EXIT:0`; fmt and clippy
+`-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.36
+(native-mod, format
+native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0,
+for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase AZ, quoted from run 50597280486 `e2e-human.log`, EXIT:0)
+
+```
+== AZ: the controller's facing state (the placer's direction) ==
+  placed from the south: xnet:controller[error=false,facing=south]
+  placed from the east: xnet:controller[error=false,facing=east]
+  screenshot: /home/runner/work/xnet/xnet/e2e-shots/xnet-controller-facing-south.png
+  screenshot: /home/runner/work/xnet/xnet/e2e-shots/xnet-controller-facing-east.png
+```
+
+A controller placed by a player standing south of the cell (looking north)
+reads `facing=south`; one placed from the east reads `facing=east` - the front
+turns toward the placer. Counterfactual in the family leg
+(`SELFTEST=controllerfacing` demands the south readback, run 50601595477):
+
+```
+FAIL: SELFTEST: the controller placed from the south reads 'xnet:controller[error=false,facing=south]', so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 d164ff3d91fa62d8ed86e826c341da7375561f31e5a15728cd5cdad7c73510da (xnet-controller-facing-south), 81d67b5f9bc71a05517275665a608a6e1b5022b8be6f1677a9ae6e2183b35e67 (xnet-controller-facing-east), verdict recorded, PNGs deleted
+
+The south frame shows the green monitor front on the south face toward the
+camera (`facing=south`); the east frame shows the second controller's monitor
+on its east face toward the camera while the first keeps its front south
+(`facing=east`). Both agree with the parsed readbacks; the verdict and hashes
+are in `ports/_shared/evidence/xnet/shots-50597280486/shots-verdict.txt` and
+the manifest stays after the PNGs were deleted.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Coverage for the facing state
+
+| Family in the jar | State |
+|---|---|
+| the controller's `facing` property and its twelve blockstate variants | `tested` (AZ: south and east read back; the two read-open frames show the front on the face the placement turned it to) |
+| the placement rule's horizontal branch (`getFacingFromEntity` -> `getDirection`) | `tested` (AZ in game; unit: the yaw table with the 45-degree boundary, negative and wrapped yaws, and the side-the-player-stands-on property) |
+| the near-vertical override (UP/DOWN from the placer's eye) | `blocked(no placer eye in PlacementContext)` |
+| `rotate`/`mirror` of the property (`BaseBlock.rotate`) | `not ported` (structure placement rotation is not exercised in this slice) |
+
+### Upstream defects fixed
+
+**None found in this slice.** What was checked and why each is not a defect:
+
+- `getFacingFromEntity` returns UP for a null placer (a dispenser): a choice,
+  not a broken rule - the port's context carries no placer either way.
+- The near-vertical override wins over the look direction only when the
+  placer is close and high or low: a design of the original, not a bug.
+
+### Limits this slice adds
+
+- The near-vertical override is not expressed: `PlacementContext` carries
+  yaw, pitch, the clicked face and the hit point, but not the placer's
+  position or eye height, so the port keeps the horizontal rule only. The two
+  disagree only when the player's eye is more than two blocks above the placed
+  position (upstream UP) or below it (upstream DOWN).
+- The state is set at placement; nothing re-orients an existing controller.
+
+### Ladder (0.2.36), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 3 `E0425` errors, `EXIT:101` - run 50593881739 |
+| runtime GREEN | **124 passed**, `EXIT:0` - run 50597280486 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 200,409 B - `package-manifest.txt` |
+| check | `xnet 0.2.36 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50597280486) |
+| selftest (generic 1) | FAIL, `EXIT:1` - `e2e-selftest-1.log` (run 50597280486) |
+| selftest (controllerfacing) | FAIL naming the readback, `EXIT:1` - run 50601595477 `e2e-selftest.log` |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.36**, **200,409 B**, sha256
+`6e438384581d67e4e89a97b8085a923b1655925f112fbb5f4ba75c43dc17c28c`, two
+builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits
+`7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted
+manifest sha verified, `package-deployed.txt`). Not published here; no registry
+entry or PR touched.
+
+Changelog (0.2.36, for the registry record):
+
+> **0.2.36 - the controller's facing state.** The controller block now carries
+> upstream's `facing` property (the six directions, default north) with the
+> jar's model rotation for every face and error combination, and a placement
+> part turns its front toward the player who placed it, as McJtyLib's
+> `BaseBlock.getStateForPlacement` does. The near-vertical override of the
+> original rule is not expressed (the pin's placement context carries no
+> placer position). Proven hosted: a controller placed from the south read
+> `facing=south` and one placed from the east read `facing=east`, the two
+> read-open frames showing the front monitor on the face each placement turned
+> it to, and `SELFTEST=controllerfacing` inverted the readback to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller screen's channel toggle (gap 3's edit panel): the reduced controller screen cycles a channel's kind on click, and a channel's on/off switch is set only by `/xnet channel … enabled` today; upstream's `GuiController` toggles it in the screen (`TileEntityController.updateChannel` reads `TAG_ENABLED`, `:565-566`).
+- **Exact gap line:** `## Channelenabled`'s coverage row "the controller screen's toggle widget | `not ported` (gap 3 ...)".
+- **Why it fits the tier:** `machines` - one more click target on the existing server-built menu, no new block, menu type or capability.
+- **Gate first:** how the reduced screen's slots map to channel actions (`on_menu_clicked` in `src/network.rs`), whether a click can carry a toggle without a new slot, and what `MenuClickedEvent` exposes (slot, button, click type).
+- **In-game assertion that proves it:** on the A fixture, open the controller screen, click the channel toggle target, and `/xnet info 1 100 1` reads the channel `, disabled` with the destination count frozen over 100 ticks; a second click re-enables it and stone moves again; `SELFTEST=screentoggle` inverts the first readback keeping its `EXIT:1`.
+
+## Screentoggle - the controller screen's channel switch (0.2.37)
+
+*Gap line closed*, from the `## Channelenabled` coverage row:
+
+> the controller screen's toggle widget | `not ported` (gap 3: the reduced controller screen cycles the kind; `/xnet channel … enabled` is the command stand-in)
+
+The controller screen's one slot per channel now carries both of upstream's channel-editor widgets: the left button still cycles the channel's kind (the type button) and the right button flips the channel's own `enabled` switch (`GuiController`'s `TAG_ENABLED` toggle, saved through the same path `/xnet channel … enabled` uses). `MenuClickedEvent` carries the click's `button` and `mode`, so the second action needed no new slot, menu type or capability. Evidence: hosted run **50613185210** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=screentoggle` `EXIT:1`; ladder **126 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50613185210/`. The RED is run **50605560344** (`E0425`/`E0433` for the missing `screen_click`/`ScreenClick`/`toggled_channel`, ladder `EXIT:101`, e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.36**, 200,409 B, sha256 `6e438384…28c`. Registry re-checked with `gh`: `mods/xnet.toml` on `main` heads at **0.2.36** and there is **no open `submit/xnet-*` PR**, so **0.2.37 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`; `ChannelInfo.class` (11,007 B), `GuiController.class` (36,419 B) and `TileEntityController.class` (59,450 B) present. Upstream clone `ports/_shared/upstream/xnet` at `559b1d9` (version `1.21-7.0.7`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the toggle widget | the channel editor panel is built with `.toggle(TAG_ENABLED, …, info.isEnabled())` (`GuiController.java:359`) | a right click on the channel's screen slot (`screen_click(1)`) |
+| where the click lands | the widget's update goes as `CMD_UPDATECHANNEL` to `TileEntityController.updateChannel`, which reads `TAG_ENABLED` and calls `setEnabled` (`TileEntityController.java:557-566`) | `on_menu_clicked` (the existing binding) applies `toggled_channel` through `edit_channel`, the same save path the command uses |
+| what a click carries | the widget is a button, not a slot | `MenuClickedEvent { slot, button, mode }`: button 0 is the left click, 1 the right; any other button changes nothing (`screen_click`) |
+| an unused channel | the editor panel exists only for a typed channel (`ChannelClientInfo != null`) | `toggled_channel` answers `None` for a `none` channel, so its slot click does nothing |
+
+Pin surface: the existing block-entity compound, menu and command surface - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.36: **124 passed**. Two tests were written first against the 0.2.36 sources:
+
+- `a_left_click_cycles_and_a_right_click_toggles_the_channel`
+- `a_screen_toggle_flips_the_switch_and_keeps_the_channel`
+
+RED: run **50605560344** - `fmt EXIT:0`, `cargo test EXIT:101` with `E0425`/`E0433` (`screen_click`, `ScreenClick`, `toggled_channel` missing), e2e skipped by `needs: ladder`.
+
+An intermediate run **50607067552** stopped at `fmt --check` (the import line and one tuple re-wrapped to rustfmt's exact output), then **50608672910** reached phase BA and proved the toggle (destination frozen while disabled, re-enable moving stone) but failed on two harness defects, not the port: `ctl messages` is newest-first so `tail -1` read the oldest readback, and the second right click went through a client-predicted cursor stack - the harness now takes `head -1` and reopens the menu before the second click.
+
+GREEN: run **50613185210** - **126 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.37 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase BA, quoted from run 50613185210 `e2e-human.log`, EXIT:0)
+
+```
+  XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, disabled, named Intake
+  disabled over 100 ticks: destination +0, source 4 -> 4
+  controller buffer before the re-enable: 95024 -> 99024 FE
+  XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, named Intake
+  XNet controller at 1,100,1: network 1,100,0 2,100,0 3,100,0 4,100,0, colour blue, 1 channel(s) enabled, color mask none
+  channel after the second right click: XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, named Intake
+  re-enabled: destination +5 (expected at least 4)
+```
+
+The first right click on channel 0's slot turns it off: the readout says `, disabled`, the enabled count drops to 0, and 100 ticks move nothing (destination and source unchanged, the buffer static but for the charge made while it was off). Charging while it is off stores the whole charge (95024 -> 99024 FE); the second right click turns it back on and stone moves again. Counterfactual in the same run's inverted leg (`SELFTEST=screentoggle` demands the channel still read enabled after the click):
+
+```
+FAIL: SELFTEST: after the right click the channel readback is 'XNet controller at 1,100,1: channel 0 item, 2 connector(s), priority, disabled, named Intake', so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 1 frame(s), sha256 2a55226e5948e596bc4339079c9adb6086b500632befd6230370c73f1325e9fa (xnet-screentoggle: the open menu shows the connector item in slot 0 and the chat behind it reads `channel 0 item, 2 connector(s), priority, disabled, named Intake`, agreeing with the parsed slot list and readout), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Coverage for the screen toggle
+
+| Family in the jar | State |
+|---|---|
+| the controller screen's toggle widget (`TAG_ENABLED` in the channel editor) | `tested` (BA: a right click on slot 0 disables the channel - readout `, disabled`, enabled count 0 - and a second right click re-enables it and stone moves; unit: the button rule and the toggle keeping kind/name/entries) |
+| the client sync (`ChannelClientInfo.enabled`, `GuiController` toggle) | `not ported` (no client half in the port; the server-built menu is the whole screen) |
+| the channel editor's other widgets (type filter, name field, copy/paste) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The toggle is `ChannelInfo.setEnabled` on the codec's own field; nothing contradicted it.
+
+### Limits this slice adds
+
+- The switch is toggled by the right button; the left button keeps the kind cycle, so one slot carries both. A full widget GUI (separate buttons, tooltips) stays gap 3.
+- An unused (`none`) channel's slot has no switch to toggle, as upstream has no editor for it.
+
+### Ladder (0.2.37), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | `E0425`/`E0433`, `EXIT:101` - run 50605560344 |
+| runtime GREEN | **126 passed**, `EXIT:0` - run 50613185210 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 201,748 B - `package-manifest.txt` |
+| check | `xnet 0.2.37 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50613185210) |
+| selftest (screentoggle) | FAIL naming the disabled readback, `EXIT:1` - `e2e-selftest.log` (run 50613185210) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.37**, **201,748 B**, sha256
+`f6a439f5c6e4ecd1180bbcc9b3c783595b3026c7144c0a508a4c58d29b81422e`, two
+builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits
+`7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted
+manifest sha verified, `package-deployed.txt`). Not published here; no registry
+entry or PR touched.
+
+Changelog (0.2.37, for the registry record):
+
+> **0.2.37 - the controller screen's channel switch.** The reduced controller screen's channel
+> slots now carry upstream's enable toggle as well as its type button: a left click still cycles
+> the channel's kind, and a right click flips the channel's own on/off switch (the same
+> `ChannelInfo.enabled` the `/xnet channel … enabled` command edits). Proven hosted: a right
+> click on channel 0's slot disabled it (readout `, disabled`, enabled count 0), 100 ticks moved
+> nothing, a second right click re-enabled it and stone moved again, and
+> `SELFTEST=screentoggle` inverted the disabled readback to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller screen's distribution-mode switch (`ChannelMode.PRIORITY`/`ROUNDROBIN`): the mode is set only by `/xnet mode <pos> <channel> <mode>` today, and the screen's one slot has only the left (kind) and right (enabled) buttons used; upstream's channel editor offers the mode in its settings panel (`ItemChannelSettings.createGui`).
+- **Exact gap line:** `## Slice boundary and gaps` item 3 (the controller edit panels), next to the closed `enabled` row.
+- **Why it fits the tier:** `machines` - one saved enum per channel on the controller's block entity and one more click mode (shift-click, `MenuClickedEvent.mode`) on the existing slot; no new block, menu or capability.
+- **Gate first:** how `mode` is saved and read (`Channel::with_mode`, `channel_data`/`read_controller`) and whether a shift-click reaches `menu_clicked` as `mode=1` with `button=0` in the server-built menu (ctl `click-slot SLOT shift`).
+- **In-game assertion that proves it:** on the A fixture with two inserters, shift-click channel 0's slot and `/xnet info 1 100 1` reads `channel 0 item, 2 connector(s), roundrobin`; both sink chests then gain stone in the same window; a second shift-click reads `priority` again and fills the first sink only; `SELFTEST=screenmode` inverts the first readback keeping its `EXIT:1`.
+
+## Screenmode - the controller screen's distribution-mode switch (0.2.38)
+
+*Gap line closed*, from the `## Screentoggle` coverage row and `## Slice boundary and gaps` item 3:
+
+> the channel editor's other widgets (type filter, name field, copy/paste) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in)
+
+The controller screen's one slot per channel now carries a third upstream channel-editor widget: a shift click (`MenuClickedEvent.mode` 1, vanilla's `ClickType.QUICK_MOVE`, with button 0) flips the channel's distribution mode (`ChannelMode.PRIORITY`/`ROUNDROBIN`), the same saved field `/xnet mode` edits, so the mode is no longer command-only. Evidence: hosted run **50620904803** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=screenmode` `EXIT:1`; ladder **128 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50620904803/`. The RED is run **50619351821** (12 errors: `E0061` x8 for the two-argument call, `E0425` x3 for the missing `toggled_mode`, `E0599` for the missing `ScreenClick::ToggleMode`, ladder `EXIT:101`, e2e skipped by `needs: ladder`); an earlier run **50618892873** stopped at `fmt --check` and its exact diff was applied before the re-run.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.37**, 201,748 B, sha256 `f6a439f5…422e`. Registry re-checked with `gh`: `mods/xnet.toml` on `main` heads at **0.2.37** and there is **no open `submit/xnet-*` PR**, so **0.2.38 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`; `ChannelMode.class` (3,367 B), `ChannelInfo.class` (11,007 B), `GuiController.class` (36,419 B) and `ItemChannelSettings.class` (26,088 B) present.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the mode widget | the item channel editor's settings panel draws the distribution mode (`ItemChannelSettings.createGui`) | a shift click on the channel's screen slot (`screen_click(0, 1)`) |
+| where the click lands | `TileEntityController.updateChannel` saves the changed channel setting | `on_menu_clicked` applies `toggled_mode` through `edit_channel`, the same save path the command uses |
+| what a click carries | the widget is a button, not a slot | `MenuClickedEvent { slot, button, mode }`: mode 1 is `ClickType.QUICK_MOVE`; `(mode 1, button 0)` is the mode switch, `(0,0)` the kind cycle, `(0,1)` the enabled toggle, every other pair changes nothing (`screen_click`) |
+| an unused channel | the editor panel exists only for a typed channel (`ChannelClientInfo != null`) | `toggled_mode` answers `None` for a `none` channel, so its slot click does nothing |
+
+Pin surface: the existing block-entity compound, menu and command surface - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.37: **126 passed**. Two tests were written first against the 0.2.37 sources:
+
+- `a_shift_click_toggles_the_channel_mode`
+- `a_screen_mode_toggle_flips_the_mode_and_keeps_the_channel`
+
+(the existing `a_left_click_cycles_and_a_right_click_toggles_the_channel` moved to the two-argument call).
+
+RED: run **50619351821** - `fmt EXIT:0`, `cargo test EXIT:101` with `E0061` x8 / `E0425` x3 (`toggled_mode`) / `E0599` (`ToggleMode`), e2e skipped by `needs: ladder`. Run 50618892873 preceded it and stopped at `fmt --check` (two wrapped assertion lines); the log's diff was applied verbatim (no local toolchain) and the branch re-run.
+
+GREEN: run **50620904803** - **128 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.38 (native-mod, format native-1/7ec3f5b46c2cd06bff377e8080bffef3e7edff19/e59da9094f0c2fdda6c627fe9eff22dec6a906f0, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+### In game (phase BB, quoted from run 50620904803 `e2e-human.log`, EXIT:0)
+
+```
+  channel after the shift click: XNet controller at 1,100,1: channel 0 item, 3 connector(s), roundrobin, named Intake
+  round robin window: east +10, south +9
+  channel after the second shift click: XNet controller at 1,100,1: channel 0 item, 3 connector(s), priority, named Intake
+  priority window: east +0, south +19
+```
+
+The A fixture (controller 1,100,1; channel 0 item, west extract / east insert) plus a second inserter (connector 3,100,1 serving chest 3,100,2 through its south side). The first shift click flips priority -> roundrobin: both inserters take a share in one 200-tick window (east 10, south 9). The second flips it back: the plan's first destination at equal priority (south, by block position) takes all 19 and east takes none. Counterfactual in the same run's inverted leg (`SELFTEST=screenmode` demands the roundrobin readback and fails because it is there):
+
+```
+FAIL: SELFTEST: after the shift click the channel readback is 'XNet controller at 1,100,1: channel 0 item, 3 connector(s), roundrobin, named Intake', so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 8 frame(s), sha256 cedee7b450ee5618f0bce0b46243d43cf8f48cb658dfa1be23e523a071b4a3e2, 8ccd4c8f9297e9889f12d2edd2dc90960e73ea64264d5df60d76ea1f23d50749, 9976cb379603fe2a089d0b3fe858b322a52effec48da83c6c11545aca28167b9, 7c09ed42c199eb6a81bf70cc0a07adf5c56e4084ceb434a72cf3e92e14e67418, 4a24f4c76c814a38f9658bd915821abc94c6b2b836001a9ffd5b1c16bd2e74e1, b4c7f3109adcb734f2a11d9a2628c00e83fa3819ff71bea4daa62a293cf83acc, 564ab1cb68674d8eb3566f871e1dbfa15f1457cfd44187a763751e14cc7669e2, a78824334ce01bb710261ec38bc2852d4ef2f97add51101ccba2431df7afef56 (xnet-screenmode: the open controller menu shows the connector item in slot 0 of channel 0's row while the chat behind it reads `channel 0 item, 3 connector(s), roundrobin, named Intake`, agreeing with the parsed readback and the three entry lines; the other frames are the run's earlier phases: connector screen six dyes, error false/true controller face, facing south/east, screens, screentoggle disabled line), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Coverage for the screen mode
+
+| Family in the jar | State |
+|---|---|
+| the controller screen's mode widget (`ChannelMode` in the channel editor) | `tested` (BB: shift click reads roundrobin and feeds both sinks; a second shift click reads priority and fills one; unit: the click rule and the toggle keeping kind/name/entries/enabled) |
+| the client sync (`ChannelClientInfo` mode, `GuiController`) | `not ported` (no client half in the port; the server-built menu is the whole screen) |
+| the channel editor's other widgets (type filter, name field, copy/paste, filter slots) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The mode is `ChannelInfo.channelMode` on the codec's own field; nothing contradicted it.
+
+### Limits this slice adds
+
+- The mode switch is a shift click on the same slot; a full widget GUI (separate buttons, tooltips) stays gap 3.
+- An unused (`none`) channel's slot has no mode switch, as upstream has no editor for it.
+- The priority window's winner is the plan's first destination by block position, not by entry order; the e2e asserts one sink only rather than which one.
+
+### Ladder (0.2.38), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | `E0061` x8 / `E0425` x3 / `E0599`, `EXIT:101` - run 50619351821 |
+| runtime GREEN | **128 passed**, `EXIT:0` - run 50620904803 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 202,382 B - `package-manifest.txt` |
+| check | `xnet 0.2.38 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50620904803) |
+| selftest (screenmode) | FAIL naming the roundrobin readback, `EXIT:1` - `e2e-selftest.log` (run 50620904803) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.38**, **202,382 B**, sha256 `a63c472714835505b9ad15b3aebbe17310dd97f2e5d89250a1f41fb247cede7b`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.38, for the registry record):
+
+> **0.2.38 - the controller screen's distribution-mode switch.** The reduced controller screen's
+> channel slot now carries upstream's distribution-mode button as a shift click: it flips the
+> channel between `priority` and `roundrobin` (the same `ChannelMode` `/xnet mode` edits, with the
+> round-robin offset reset). Proven hosted: with a second inserter on the A fixture, a shift click
+> read `roundrobin` and both sinks gained stone in one window (east 10, south 9); a second shift
+> click read `priority` and one sink took all 19 while the other took none; `SELFTEST=screenmode`
+> inverted the roundrobin readback to `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller screen's filter ghost slots (the item channel editor's filter grid, upstream's `ItemChannelSettings.createGui`), the next widget on the reduced menu after `enabled` and the mode switch.
+- **Exact gap line:** `## Slice boundary and gaps` item 3 (the full widget screens: "filter slots") and the Screenmode coverage row's `not ported` "the channel editor's other widgets (… filter slots)".
+- **Why it fits the tier:** `machines` - the menu grows a few slots backed by the channel's saved filter list, with clicks writing the same `ItemSettings` filter list `/xnet filter` edits; no new block, capability or block entity field.
+- **Gate first:** how `ItemSettings` saves and reads its filter list (`save`/`load`, `filters()`), how `menu_set_items`/`slot_backing` map a native slot index, and whether a click on a native slot with a carried stack reaches `menu_clicked` as `(mode 0, button 0)` with the carried item readable through the host.
+- **In-game assertion that proves it:** on the A fixture, give dirt, open the controller screen, click channel 0's filter slot with dirt carried, and `/xnet info 1 100 1` reads `filter minecraft:dirt`; then 100 ticks move no stone to the east chest while the source keeps it; right-click the same slot clears it and stone moves again; `SELFTEST=screenfilter` inverts the blocked window keeping its `EXIT:1`.
+
+## Screenfilter - the controller screen's filter ghost slots (0.2.39)
+
+*Gap line closed*, from the `## Screenmode` coverage row and `## Slice boundary and gaps` item 3:
+
+> the channel editor's other widgets (type filter, name field, copy/paste, filter slots) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in)
+
+The controller screen's menu now carries the item connector editor's filter ghost slots: a second row with one filter slot per channel, showing the first filter entry of the channel's item connector sides. A left click with an item on the cursor or in the main hand writes that item on every item side of the channel; a left click without one, or a right click, empties them - the same saved `ItemSettings` filter list `/xnet filter` edits. Evidence: hosted run **50644933760** (default e2e PASS + `EXIT:0`, inverted `SELFTEST=screenfilter` `EXIT:1` in run **50653525487**; ladder **132 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50644933760/`. The RED is run **50628933759** (16 errors: `E0425` for the missing `screen_filter_slot`/`filter_click`, `E0433` for `FilterClick`, `E0599` for `filter_slot_item`/`with_filtered`, ladder `EXIT:101`, e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.38**, 202,382 B, sha256 `a63c4727…7b`. Registry re-checked with `gh`: `mods/xnet.toml` on `main` heads at **0.2.38** and there is **no open `submit/xnet-*` PR**, so **0.2.39 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`; `ItemConnectorSettings.class` (26,967 B), `ItemChannelSettings.class` (26,088 B), `GuiController.class` (36,419 B) and `ChannelInfo.class` (11,007 B) present. Upstream clone `ports/_shared/upstream/xnet` at `559b1d9` (version `1.21-7.0.7`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the filter grid | `FILTER_SIZE = 18` ghost slots on the item connector side (`ItemConnectorSettings.java:46`), drawn by `createGui` (`:207-212`) | the menu's second row: one filter slot per channel (menu slot 9+channel), the first entry of the channel's item sides shown |
+| what a click carries | the ghost slot takes the carried stack; `update` stores it in `filters` (`:330`) and `save` writes the non-empty ones (`:352-353`) | `MenuClickedEvent { slot, button, mode }` plus `MenuRef::carried`, or the held item when the cursor is empty: a left click adds it, a left click without one or a right click clears (`filter_click`) |
+| where the click lands | `ItemConnectorSettings` is the connector side's settings object | `on_menu_clicked` applies `with_filtered` through `edit_channel`, the same save path `/xnet filter` uses |
+| matching | `getMatcher:223-248`: an empty list matches everything, else the list decides and `blacklist` inverts it | unchanged `ItemSettings::matches` over each side's list |
+| an unused channel | no connector editor, so no filter grid | `with_filtered` keeps a channel with no item sides unchanged; the slot stays empty |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block; the `machines` tier shape holds. A click on a native menu slot moves nothing (`native_menus.rs`: the click is queued for the mods and the menu and cursor are resent), so the ghost slot never stores a real stack.
+
+### Red -> green
+
+Baseline 0.2.38: **128 passed**. Three tests were written first against the 0.2.38 sources:
+
+- `filter_ghost_slots_follow_the_channel_row`
+- `a_filter_click_adds_the_carried_item_and_clears_without_one`
+- `a_channel_filter_slot_writes_every_entry_and_shows_the_first_item`
+
+RED: run **50628933759** - `fmt EXIT:0`, `cargo test EXIT:101` with 16 errors (`E0425` x9, `E0433` x3, `E0599` x2 and the rest in the same families), e2e skipped by `needs: ladder`.
+
+GREEN: run **50644933760** - **132 passed**, `EXIT:0` (one test, `the_held_item_is_the_selected_hotbar_stack`, was added in green after the carried route was measured dead); fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.39 (native-mod, format native-1/7ec3f5b…/e59da90…, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a local toolchain): 50629865627 stopped at `fmt --check` (the import list); 50631383669 was the first in-game attempt and measured that a carried stack cannot reach the menu (closing the inventory returns it, `carried after the pickup: none`), so the gesture became the held item; 50636526854 stopped at `fmt --check` (one `assert_eq!`); 50638699295 failed to compile (`player_selected_slot`/`player_inventory_slots` live on the `PlayerRef` handle, not the host); 50640221050 reached the in-game leg and failed only the harness's single-sink count (priority mode filled the south inserter, as BB had measured).
+
+### In game (phase BC, quoted from run 50644933760 `e2e-human.log`, EXIT:0)
+
+```
+  filter slot after the click: minecraft:dirt
+  filtered window: destination +0, source +0
+  filter slot after the right click: none
+  cleared: destinations +5 (expected at least 4)
+```
+
+and the readback the click produced (three item sides):
+
+```
+  XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter minecraft:dirt, single
+  XNet controller at 1,100,1: channel 0 4,100,0 east insert, 1 item every 10 ticks, priority 0, filter minecraft:dirt, single
+  XNet controller at 1,100,1: channel 0 3,100,1 south insert, 1 item every 10 ticks, priority 0, filter minecraft:dirt, single
+```
+
+Counterfactual (run 50653525487, `SELFTEST=screenfilter`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: the filtered channel moved 0 stone over the window, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 a25cf62c2ee75d57dbb7ec4a139428eb4b81ea5cdf1add19e75b1e9dd1a0eb7a, fdf4e4612fee159e66da28b3349fe4e6da89af6dc4ff94aa35a64d5387238b3c (xnet-screenfilter in runs 50644933760 and 50653525487: the open two-row "XNet Controller" menu shows the connector item in channel 0's slot and dirt in its filter ghost slot below, the chat behind reads `filter minecraft:dirt`, agreeing with the parsed slot list and readback; the other frames are the run's earlier phases), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full); single backend: no other backend tried
+
+### Coverage for the screen filter
+
+| Family in the jar | State |
+|---|---|
+| the item connector's filter ghost grid (`FILTER_SIZE` 18, `createGui:207-212`) | `tested` (BC: a held item fills channel 0's filter (parsed slot + readback on three sides), the filtered channel moves nothing and keeps the source, a right click clears it and the channel moves again; unit: the click rule, the slot mapping and the per-channel write/read) |
+| the client sync (`GuiController`, the ghost slot's stack) | `not ported` (no client half in the port; the server-built menu is the whole screen) |
+| the channel editor's other widgets (type filter, name field, copy/paste) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The filter is `ItemConnectorSettings.filters`, written by the ghost slots' `update` and read by `getMatcher`; nothing contradicted it.
+
+### Limits this slice adds
+
+- One filter slot per channel, not upstream's 18 per connector side: the slot shows the first entry and writes every item side of the channel; per-side differences stay command-only (`/xnet filter`).
+- The click's source is the carried stack or, when the cursor is empty, the item in the main hand: a carried stack cannot be brought into this menu because closing the inventory returns it to the inventory (measured).
+- The slot shows one item even when the filter list holds several (the first one).
+
+### Ladder (0.2.39), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 16 compile errors, `EXIT:101` - run 50628933759 |
+| runtime GREEN | **132 passed**, `EXIT:0` - run 50644933760 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 204,900 B - `package-manifest.txt` |
+| check | `xnet 0.2.39 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50644933760) |
+| selftest (screenfilter) | FAIL naming the blocked window, `EXIT:1` - `e2e-selftest.log` (run 50653525487) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.39**, **204,900 B**, sha256 `4f80c0eb0d2c0b0506a0ff842ac12e97630782ac0b11c71728b877425a9386c9`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.39, for the registry record):
+
+> **0.2.39 - the controller screen's filter ghost slots.** The reduced controller screen's second
+> row now carries one filter ghost slot per channel, the item channel editor's filter grid
+> reduced to one slot: a click with an item on the cursor or in the main hand writes it on every
+> item side of the channel, a click without one (or a right click) empties them - the same saved
+> filter list `/xnet filter` edits. Proven hosted: with dirt held, channel 0's slot read
+> `minecraft:dirt` and the readback showed it on all three connector sides, the filtered channel
+> moved no stone and kept its source over 100 ticks, a right click cleared it and the channel
+> moved again (destinations +5).
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Screenpaste - the controller screen's channel copy/paste (0.2.40)
+
+*Gap line closed*, from the Screenfilter coverage row and `## Slice boundary and gaps` item 3:
+
+> the channel editor's other widgets (type filter, name field, copy/paste) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in)
+
+The controller screen's channel slot now carries the channel editor's copy and paste on the shift-right click (mode 1, button 1, a gesture no earlier slice used): a used channel is copied into a session clipboard, and an unused channel takes a paste of it - the whole saved channel (kind, name, mode and every connector side) written over it, starting disabled as upstream's `pasteChannel` sets it. Evidence: hosted run **50681800814** (default e2e PASS + `EXIT:0`, generic inverted `SELFTEST` `EXIT:1` in the same run; the family counterfactual `SELFTEST=screenpaste` `EXIT:1` in run **50687862642**; ladder **134 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50681800814/` and `run-50687862642/`. The RED is run **50659859619** (9 errors: `E0599` for the missing `ScreenClick::Clipboard`, `E0425` for `clipboard_action`/`pasted_channel`, `E0433` for `ClipboardAction`, ladder `EXIT:101`, e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.39**, 204,900 B, sha256 `4f80c0eb…c9`. Registry re-checked with `gh`: `mods/xnet.toml` on `main` heads at **0.2.39** and there is **no open `submit/xnet-*` PR**, so **0.2.40 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`; `GuiController.class` (36,419 B), `ChannelInfo.class` (11,007 B) and `TileEntityController.class` (59,450 B) present. Upstream clone `ports/_shared/upstream/xnet` at **`559b1d9`** (version `1.21-7.0.7`, branch `1.21_neo`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the copy button | the channel editor draws it on a **used** channel (`GuiController.refreshChannelEditor:371-374`), `copyChannel:442-447` sends `CMD_COPYCHANNEL` with the channel index | a shift-right click on a used channel saves it (`ClipboardAction::Copy`); the gesture carries it in the reduced menu |
+| the paste button | drawn on an **unused** channel (`:389-391`), `pasteChannel:502-527` parses the clip and sends `CMD_PASTECHANNEL` | a shift-right click on an unused channel pastes when something is saved |
+| what a paste writes | `TileEntityController.pasteChannel:886-900`: a fresh `ChannelInfo` of the clip's type, its name and settings read from the clip, then **`chan.setEnabled(false)`**, then `data.setChannel(channel, chan)` | `pasted_channel`: the saved `Channel` clone with `enabled = false` - kind, name, mode, entries of every kind - saved through the same `edit_channel` path `/xnet channel` uses |
+| where the click lands | a server command from the client GUI (`CMD_COPYCHANNEL`/`CMD_PASTECHANNEL`, `:1023-1027`) | `on_menu_clicked` on the channel slot: `screen_click(1, 1)` = `ScreenClick::Clipboard` |
+| the clip's storage | the system clipboard (JSON), so it survives everything | session state on `Controllers` (`channel_clipboard`), like the round-robin offsets: not saved across a relaunch |
+| an unused channel with nothing saved | no paste button is drawn | `clipboard_action(None, false)` = `None`: the click changes nothing |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.39: **132 passed**. Two tests were written first against the 0.2.39 sources, and the shift-click test was tightened (`screen_click(1, 1)` is now `Clipboard`, not `None`):
+
+- `a_used_channel_copies_and_an_unused_one_pastes`
+- `a_paste_writes_the_saved_channel_and_starts_it_disabled`
+
+RED: run **50659859619** - `fmt EXIT:0`, `cargo test EXIT:101` with 9 errors (`E0599` x1, `E0425` x4, `E0433` x4), e2e skipped by `needs: ladder`.
+
+GREEN: run **50681800814** - **134 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.40 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a local toolchain): 50664192902 stopped at `fmt --check` (the import list); 50666959764 measured a harness bug (channel 0's entry lines duplicated: two `ctl messages` reads saw different 12-line windows) and 50670377758 died silently under `set -e` in the same pipeline; 50674032747 measured that `ctl messages` is **newest first**, so the snapshot kept nothing (fixed: stop at the newest info block's network line, 30-line window, every read guarded); 50677254094 measured the AW phase's baseline race (source 10 -> 9 with destination +0 and operations/buffer unchanged: one operation slipped between the source and destination counts while the channel was still enabled), fixed by taking AW's baseline after the disable.
+
+### In game (phase BD, quoted from run 50681800814 `e2e-human.log`, EXIT:0)
+
+```
+  channel 1 slot after the paste: xnet:connector_blue
+  info snapshot: 9 line(s) for the controller
+  channel 1 summary: XNet controller at 1,100,1: channel 1 item, 3 connector(s), priority, disabled, named Intake
+  channel 0 entry lines: 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, single
+  channel 1 entry lines: 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, single
+  (both sets: west extract / south insert / east insert, sorted equal)
+```
+
+Counterfactual (run 50687862642, `SELFTEST=screenpaste`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: channel 1 pasted channel 0's connector lines exactly ('1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, single
+4,100,0 east insert, 1 item every 10 ticks, priority 0, filter all, single'), so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 251debd29ee08e45afd2f6d174a34435504277872dac1abf84610070cd03c244, f1e8398fd018cbe8cccc7f4cdbc5c38f458930482fc3785eb125ea2423242e2c (xnet-screenpaste in runs 50681800814 and 50687862642: the open two-row "XNet Controller" menu shows channel 1 carrying the same connector icon as channel 0 after the paste, its filter row empty, and the chat behind reads `channel 1 item ... priority, disabled, named Intake`, agreeing with the parsed slot list and readback), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04; red dispatched with GHSLICE_ADMISSION_BYPASS=1 at queue-backlog-bypassed, the green runs admitted normally); single backend: no other backend tried
+
+### Coverage for copy/paste
+
+| Family in the jar | State |
+|---|---|
+| the channel editor's copy and paste buttons (`GuiController:371-391`) | `tested` (BD: copy a used channel, paste onto an unused one, the menu slot and `/xnet info` read back the same kind, mode, name and three connector lines, disabled; unit: the gesture rule and the paste semantics) |
+| the connector-level copy/paste and the paste's connector re-matching (`calculateMatchingScore`, `pasteConnector`, the "Not everything could be pasted!" warning) | `not ported` (gap 3: the reduced menu has no connector editor; the paste writes the whole channel instead of matching each clip connector to a world block) |
+| the system clipboard as the clip's storage | `not ported` (session state instead: no clipboard surface in the pin; the clip is lost on relaunch, as the round-robin offsets are) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The copy writes and the paste reads the same JSON shape (`TAG_TYPE`, `JSON_NAME`, `TAG_CHANNEL`, `JSON_CONNECTORS`), and `setEnabled(false)` is deliberate, not a defect.
+
+### Limits this slice adds
+
+- The paste writes the whole saved channel; upstream re-matches each clip connector against the local network by score and can drop ones it cannot place (it warns "Not everything could be pasted!"). Here every entry of the clip lands on the pasted channel.
+- The clip is session state, not the system clipboard: it does not survive a relaunch.
+- One gesture for both actions (shift-right): upstream has two buttons, and the copy overwrites the clip.
+
+### Ladder (0.2.40), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 9 compile errors, `EXIT:101` - run 50659859619 |
+| runtime GREEN | **134 passed**, `EXIT:0` - run 50681800814 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 206,494 B - `package-manifest.txt` |
+| check | `xnet 0.2.40 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50681800814) |
+| selftest (generic) | inverted leg FAIL, `EXIT:1` - `e2e-selftest.log` (run 50681800814) |
+| selftest (screenpaste) | FAIL naming the pasted lines, `EXIT:1` - `e2e-selftest.log` (run 50687862642) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.40**, **206,494 B**, sha256 `f3f114ba099a9a17960ebb9583437a8b5fad5488919b12c74cdc6afcf9a3e7a0`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.40, for the registry record):
+
+> **0.2.40 - the controller screen's channel copy/paste.** A shift-right click on a channel slot now
+> copies that channel, and a shift-right click on an unused channel pastes the copy over it: kind,
+> name, mode and every connector side, starting disabled the way upstream's paste does. Proven
+> hosted: channel 1 read back as an item channel with channel 0's three connector lines, its menu
+> slot showing the same connector icon, and the `SELFTEST=screenpaste` leg inverted the readback
+> with `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller screen's channel remove button (upstream `GuiController.refreshChannelEditor`'s `remove` button, the "x" beside the channel editor): set one channel back to `none`, dropping its entries.
+- **Exact gap line:** `## Slice boundary and gaps` item 3 (the full widget screens: "controller edit panels") and this section's coverage row `not ported` "the connector-level copy/paste ... (the reduced menu has no connector editor)".
+- **Why it fits the tier:** `machines` - one more click gesture on the existing slot and the existing save path; no new block, menu or capability.
+- **Gate first:** what upstream's `removeChannel` does to the channel's connectors (`TileEntityController`'s remove handler) and which unused gesture carries it (shift-left is `ScreenClick::ToggleMode` today only for button 0 mode 1 - the remove would need e.g. the middle click, mode 0 button 2, which `screen_click` answers `None` for now).
+- **In-game assertion that proves it:** on the A fixture with channel 0 item and three sides, middle-click channel 0's slot, and `/xnet info 1 100 1` no longer lists channel 0's connector lines (the channel reads `none`, 0 enabled channels), the destination stops receiving stone over 100 ticks, and `SELFTEST=screenremove` inverts the readback keeping its `EXIT:1`.
+
+## Screenremove - the controller screen's channel remove button (0.2.41)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3:
+
+> **The full widget screens** (controller edit panels, filter slots, copy/paste, connector name field).
+
+The controller screen's channel slot now carries the channel editor's remove on the **middle click** (button 2, mode 3 - a slot middle press is the creative pick-block, so that is the pair the game sends, not `PICKUP`): the channel is written back as `none`, its connector sides go with it, and the readback stops listing it. Evidence: hosted run **50731747511** (default e2e PASS + `EXIT:0`, generic inverted `SELFTEST` `EXIT:1` in the same run; the family counterfactual `SELFTEST=screenremove` `EXIT:1` in run **50740683682**; ladder **135 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50731747511/` and `run-50740683682/`. The RED is run **50713183089** (3 errors: `E0599` for the missing `ScreenClick::Remove`, `E0425` twice for `removed_channel`, ladder `EXIT:101`, e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.40**, 206,494 B, sha256 `f3f114ba…3e7a0`. Registry re-checked with `gh`: `mods/xnet.toml` on `main` heads at **0.2.39**, and one open PR **#3461** (`Update xnet 0.2.40`, branch `submit/xnet-0.2.40`), so **0.2.41 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`, 520 entries; `GuiController.class` (36,419 B), `ChannelInfo.class` (11,007 B) and `TileEntityController.class` (59,450 B) present. Upstream clone `ports/_shared/upstream/xnet` at **`559b1d9`** (version `1.21-7.0.7`, branch `1.21_neo`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the remove button | the channel editor draws the "x" only for a used channel (`GuiController.refreshChannelEditor:364-368`); its event `removeChannel:288-300` shows a confirm message and then sends `CMD_REMOVECHANNEL` with the channel index | a middle click on a used channel removes it; the reduced menu has no confirm dialog (see limits) |
+| what it writes | `TileEntityController.removeChannel:581-587`: `setChannel(channel, ChannelInfo.EMPTY)`, then `cachedConnectors[channel] = null` | `removed_channel`: `Channel::new(None)` - kind, entries, name and mode dropped - saved through the same `edit_channel` path `/xnet channel … none` uses; the connector list is rebuilt every pass, so there is no cache to clear |
+| which gesture | a GUI button, not a slot click | the middle click, the one gesture no earlier slice used; it arrives as `CLONE` (mode 3): `container_screen::press` answers `Input::Clone` with infinite materials and `None` without them (the pick-block) |
+| an unused channel | no remove button is drawn | `removed_channel` on a `none` channel is `None`: the click changes nothing |
+| the entries it drops | the whole `ChannelInfo` is replaced | the saved channel keys are **merged** into the block entity, so `controller_data` now writes the entries key on every channel (`""` when it has none): before, a removed channel kept its old entries string in the NBT and cycling it back to `item` resurrected its connector sides (proved in game, phase BE) |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.40: **134 passed**. The click-mapping test was tightened (`screen_click(2, 3)` is now `Remove`, and `screen_click(2, 0)` stays `None`: a middle click is `CLONE`) and one test was added:
+
+- `a_screen_remove_returns_a_used_channel_to_none`
+
+RED: run **50713183089** - `fmt EXIT:0`, `cargo test EXIT:101` with 3 errors (`E0599` x1, `E0425` x2), e2e skipped by `needs: ladder`.
+
+GREEN: run **50731747511** - **135 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.41 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a local toolchain): 50714773527 was cancelled before it ran when the gate measurement corrected the gesture from the brief's assumed `(mode 0, button 2)` to the pin's `CLONE` (`(mode 3, button 2)`); 50716301940 stopped at `fmt --check` (two lines rustfmt re-wrapped: a call whose argument list is over its 60-column width, `data.insert(...)` and one `assert!`); 50717484097 was ladder-green and e2e-red because the readback snapshot's `awk` stopped *before* the network line, so the enabled-count assertion read an empty line (the readback itself already said `0 channel(s) enabled`); 50725774409 was ladder-green and e2e-red on an unrelated antenna placement in phase P (`cannot place xnet:antenna`), which passed on the next run - a timing flake, and the harness now prints the ctl reply on such a failure.
+
+### In game (phase BE, quoted from run 50731747511 `e2e-human.log`, EXIT:0)
+
+```
+== BE: the controller screen's channel remove button (screenremove) ==
+  controller after the middle click: XNet controller at 1,100,1: network 1,100,0 2,100,0 3,100,0 3,100,1 4,100,0, colour blue, 0 channel(s) enabled, color mask none
+  channel 0 lines after the remove: none
+  removed over 100 ticks: destination +0, source 4 -> 4
+  XNet controller at 1,100,1: channel 0 item, 0 connector(s), priority
+```
+
+The last line is the channel re-typed to `item` with a left click after the remove: it starts with no connector sides, so the removed channel's entries were dropped from the save, not merely hidden by the `none` kind.
+
+Counterfactual (run 50740683682, `SELFTEST=screenremove`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: channel 0 lists no connector lines after the middle click, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 ef6c1138733e9d4d6c1fd45aa64871b254825ef4331a79a9ff456b1ef60e2e11, 0ad16f495a2ff0929347dd0054fc4118cea2e696fc6f825674ff9a28cef2d435 (xnet-screenremove in runs 50731747511 and 50740683682: the open two-row "XNet Controller" menu shows channel 0's slot empty after the middle click while channel 1 keeps its connector icon and the filter row is empty, and the chat behind lists only channel 1's lines, agreeing with the parsed readback), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04; dispatches used GHSLICE_ADMISSION_BYPASS=1 at queue-backlog-bypassed, the green runs were push-triggered on the prepared branch); single backend: no other backend tried
+
+### Coverage for the remove button
+
+| Family in the jar | State |
+|---|---|
+| the channel editor's remove button (`GuiController:364-368`) and its handler (`removeChannel:288-300`) | `tested` (BE: a middle click on a used channel makes it read `none` with 0 enabled channels, the destination takes +0 over 100 ticks, and the channel re-typed to item reads 0 connector(s); unit: the gesture rule and the removal semantics) |
+| the confirm dialog before the removal (`MESSAGE_CONFIRM_REMOVE_CHANNEL`) | `not ported` (the reduced menu has no dialog; the removal is immediate - see limits) |
+| `cachedConnectors[channel] = null` | `not ported` as none needed (the port rebuilds the connector list every pass) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The entries-key leftover was a defect of the port's merged save, not of upstream (which replaces the whole `ChannelInfo`): fixed here because "dropping its entries" is only true with it, and proved in game by the re-typed readback.
+
+### Limits this slice adds
+
+- The middle click is the creative pick-block, and the pin's `container_screen::press` sends no click for a middle press without infinite materials, so the remove gesture is **creative-only** (upstream's button works in any game mode).
+- No confirmation: upstream asks `MESSAGE_CONFIRM_REMOVE_CHANNEL` before sending the removal; the reduced menu removes at once.
+- The screen path keeps the per-entry extract-mode cursors on a kind change, where `/xnet channel … none` clears them (pre-existing since `## Extractmode`; not changed here).
+- The round-robin offset is reset with the removal; a copy of the channel in the clipboard stays (upstream's clipboard is independent of the channel too).
+
+### Ladder (0.2.41), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 3 compile errors, `EXIT:101` - run 50713183089 |
+| runtime GREEN | **135 passed**, `EXIT:0` - run 50731747511 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 207,307 B - `package-manifest.txt` |
+| check | `xnet 0.2.41 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50731747511) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 50731747511) |
+| selftest (screenremove) | FAIL naming the empty channel-0 readback, `EXIT:1` - `e2e-selftest.log` (run 50740683682) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.41**, **207,307 B**, sha256 `b0b95154a7e77345758e3f689885fb8466f8b65f71a032d1da3aaf3902205a2c`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.41, for the registry record):
+
+> **0.2.41 - the controller screen's channel remove.** A middle click on a channel slot now sets that channel back to `none`, dropping its connector sides, name and mode; the readback stops listing it, nothing moves any more, and a channel cycled back to `item` starts empty instead of resurrecting its old sides. Proven hosted: after the click the controller read `0 channel(s) enabled` with no channel-0 lines, the destinations took +0 over 100 ticks, and the re-typed channel read `0 connector(s)`; the `SELFTEST=screenremove` leg inverted the readback with `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the controller screen's four indexed filter ghost slots (upstream's `FILTER_SLOTS` module slots, the FLT cards): a click with a carried item adds it to that slot's indexed filter, a right click clears it, and an item entry whose `filterindex` names that slot then matches only what the slot holds.
+- **Exact gap line:** `## Slice boundary and gaps` item 3 (the full widget screens) and the `Indexed filter` coverage row: the four slots are settable by `/xnet indexfilter` but the screen has no slot for them.
+- **Why it fits the tier:** `machines` - four more ghost slots on the existing menu and the existing save path; the indexed filter's matching already runs.
+- **Gate first:** how upstream draws the four module slots (`GuiController`'s `FILTER_SLOTS` widgets) and what it does on a click with or without an item; the menu must grow to a third row (`open_menu` type 3, 27 slots) since 18 channels+filter slots + 4 more exceed the two-row menu.
+- **In-game assertion that proves it:** on the A fixture with channel 0 item and stone in the source, set the first entry's `filterindex` to 1 and put stone in indexed slot 0 through the screen click, then `/xnet info` reads the entry's index and the destination fills; put dirt in slot 0 instead and the destination takes +0 over 100 ticks while the source keeps its stone, and `SELFTEST=screenindex` inverts the filled-slot readback keeping its `EXIT:1`.
+
+## Screenindex - the controller screen's indexed filter ghost slots (0.2.42)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3 and the `Indexed filter` coverage row:
+
+> the four slots are settable by `/xnet indexfilter` but the screen has no slot for them
+
+The controller screen now carries the four indexed filter slots on its **third row** (menu slots 18..21): a click with an item on the cursor or in the main hand adds it to that slot's indexed filter, a right click (or a click without an item) clears the slot, and an entry naming a slot matches only what it holds. The menu grew to three rows (27 slots, `open_menu` rows 3) because eight channels, eight filter slots and four indexed ones exceed two rows of nine. Evidence: hosted run **50759228483** (default e2e PASS + `EXIT:0`, generic inverted `SELFTEST` `EXIT:1` in the same run; the family counterfactual `SELFTEST=screenindex` `EXIT:1` in run **50773216772**; ladder **137 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at `ports/_shared/evidence/github-actions-probes/xnet/run-50759228483/` and `run-50773216772/`. The RED is run **50754485733** (16 errors: `E0425` for `MENU_ROWS`, `INDEX_SLOT_START`, `screen_index_slot` and `indexed_filter_after`, ladder `EXIT:101`, e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`); `dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it. Delivered package at the gate: **0.2.41**, 207,307 B, sha256 `b0b95154…5a2c`. Registry re-checked with `gh`: `mods/xnet.toml` on `main` heads at **0.2.39**, one open PR **#3461** (`Update xnet 0.2.40`, branch `submit/xnet-0.2.40`), and 0.2.41 is delivered locally with no PR, so **0.2.42 is unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`; `GuiController.class` (36,419 B), `ChannelInfo.class` (11,007 B) and `TileEntityController.class` (59,450 B) present. Upstream clone `ports/_shared/upstream/xnet` at **`559b1d9`** (version `1.21-7.0.7`, branch `1.21_neo`), deleted after the findings below were written.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the four module slots | `TileEntityController.CONTAINER_FACTORY` boxes `FILTER_SLOTS = 4` slots at 17,5 (`specific(s -> s.getItem() instanceof FilterModuleItem)`, `SLOT_FILTER = 0`) | the reduced menu's third row: four ghost slots at 18..21 |
+| what a click does | a click with a `FilterModuleItem` inserts it (`itemValid`), a click without one takes it out; the slot holds the module item, not the filter itself | a click with the carried/held item adds its id to the slot's saved list; a right click clears it (the same rule as `/xnet indexfilter`) |
+| what reads them | `getIndexedFilter(idx)` answers the module's filter cache (`filterCaches`, `clearFilterCache` on slot update; a false predicate for an empty or non-module slot); `ItemConnectorSettings.getIndexFilterMatcher` resolves the entry's `filterIndex` against it | `Controller::indexed_filter(slot)` read by the entry matcher through `indexed_filter_for` (running since 0.2.30); the screen writes the same `filter<slot>` block-entity keys the command does |
+| the menu's size | the controller container is a full block UI | three rows of nine (`open_menu` 3): 8 channels + 8 filter slots + 4 indexed slots exceed two rows |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.41: **135 passed**. Two tests were written first against the 0.2.41 sources:
+
+- `the_indexed_filter_row_is_the_menus_third_row`
+- `an_indexed_filter_slot_takes_the_clicked_item_and_clears`
+
+RED: run **50754485733** - `fmt EXIT:0`, `cargo test EXIT:101` with 16 `E0425` errors naming exactly the four missing symbols, e2e skipped by `needs: ladder`.
+
+GREEN: run **50759228483** - **137 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package x2 byte-identical; check `xnet 0.2.42 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempt between RED and GREEN, kept as the record: 50755737838 stopped at `fmt --check` (the import list's item order and reflow), fixed from its own log, never by a local toolchain.
+
+### In game (phase BF, quoted from run 50759228483 `e2e-human.log`, EXIT:0)
+
+```
+  indexed slot after the stone click: minecraft:stone
+  XNet controller at 1,100,1: indexed filter 1: minecraft:stone
+  XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, idx 1, single
+  stone in slot 0: destination +10, source 16 -> 6
+  indexed slot after the right click: none
+  indexed slot after the dirt click: minecraft:dirt
+  XNet controller at 1,100,1: indexed filter 1: minecraft:dirt
+  dirt in slot 0: destination +0, source 6 -> 6
+```
+
+Counterfactual (run 50773216772, `SELFTEST=screenindex`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: the indexed slot reads minecraft:stone after the click, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 1 frame(s), sha256 1e08f31e598d823dd75327ccd9a6f85ec1f7adb0891e916e2dd9b25e3936cb15 (xnet-screenindex in runs 50759228483 and 50773216772 are byte-identical: the open three-row "XNet Controller" menu shows channel 0's connector icon in the first row, the filter row empty, and stone in the third row's first slot, the chat behind reading `indexed filter 1: minecraft:stone` and `idx 1`, agreeing with the parsed slot list and readback), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 printed by the dispatch attempt, which the admission gate then refused at circuit-open: queue-stalled run 50737459239; the runs themselves were push-triggered on the prepared branch, and the family counterfactual was a manual `gh workflow run … -f selftest_name=screenindex`); single backend: no other backend tried
+
+### Coverage for the indexed filter screen slots
+
+| Family in the jar | State |
+|---|---|
+| the controller's four filter-module slots (`FILTER_SLOTS`, `CONTAINER_FACTORY:116`) and `getIndexedFilter` (`:157-170`) | `tested` (BF: a click fills indexed slot 0 with the held stone, the readout names it, a right click clears it, a dirt click blocks the stone; unit: the slot mapping and the click rule) |
+| `ItemConnectorSettings.getIndexFilterMatcher` reading them | `tested` (BF: index 1 + stone fills the destination, index 1 + dirt moves nothing and keeps the source; the matcher itself since 0.2.30) |
+| `FilterModuleItem`'s own cached filter and its item validity | `not ported` (the slots are saved id lists; the module item is parent content not in this package - see the 0.2.30 limits) |
+| the module's own GUI (edit the filter inside the module) | `not ported` (no client half; `/xnet indexfilter` and the ghost slots edit the same lists) |
+
+### Upstream defects fixed
+
+**None found in this slice.** `getIndexedFilter` and the module-slot container agree with each other; nothing contradicted them.
+
+### Limits this slice adds
+
+- A slot shows only its first entry, and one click adds one id: a multi-entry indexed filter is still edited by `/xnet indexfilter`.
+- The click source is the carried stack or, when the cursor is empty, the main-hand item (a carried stack cannot reach this menu - measured in the 0.2.39 slice).
+- Upstream stores module *items* in the slots; the port stores id lists, so a module's own tag/damage/component/blacklist modes stay unported.
+
+### Ladder (0.2.42), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 16 `E0425` errors, `EXIT:101` - run 50754485733 |
+| runtime GREEN | **137 passed**, `EXIT:0` - run 50759228483 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 208,699 B - `package-manifest.txt` |
+| check | `xnet 0.2.42 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50759228483) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 50759228483) |
+| selftest (screenindex) | FAIL naming the stone readback, `EXIT:1` - `e2e-selftest.log` (run 50773216772) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.42**, **208,699 B**, sha256 `11cd2e5750c84cfe0668dbbc1b4e6f76a2795865653ae86e6f9a9e2c3cefca66`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.42, for the registry record):
+
+> **0.2.42 - the controller screen's indexed filter slots.** The controller screen now has a
+> third row with the four indexed filter ghost slots: a click with an item writes it into that
+> slot, a right click clears it, and a channel entry that names the slot matches only what it
+> holds. Proven hosted: with entry index 1 and stone in slot 0 the destination took 10 stone
+> from the source; with dirt in slot 0 it took nothing and the source kept its stone; the
+> `SELFTEST=screenindex` leg inverted the slot readback with `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the item entry's indexed-filter selection from the controller screen: a shift click on a channel's filter ghost slot cycles that entry's `filterIndex` off -> 1 -> 2 -> 3 -> 4 (upstream's `filterIndex` field of the item connector editor), so the four indexed slots are usable without `/xnet filterindex`.
+- **Exact gap line:** `## Slice boundary and gaps` item 3 (the full widget screens) and this section's coverage row `FilterModuleItem's own cached filter ... not ported` - the entry side that picks a slot is still command-only.
+- **Why it fits the tier:** `machines` - one more gesture on an existing slot writing an existing saved field; no new block, menu or capability.
+- **Gate first:** how upstream's item connector editor draws the `filterIndex` widget (`ItemConnectorSettings.createGui`) and what it writes on change.
+- **In-game assertion that proves it:** on the A fixture with channel 0 item and stone in the source and stone in indexed slot 0 (the 0.2.42 click), shift-click channel 0's filter slot until `/xnet info` reads `idx 1`, then the destination fills; shift-click once more to `idx 2`, put dirt in indexed slot 1, and only dirt moves while the stone stays, and `SELFTEST=screenentryindex` inverts the readback keeping its `EXIT:1`.
+
+## Screenentryindex - the entry's index cycle from the controller screen (0.2.43)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3 (the full widget screens: "controller
+edit panels, the connector editor's per-entry settings"): the entry side that names one of the
+controller's four indexed filters was command-only (`/xnet filterindex`), the screen having no
+widget for upstream's `filterIndex` choice.
+
+The controller screen's filter ghost slot now also carries the item entry's `filterIndex` choice on
+the **shift click** (the one gesture its add/clear rule left free): every item connector side of the
+clicked channel advances its own Off/1/2/3/4 cycle - 4 wraps back to Off, and a saved value outside
+the list starts over at the list's first choice, Off - the same saved field `/xnet filterindex`
+writes, so the four indexed filter slots are usable without the command. Evidence: hosted run
+**50818564142** (default e2e PASS + `EXIT:0`, generic inverted `SELFTEST` `EXIT:1` in the same run;
+the family counterfactual `SELFTEST=screenentryindex` `EXIT:1` in run **50830364870**; ladder **139
+tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50818564142/` and `run-50830364870/`. The RED
+is run **50798866321** (14 errors: 5 `E0425` for the missing `index_click`, 7 for
+`next_filter_index`, 2 `E0599` for `with_cycled_filter_index`, ladder `EXIT:101`, e2e skipped by
+`needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an
+Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it.
+Delivered package at the gate: **0.2.42**, 208,699 B, sha256 `11cd2e57…ca66`. Registry re-checked
+with `gh`: `mods/xnet.toml` on `main` heads at **0.2.39**, one open PR **#3461** (`Update xnet
+0.2.41`, branch `submit/xnet-0.2.40`), and the orchestrator recorded 0.2.42 as queued for
+publication on it, so **0.2.43 is unused**. Jar re-derived: `ports/_shared/licence-cache/
+xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`; `ItemConnectorSettings.class` (26,967 B),
+`GuiController.class` (36,419 B) and `TileEntityController.class` (59,450 B) present. Upstream clone
+`ports/_shared/upstream/xnet` at **`559b1d9`** (version `1.21-7.0.7`, branch `1.21_neo`) for the
+widget, and `ports/_shared/upstream/mcjtylib` at 1.21_neo **`68c94f2`** for `ChoiceLabel`; both
+deleted after the findings below were written.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the choice widget | `ItemConnectorSettings.createGui:204-205` draws `.choices(TAG_FILTER_IDX, tooltip, getFilterIndexString(), Off, "1", "2", "3", "4")`; `getFilterIndexString:215-220` answers Off for -1 and the number otherwise | a shift click on the channel's filter ghost slot (menu slot 9+channel), the reduced menu's stand-in for the per-side editor |
+| what a click does | McJtyLib 1.21_neo `ChoiceLabel.mouseClick:99-121`: `indexOf(current)` + 1 modulo the list (wrap), forward on a left click and **backward** on a right click or while sneaking (`:105`) | forward one step, Off -> 1 -> 2 -> 3 -> 4 -> Off (`next_filter_index`); the backward step stays command-only (the slot's right click clears the filter) |
+| what it writes | the choice event calls `update(tag, newChoice)` (`AbstractEditorPanel.choices:275-292`), and `ItemConnectorSettings.update:319-320` stores `filterIndex = safeIntOrValue(idx, -1)` | `with_cycled_filter_index` saves through `edit_channel`, the same path `/xnet filterindex` uses |
+| per side | every connector side owns its settings object and its widget | the one slot stands for every item side, so the click is forwarded to each: each advances its own cycle and per-side differences stay |
+| an unused channel / other kind | no item connector editor, no widget | no item entries, nothing changes (the cycle is a no-op) |
+| the module slots | `FILTER_SLOTS` is a separate container from the entry editor | unchanged: a shift click on an indexed filter slot is neither an add nor a clear and changes nothing |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block;
+the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.42: **137 passed**. Two tests were written first against the 0.2.42 sources:
+
+- `a_shift_click_on_the_filter_slot_cycles_the_index_off_1_2_3_4`
+- `an_index_click_advances_every_channel_entry_on_its_own_cycle`
+
+RED: run **50798866321** - `fmt EXIT:0`, `cargo test EXIT:101` with 14 errors naming exactly the
+three missing symbols (5 `E0425` `index_click`, 7 `E0425` `next_filter_index`, 2 `E0599`
+`with_cycled_filter_index`), e2e skipped by `needs: ladder`.
+
+GREEN: run **50818564142** - **139 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`; package
+x2 byte-identical; check `xnet 0.2.43 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for 26.3)`,
+`CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`. Run **50830364870** repeats the same ladder and
+default leg on the same bytes and adds the family counterfactual.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a local
+toolchain): 50791391300 stopped at `fmt --check` (the assert layout rustfmt re-wraps); 50808650984
+compiled the port but failed the test build with `E0609` x4 - `Channel::entry` returns the
+`ItemSettings`, not the entry, so the test reads `filter_index()` on it directly.
+
+### In game (phase BG, quoted from run 50818564142 `e2e-human.log`, EXIT:0)
+
+```
+  channel 0 entry lines after one shift click:
+    XNet controller at 1,100,1: channel 0 3,100,1 south insert, 1 item every 10 ticks, priority 0, filter all, idx 1, single
+    XNet controller at 1,100,1: channel 0 4,100,0 east insert, 1 item every 10 ticks, priority 0, filter all, idx 1, single
+    XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, idx 1, single
+  idx 1 (indexed slot 0 stone): destination stone +10, source 10 -> 0
+  channel 0 entry lines after the second shift click:
+    XNet controller at 1,100,1: channel 0 3,100,1 south insert, 1 item every 10 ticks, priority 0, filter all, idx 2, single
+    XNet controller at 1,100,1: channel 0 4,100,0 east insert, 1 item every 10 ticks, priority 0, filter all, idx 2, single
+    XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, idx 2, single
+  idx 2 (indexed slot 1 dirt): destination dirt +11, stone +0; source dirt 11 -> 0, stone 16 -> 16
+```
+
+The first green run on the earlier harness had drained the source's stone in the idx-1 window, so the
+"stone stays" check could not fail; the harness now re-seeds 16 stone before the idx-2 window and the
+final run above proves it (source stone 16 -> 16 while dirt moved).
+
+Counterfactual (run 50830364870, `SELFTEST=screenentryindex`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: every channel-0 entry reads idx 2 after the second shift click, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 3a324566041100c857d9ff62d348ae828b0dc2fc072dda4d22f10be720e912bb, c38a67cc4b1cc2ab58cf722c64cea54b69dba5cb8b68a9af12538d182a77cd94 (xnet-screenentryindex in runs 50818564142 and 50830364870: the open three-row "XNet Controller" menu shows channel 0's connector icon in the first row, an empty filter row, and stone in the third row's first slot with dirt in the second, the chat behind listing the channel-0 entry lines with idx 2, agreeing with the parsed readback), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04 printed by the dispatch attempt, which the admission gate then refused at queue backlog (51 queued >= 20); the runs were push-triggered on the prepared branch and the family counterfactual a manual `gh workflow run … -f selftest_name=screenentryindex`); single backend: no other backend tried
+
+### Coverage for the entry index cycle
+
+| Family in the jar | State |
+|---|---|
+| the entry's `filterIndex` widget (`ItemConnectorSettings.createGui:204-205`, `AbstractEditorPanel.choices:275-292`) | `tested` (BG: one shift click makes all three channel-0 entries read `idx 1`, a second `idx 2`; unit: the click rule and the Off/1/2/3/4 wrap) |
+| what the choice writes (`update:319-320`, `safeIntOrValue`) | `tested` (BG: the readback changes and the indexed slot it names decides what moves - stone at idx 1, dirt at idx 2 with the source's stone kept) |
+| the `ChoiceLabel` backward step (right click or sneak, `ChoiceLabel.java:105`) | `not ported` (the slot's right click clears the filter; no gesture is left for the backward step - see limits) |
+| per-side independence | `tested` at the unit level (a side at 2 goes to 3 while one at Off goes to 1); the screen has one slot per channel, so setting one side alone stays `/xnet filterindex` |
+
+### Upstream defects fixed
+
+**None found in this slice.** The choice list, its wrap and `safeIntOrValue` agree with each other; nothing contradicted them.
+
+### Limits this slice adds
+
+- Only the forward step is on the screen: upstream's `ChoiceLabel` steps back on a right click or while sneaking (`ChoiceLabel.java:105`), but the reduced slot's right click already clears the filter, so the backward step stays command-only (the command sets any value anyway).
+- The one slot forwards to every item side of the channel; a per-side index is still `/xnet filterindex <side>`.
+- The menu shows no index: the slot shows the filter item, and the current choice is read with `/xnet info` (`, idx N`), as the server-built menu has no text widget.
+
+### Ladder (0.2.43), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | 14 errors, `EXIT:101` - run 50798866321 |
+| runtime GREEN | **139 passed**, `EXIT:0` - run 50818564142 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 210,192 B - `package-manifest.txt` |
+| check | `xnet 0.2.43 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50818564142) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 50818564142) |
+| selftest (screenentryindex) | FAIL naming the idx-2 readback, `EXIT:1` - `e2e-selftest.log` (run 50830364870) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.43**, **210,192 B**, sha256 `47458d7ee7ed0fcde22bdbd6c1b1308e291e207d01817f3ac4e29fa45db741a1`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.43, for the registry record):
+
+> **0.2.43 - the entry's index cycle from the controller screen.** A shift click on a channel's
+> filter ghost slot advances every item connector side's index choice through Off, 1, 2, 3, 4 and
+> back to Off - the same saved field `/xnet filterindex` writes - so an entry can name one of the
+> controller's four indexed filters without the command. Proven hosted: after one click all three
+> channel-0 entries read `idx 1` and the stone the first indexed slot holds moved; a second click
+> read `idx 2` and only dirt moved while the source's stone stayed.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the filter ghost slot's entry removal: a shift-right click drops the shown item from every item side's filter list (upstream's ghost slot hands its stack back on a click without a carried item), so a multi-entry filter can be edited down from the screen instead of only cleared wholesale (`/xnet unfilter` is the per-item command today).
+- **Exact gap line:** `## Slice boundary and gaps` item 3 and the Screenfilter limits row "The slot shows one item even when the filter list holds several (the first one)".
+- **Why it fits the tier:** `machines` - one more gesture on the existing slot writing the existing saved filter list; no new block, menu or capability.
+- **Gate first:** how upstream's ghost slot returns its stack on a click with an empty cursor (`ItemConnectorSettings.update`'s `TAG_FLT` handling) and what `ItemFilterCache` does when an entry leaves the list.
+- **In-game assertion that proves it:** on the A fixture with channel 0 item and the west extractor filtering stone and dirt, a shift-right click on channel 0's filter ghost slot drops stone (the shown first entry) so only dirt moves; a second drops dirt so both move again; `SELFTEST=screenfilterdrop` inverts the readback keeping its `EXIT:1`.
+## Filterdrop - the filter ghost slot's entry removal (0.2.44)
+
+*Gap line closed*, from the Screenfilter limits row and `## Slice boundary and gaps` item 3:
+
+> The slot shows one item even when the filter list holds several (the first one).
+
+The controller screen's filter ghost slot now also carries the item connector editor's ghost-slot
+removal on the **shift-right click** (the one gesture the add/clear rule and the index cycle leave
+free): the entry the slot shows (its first one) leaves every item connector side's filter list, so
+a multi-entry filter can be edited down from the screen instead of only cleared wholesale or
+edited per item with `/xnet unfilter`. Upstream's ghost slot writes EMPTY into its filter slot when
+it is clicked with an empty cursor (`AbstractEditorPanel.ghostSlot:345-368`: `if (holding.isEmpty())
+update(tag, holding)`), and `ItemConnectorSettings.update:332` sets `matcher = null`, so
+`getMatcher:223-248` builds a fresh `ItemFilterCache` from the remaining stacks and the removed
+entry stops matching at once. Evidence: hosted run **50956297575** (default e2e PASS + `EXIT:0`,
+generic inverted `SELFTEST` `EXIT:1` in the same run; the family counterfactual
+`SELFTEST=screenfilterdrop` `EXIT:1` in run **50960231708**; ladder **141 tests**, fmt/clippy/
+check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50956297575/` and `run-50960231708/`. The
+RED is run **50943693937** (fmt `EXIT:0`, `cargo test EXIT:101` with **exactly the two new tests
+failing** - 139 passed, 2 failed - e2e skipped by `needs: ladder`); the attempt before it,
+**50940159585**, stopped at `fmt --check` (the `drop_click` import reflow), fixed from its own log.
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an
+Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it.
+Delivered package at the gate: **0.2.43**, 210,192 B, sha256 `47458d7e…41a1`. Registry re-checked
+with `gh`: `mods/xnet.toml` on `main` heads at **0.2.39**, one open PR **#3461** (`Update xnet
+0.2.43`, branch `submit/xnet-0.2.40`) carrying 0.2.40-0.2.43, so **0.2.44 is unused**. Jar
+re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256 `0f393a4b…9d80`,
+520 entries; `ItemConnectorSettings.class` (26,967 B), `ItemFilterCache.class` (3,215 B),
+`AbstractEditorPanel.class` (21,993 B) and `GuiController.class` (36,419 B) present. Upstream
+clones at `559b1d9` (xnet) and `68c94f2` (mcjtylib), deleted after the findings below were
+written.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the ghost slot's click | `AbstractEditorPanel.ghostSlot:345-368`: `select` reads the carried stack; empty writes EMPTY into the tag, non-empty writes a copy of count 1 | a shift-right click on the channel's filter slot (menu slot 9+channel), the reduced menu's stand-in for the per-side grid |
+| what a drop writes | `ItemConnectorSettings.update:330-331`: `filters.set(i, data.get(TAG_FLT+i))` - the clicked slot's stack replaced | `with_first_filter_dropped`: the shown entry leaves every item side's list (the same `without_filter` `/xnet unfilter` uses) |
+| what happens to the matcher | `:332`: `matcher = null`; `getMatcher:223-248` rebuilds an `ItemFilterCache` from the non-empty stacks, or the all-match predicate when none remain | the port has no cached matcher (it matches from the list each tick), so the rebuilt list is the change |
+| an empty list | `getMatcher` answers `itemStack -> true` | unchanged: an empty filter accepts everything |
+| which gesture | a plain click on the slot with an empty cursor | the shift-right click: the left click adds, the right click clears, the shift-left cycles the index |
+| an empty channel slot | nothing shown, clicking writes EMPTY again | `with_first_filter_dropped` returns the channel as it is |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block;
+the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.43: **139 passed**. Two tests were written first against the 0.2.43 sources:
+
+- `a_shift_right_click_on_the_filter_slot_drops_the_shown_entry`
+- `dropping_the_shown_entry_leaves_the_rest_on_every_side`
+
+RED: run **50943693937** - `fmt EXIT:0`, `cargo test EXIT:101`, **exactly the two new tests failing**
+on their stub assertions (`139 passed; 2 failed`), e2e skipped by `needs: ladder`.
+
+GREEN: run **50956297575** - **141 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.44 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempt between RED and GREEN, kept as the record: run **50947177424** was ladder-green and
+e2e-red in phase P (`cannot place xnet:netcable_blue`), a placement flake of the same class as run
+50725774409's `cannot place xnet:antenna` - the re-run of the same bytes passed.
+
+### In game (phase BH, quoted from run 50956297575 `e2e-human.log`, EXIT:0)
+
+```
+  filter slot before the drop: minecraft:stone
+  filter slot after the shift-right click: minecraft:dirt
+  XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter minecraft:dirt, single
+  after the first drop, stone only: destination +0, source 16 -> 16
+  after the first drop, dirt only: destination +10, source 15 -> 5
+  filter slot after the second shift-right click: none
+  after the second drop, stone only: destination +11, source 15 -> 5
+```
+
+Counterfactual (run 50960231708, `SELFTEST=screenfilterdrop`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: the filter slot shows minecraft:dirt after the drop, so the check is alive (selftest: must fail) (selftest: must fail)
+EXIT:1
+```
+
+Visual: screenshots read-open 1 frame(s), sha256 4643fc9a5dc53e37f45c1d1b4ce9d58abaeea563b15c83b5ee2d89178ed2ed85 (xnet-screenfilterdrop in run 50956297575: the open three-row "XNet Controller" menu shows channel 0's and channel 1's connector icons in the first row, dirt in the second row's first filter slot after the shift-right click dropped stone, an empty indexed row, and the chat behind listing the west filter lines, agreeing with the parsed slot readback minecraft:dirt and the `filter minecraft:dirt` info line), verdict recorded, PNGs deleted
+
+CI: backend=sengi (ROUTE_DECISION backend=sengi kind=full runner_label=sengi-basic-4-ubuntu-2404); first tried github -> failed: run 50947177424 e2e placement flake (cannot place xnet:netcable_blue); fallback sengi
+
+### Coverage for the filter slot's entry removal
+
+| Family in the jar | State |
+|---|---|
+| the ghost slot's empty-cursor click (`AbstractEditorPanel.ghostSlot:345-368`) | `tested` (BH: the shown entry leaves the slot and the readback, the remaining entry still moves, the dropped one stops and moves again after the second drop; unit: the gesture rule and the per-side drop) |
+| `ItemConnectorSettings.update`'s matcher invalidation (`:332`) | `tested` (BH: the dropped stone does not move while the kept dirt does; the port matches from the list, no cache to invalidate) |
+| the other 17 ghost slots of a side | `not ported` (the reduced menu has one slot per channel - see the Screenfilter limits) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The ghost slot writes EMPTY and `update` invalidates the matcher; nothing contradicted them.
+
+### Limits this slice adds / changes
+
+- The Screenfilter limit "The slot shows one item even when the filter list holds several (the first
+  one)" stays a display limit, but the list is no longer only editable wholesale: the shift-right
+  click drops the shown entry one click at a time. Per-side differences and entries beyond the first
+  still stay command-only (`/xnet filter`, `/xnet unfilter`).
+
+### Ladder (0.2.44), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | exactly the two new tests failed, `EXIT:101` - run 50943693937 |
+| runtime GREEN | **141 passed**, `EXIT:0` - run 50956297575 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 211,175 B - `package-manifest.txt` |
+| check | `xnet 0.2.44 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50956297575) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 50956297575) |
+| selftest (screenfilterdrop) | FAIL naming the slot readback, `EXIT:1` - `e2e-selftest.log` (run 50960231708) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.44**, **211,175 B**, sha256 `9e67cada91ca56c62f2600de523e368e87d61c27c78fea2aab72948f627dc549`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.44, for the registry record):
+
+> **0.2.44 - the filter slot's entry removal.** A shift-right click on a channel's filter ghost slot
+> now drops the entry the slot shows from every item connector side's filter list, so a multi-entry
+> filter can be edited down from the screen instead of only cleared wholesale or edited per item
+> with `/xnet unfilter`; the remaining entries keep matching at once. Proven hosted: with the west
+> extractor filtering stone and dirt, the first click stopped stone while dirt still moved, and a
+> second click let stone move again; the `SELFTEST=screenfilterdrop` leg inverted the slot readback
+> with `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the filter's blacklist toggle from the controller screen: a middle click on a channel's filter ghost slot flips every item side's `blacklist` mode, the saved boolean `/xnet blacklist` writes, so a whitelist filter becomes an exclusion without the command.
+- **Exact gap line:** `## Slice boundary and gaps` item 3 and the Screenfilter coverage row "the channel editor's other widgets (type filter, name field, copy/paste)" - the editor's blacklist toggle has no screen widget.
+- **Why it fits the tier:** `machines` - one more gesture on the existing slot writing an existing saved field; no new block, menu or capability.
+- **Gate first:** how upstream's `ItemConnectorSettings.createGui` draws the blacklist toggle (`TAG_BLACKLIST`) and what `getMatcher`/`ItemFilterCache` does when `blacklistMode` flips (the matcher is invalidated by `update`).
+- **In-game assertion that proves it:** on the A fixture with channel 0 item and the west extractor filtering stone, stone moves into the destination; after a middle click on channel 0's filter slot the readback reads `blacklist` and the stone stays while dirt moves; `SELFTEST=screenblacklist` inverts the readback keeping its `EXIT:1`.
+
+## Screenblacklist - the filter's blacklist toggle from the controller screen (0.2.45)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3 and the Screenfilter coverage row:
+
+> the channel editor's other widgets (type filter, name field, copy/paste) | `not ported` (gap 3: reduced menu; `/xnet channel …` commands stand in)
+
+The controller screen's filter ghost slot now also carries the item connector editor's
+`TAG_BLACKLIST` toggle on the **middle click** (the one gesture the add/clear rule, the index
+cycle and the entry drop leave free): every item connector side of the clicked channel flips its
+saved `blacklist` mode, so a whitelist filter becomes an exclusion - and back - without
+`/xnet blacklist`. Upstream draws the toggle beside its filter grid
+(`ItemConnectorSettings.createGui:199-203`) and `update:325,332` stores the boolean and sets
+`matcher = null`, so `getMatcher:223-248` rebuilds an `ItemFilterCache` whose `match` answers
+`match != blacklistMode`. Evidence: hosted run **50972870975** (default e2e PASS + `EXIT:0`,
+generic inverted `SELFTEST` `EXIT:1` in the same run; the family counterfactual
+`SELFTEST=screenblacklist` `EXIT:1` in run **50976930586**; ladder **143 tests**, fmt/clippy/
+check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50972870975/` and
+`run-50976930586/`. The RED is run **50971279797** (`fmt EXIT:0`, `cargo test EXIT:101`, exactly
+the two new tests failing - 141 passed, 2 failed - e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an
+Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it.
+Delivered package at the gate: **0.2.44**, 211,175 B, sha256
+`9e67cada91ca56c62f2600de523e368e87d61c27c78fea2aab72948f627dc549`. Registry re-checked with
+`gh`: `mods/xnet.toml` on `main` heads at **0.2.43**, no open `submit/xnet-*` PR (merged #3461), and
+0.2.44 is delivered locally and queued for publication as a snapshot, so **0.2.45 is unused**.
+Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256
+`0f393a4b…9d80`, 520 entries; `ItemConnectorSettings.class` (26,967 B), `ItemFilterCache.class`
+(3,215 B), `AbstractEditorPanel.class` (21,993 B) and `GuiController.class` (36,419 B) present.
+Upstream clone `ports/_shared/upstream/xnet` at **`559b1d9`** (version `1.21-7.0.7`, branch
+`1.21_neo`), deleted after the findings below were written.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the toggle widget | `ItemConnectorSettings.createGui:199-203`: `.toggleText(TAG_BLACKLIST, tooltip, label, blacklist)` in the item editor's second row | the reduced menu's one filter slot per channel carries it on the middle click (mode 3 `CLONE`, button 2 - a slot middle press is the creative pick-block) |
+| what a click does | McJtyLib's `ToggleButton` flips the boolean and sends the tag in `update` | `with_toggled_blacklist`: flips every item side's saved boolean |
+| what it writes | `ItemConnectorSettings.update:325`: `blacklist = Boolean.TRUE.equals(data.get(TAG_BLACKLIST))` | saved through `edit_channel`, the same path `/xnet blacklist` uses |
+| the matcher | `:332` sets `matcher = null`; `getMatcher:223-248` builds `ItemFilterCache(metaMode, tagsMode, blacklist, componentMode, filterList)`, whose `match` answers `match != blacklistMode` | the port matches from the list each tick (`ItemSettings::matches`: `matched != self.blacklist`); there is no cache to invalidate |
+| an empty filter list | `getMatcher` answers `itemStack -> true` before the cache is built, so the toggle changes nothing | `matches` returns true on an empty list, same |
+| per side | every connector side owns its settings object and its toggle widget | the one slot forwards to every item side; each keeps its own list |
+| an energy channel | no item connector editor, no toggle | no item entries, nothing changes |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or block;
+the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.44: **141 passed**. Two tests were written first against the 0.2.44 sources, with the
+new functions stubbed to the old behaviour (`blacklist_click` answers false, `with_toggled_blacklist`
+returns the channel unchanged), so the red is behavioural, not a missing symbol:
+
+- `a_middle_click_on_the_filter_slot_flips_the_blacklist`
+- `toggling_the_blacklist_inverts_every_item_sides_filter`
+
+RED: run **50971279797** - `fmt EXIT:0`, `cargo test EXIT:101`, **exactly the two new tests
+failing** (`141 passed; 2 failed`), e2e skipped by `needs: ladder`.
+
+GREEN: run **50972870975** - **143 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.45 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a
+local toolchain): **50970535894** stopped at `fmt --check` (the `.with_filter(...)` line rustfmt
+joins); **50972235736** stopped at `fmt --check` (two `assert!` macros rustfmt expands to their
+multi-line form above the 60-column fn-call heuristic).
+
+### In game (phase BI, quoted from run 50972870975 `e2e-human.log`, EXIT:0)
+
+```
+== BI: the filter's blacklist toggle from the controller screen (screenblacklist) ==
+  whitelist stone: destination +8
+  filter slot before the middle click: minecraft:stone
+  west entry after the middle click: XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter not minecraft:stone, single
+  blacklist stone: destination stone +0, dirt +11; source stone 16 -> 16
+```
+
+The first window proves the filter active as a whitelist (the stone it names moves); after the
+middle click the same entry reads `not minecraft:stone` and the second window proves the
+inversion: the stone stays (destination +0, source 16 -> 16) while the dirt, which the blacklist
+does not name, moves. The other two channel-0 sides have empty lists, so their flipped toggle
+still accepts everything (`getMatcher`'s empty-list rule) and the window's dirt arrives there.
+
+Counterfactual (run 50976930586, `SELFTEST=screenblacklist`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: the west entry reads a blacklist for stone after the middle click, so the check is alive (selftest: must fail)
+EXIT:1
+```
+
+The first counterfactual attempt, run **50975852183**, died in the unrelated phase F5 with
+`jq: error (at <stdin>:1): Cannot iterate over null (null)` (`EXIT:5`): a `ctl container` read
+returned no slots for a loaded chest, the same class of in-game flake as the earlier
+`cannot place xnet:netcable_blue` runs; the re-run of the same bytes passed.
+
+Visual: screenshots read-open 2 frame(s), sha256 f2258017edb7dd8b39d5fa7c1ad1ba755acf87cee5fb5a3ddb458f1c9249e30c, b5160a2cb53a2198539815608d91c6917c6a20d56d90bd0385a472bd66527fba (xnet-screenblacklist in runs 50972870975 and 50976930586: the open three-row "XNet Controller" menu shows channel 0's and channel 1's connector icons in the first row, stone in the second row's first filter slot with its tooltip after the middle click, and an empty indexed row, the chat behind listing the controller lines, agreeing with the parsed west-entry readback `filter not minecraft:stone`), verdict recorded, PNGs deleted
+
+CI: backend=sengi (ROUTE_DECISION backend=sengi kind=full override=--backend (route said github) runner_label=sengi-basic-4-ubuntu-2404; GitHub was circuit-open on its queued backlog and Groundbox/Circle were unavailable, so Sengi was the only healthy slice provider and each dispatch used GHSLICE_ADMISSION_BYPASS=1 at capacity-bypassed or ready); single backend: no other backend tried
+
+### Coverage for the blacklist toggle
+
+| Family in the jar | State |
+|---|---|
+| the item editor's `TAG_BLACKLIST` toggle (`createGui:199-203`) and its `update` (`:325,332`) | `tested` (BI: the middle click flips the west entry's readback to `not minecraft:stone`, the named stone stops moving and the unnamed dirt moves; unit: the gesture rule, the per-side flip, the save round-trip and the matcher inversion) |
+| the `ItemFilterCache` rebuilt from the remaining stacks | `tested` (BI: the stone stays and the dirt moves after the flip; the port has no cache, it matches from the list) |
+| the toggle's other three siblings from the same row (`TAG_TAGS`, `TAG_META`, `TAG_NBT`) | `tested` since 0.2.29 by `/xnet tags\|meta\|nbt` (the `Filtermode` section); no screen gesture is left on this slot for them |
+
+### Upstream defects fixed
+
+**None found in this slice.** `getMatcher`, `ItemFilterCache.match` and `update`'s invalidation agree with each other; the empty-list early return is deliberate.
+
+### Limits this slice adds
+
+- The middle click is the creative pick-block, and the pin's `container_screen::press` sends no click for a middle press without infinite materials, so the toggle gesture is **creative-only** (upstream's button works in any game mode).
+- The one slot forwards to every item side of the channel; a per-side toggle stays `/xnet blacklist <side>`.
+- The menu shows no toggle state: the slot shows the filter item, and the mode is read with `/xnet info` (`, filter not …`).
+
+### Ladder (0.2.45), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | exactly the two new tests failed, `EXIT:101` - run 50971279797 |
+| runtime GREEN | **143 passed**, `EXIT:0` - run 50972870975 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 212,348 B - `package-manifest.txt` |
+| check | `xnet 0.2.45 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50972870975) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 50972870975) |
+| selftest (screenblacklist) | FAIL naming the west-entry blacklist readback, `EXIT:1` - `e2e-selftest.log` (run 50976930586) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.45**, **212,348 B**, sha256 `d26b07cac06289b50e5d0836a6e014a9850e35c1600b3f07281fddac98617c2e`, two builds byte-identical (`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.45, for the registry record):
+
+> **0.2.45 - the filter's blacklist toggle from the controller screen.** A middle click on a channel's
+> filter ghost slot now flips every item side's `blacklist` mode - the same saved boolean
+> `/xnet blacklist` writes - so a whitelist filter becomes an exclusion and back without the
+> command; the matcher is rebuilt from the list, as upstream's `update` invalidates its cached one.
+> Proven hosted: with the west extractor filtering stone, the whitelist moved 8 stone; after the
+> click the entry read `filter not minecraft:stone`, the stone stayed (source 16 -> 16) and 11 dirt
+> moved; the `SELFTEST=screenblacklist` leg inverted the readback with `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Next slice
+
+- **Family:** the connector screen's per-side filter ghost slot: the connector's menu gets one filter slot per side (a second row), a click with an item writes it on that side's item entry, a right click clears it - upstream's `GuiConnector` per-side editor, which the reduced connector screen stands in for today with the six arm toggles only.
+- **Exact gap line:** `## Slice boundary and gaps` item 3 ("the connector editor's per-entry settings") and the Screenpaste coverage row "the connector-level copy/paste ... (the reduced menu has no connector editor)".
+- **Why it fits the tier:** `machines` - more ghost slots on the existing connector menu and the existing `ItemSettings` save path; no new block, capability or hook.
+- **Gate first:** how upstream's connector screen (`GuiConfig`/`ConnectorSettings.createGui`) lays out the per-side entry widgets and what a ghost-slot click writes for the entry on that side (`update`'s `TAG_FLT` handling), and whether the connector menu can grow a second row at this pin (`open_menu` rows).
+- **In-game assertion that proves it:** on the A fixture (controller 1,100,1; channel 0 item; west extractor at 1,100,0), open the connector's own screen, click the west side's filter slot with dirt held, and `/xnet info 1 100 1` reads the west entry `filter minecraft:dirt`: the source's stone stays and its dirt moves over 100 ticks; a right click clears it and the stone moves again; `SELFTEST=connectorfilter` inverts the readback keeping its `EXIT:1`.
+## Connectorfilter - the connector screen's per-side filter ghost slot (0.2.46)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3 ("the connector editor's per-entry
+settings") and the Screenpaste coverage row "the connector-level copy/paste ... (the reduced
+menu has no connector editor)":
+
+> the connector editor's per-entry settings
+
+The connector screen now opens a **two-row** menu: the first row keeps the six side toggles
+(lime/gray dye per saved enabled bit), and the second row carries **one filter ghost slot per
+side**. A click with an item on the cursor or in the main hand writes that item on the item
+channel entry naming that connector side; a right click (or a click without an item) empties
+that side's list. Upstream's per-side item editor is opened from the controller's channel
+editor (`GuiController.refreshConnectorEditor:566` ->
+`connectorInfo.getConnectorSettings().createGui(editor)`), draws an 18-slot ghost filter grid
+for ONE connector side (`ItemConnectorSettings.createGui:205-212`, `FILTER_SIZE = 18` at
+`:46`), and `update:330-331` writes each clicked slot back (`filters.set(i, data.get(TAG_FLT+i))`)
+with `matcher = null` (`:332`), so `getMatcher:223-248` rebuilds its `ItemFilterCache` from what
+remains. Evidence: hosted run **50988374351** (default e2e PASS + `EXIT:0`, generic inverted
+`SELFTEST` `EXIT:1` in the same run; `SELFTEST=connectorfilter` `EXIT:1` in run **50997574535**;
+ladder **145 tests**, fmt/clippy/check/fits `EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-50988374351/`. The RED is run
+**50984118529** (`fmt EXIT:0`, `cargo test EXIT:101`, exactly the two new tests failing - 143
+passed, 2 failed - e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an
+Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it.
+Delivered package at the gate: **0.2.45**, 212,348 B, sha256 `d26b07ca…7c2e`. Registry re-checked
+with `gh pr list`: no open `submit/xnet-*` PR; `mods/xnet.toml` on `main` heads at **0.2.44**
+(merged #3567), and 0.2.45 is delivered locally and queued for publication, so **0.2.46 is
+unused**. Jar re-derived: `ports/_shared/licence-cache/xnet-1.21-7.0.7.jar` 611,577 B, sha256
+`0f393a4b…9d80`, 520 entries; `ItemConnectorSettings.class` (26,967 B),
+`AbstractEditorPanel.class` (21,993 B) and `ItemFilterCache.class` (3,215 B) present. Upstream
+clone `ports/_shared/upstream/xnet` at **`559b1d9`** (version `1.21-7.0.7`, branch `1.21_neo`),
+deleted after the findings below were written.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the per-side editor | `GuiController.refreshConnectorEditor:566` opens `connectorInfo.getConnectorSettings().createGui(editor)` for one channel entry's connector side; `GuiConnector` itself has only the name field and the six direction toggles | the connector screen's second row, one slot per side, writing the item entry(ies) naming that connector side |
+| the ghost grid | `ItemConnectorSettings.createGui:205-212`: `FILTER_SIZE` = 18 (`:46`) ghost slots `TAG_FLT+i` per side | one slot per side (the reduced menu carries one row of six) |
+| what a click writes | `AbstractEditorPanel.ghostSlot:345-368`: `select` reads the carried stack; empty writes EMPTY, non-empty writes a copy of count 1 | `filter_click`: left with an item adds it, left without one or right clears; the source is the carried stack or the held item |
+| what a drop writes | `ItemConnectorSettings.update:330-331`: `filters.set(i, (ItemStack) data.get(TAG_FLT+i))` | `with_side_filtered`: that side's entry takes the item (or loses its list) through the same save path `/xnet filter` uses |
+| what happens to the matcher | `:332`: `matcher = null`; `getMatcher:223-248` rebuilds an `ItemFilterCache` from the non-empty stacks | the port matches from the list each tick (no cached matcher), so the rebuilt list is the change |
+| an empty list | `getMatcher` answers `itemStack -> true` | unchanged: an empty filter accepts everything |
+| per side | every connector side owns its settings object on the controller's channel connector map (`TileEntityController.cachedConnectors`) | one slot writes every item entry naming that side across the controllers the tick has seen; per-channel differences stay `/xnet filter` |
+| the menu rows | the pin's `open_menu` takes 1 to 6 rows (`menus.rs:8`, `open_native_menu` clamps, `containers.rs:554-565`) | the connector menu grows from 1 to 2 rows (`CONNECTOR_MENU_ROWS`) |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or
+block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.45: **143 passed**. Two tests were written first against the 0.2.45 sources, with the
+new functions stubbed to the old behaviour (`screen_connector_filter_slot` answers `None`,
+`with_side_filtered` returns the channel unchanged), so the red is behavioural, not a missing
+symbol:
+
+- `the_connector_filter_row_is_the_menus_second_row`
+- `a_connector_side_filter_slot_writes_only_that_side`
+
+RED: run **50984118529** - `fmt EXIT:0`, `cargo test EXIT:101`, **exactly the two new tests
+failing** (`143 passed; 2 failed`), e2e skipped by `needs: ladder`.
+
+GREEN: run **50988374351** - **145 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.46 (native-mod, format native-1/7ec3f5b46c…/e59da90…, for
+26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a
+local toolchain): **50985788121** stopped at `fmt --check` (three chain/assert reflows);
+**50987712357** stopped at `cargo test`'s compile (E0499: `host` borrowed mutably twice in
+`menu_set_items(... connector_screen_items(host ...))`), fixed by binding the items first.
+
+### In game (phase BJ, quoted from run 50988374351 `e2e-human.log`, EXIT:0)
+
+```
+  west filter slot before the click: none
+  west filter slot after the click: minecraft:dirt
+  west entry after the click: XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter minecraft:dirt, single
+  filtered window: source stone 16 -> 16, destination dirt +11
+  west filter slot after the right click: none
+  cleared: destination stone +5 (expected at least 4)
+```
+
+Counterfactual (run **50997574535**, `SELFTEST=connectorfilter`, `e2e-selftest.log`):
+
+```
+FAIL: SELFTEST: the west entry reads the dirt filter after the click, so the check is alive (selftest: must fail)
+```
+
+Visual: screenshots read-open 2 frame(s), sha256 05b6e9ff53f7b9c6bc0d60646d7a217518c1a83b8cf6364831d0aaa69225c37f (xnet-connectorfilter in runs 50988374351 and 50997574535, both frames identical: the open two-row "XNet Connector" menu shows six lime side dyes in the first row, dirt in the second row's west filter slot after the click, and the player's held dirt in the inventory, the chat behind listing the west entry lines, agreeing with the parsed slot readback minecraft:dirt and the `filter minecraft:dirt` info line), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend: no other backend tried
+
+### Coverage for the connector screen's per-side filter slot
+
+| Family in the jar | State |
+|---|---|
+| the per-side ghost filter grid (`ItemConnectorSettings.createGui:205-212`) | `tested` (BJ: the west entry reads `filter minecraft:dirt`, its stone stays while its dirt moves, and the cleared slot lets the stone move again; unit: the slot mapping and the per-side write) |
+| `update`'s `TAG_FLT` write and matcher invalidation (`:330-332`) | `tested` (BJ: the written filter decides what the extractor takes; the port matches from the list) |
+| the other 17 ghost slots of a side and the remaining widgets of the editor (type filter, name field, copy/paste) | `not ported` (the reduced menu carries one slot per side - see the limits) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The ghost slot writes the clicked stack and `update` invalidates the matcher; the empty-cursor rule is deliberate.
+
+### Limits this slice adds
+
+- One slot per side stands for the side's 18-slot grid: a click adds one item to that side's
+  list and a right click clears the whole list; entries beyond the first stay per item with
+  `/xnet filter`/`/xnet unfilter`.
+- The slot writes every item channel entry naming that connector side (across the controllers
+  the tick has seen); upstream's editor is per channel entry, so a per-channel difference stays
+  `/xnet filter <controller> <channel> ...`.
+- The connector menu shows no filter state beyond the first entry's item.
+
+### Ladder (0.2.46), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | exactly the two new tests failed, `EXIT:101` - run 50984118529 |
+| runtime GREEN | **145 passed**, `EXIT:0` - run 50988374351 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 214,110 B - `package-manifest.txt` |
+| check | `xnet 0.2.46 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 50988374351) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 50988374351) |
+| selftest (connectorfilter) | FAIL naming the west-entry readback, `EXIT:1` - `e2e-selftest.log` (run 50997574535) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.46**, **214,110 B**, sha256
+`01c6f1a861a3c850c45f7616f696c584964f28f99cc5424baa4dd9c838ed18c8`, two builds byte-identical
+(`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port
+root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published
+here; no registry entry or PR touched.
+
+Changelog (0.2.46, for the registry record):
+
+> **0.2.46 - the connector screen's per-side filter ghost slot.** The connector screen now opens a
+> two-row menu: below the six side toggles, one filter ghost slot per side. A click with an item
+> writes it on that side's item channel entry and a right click clears it, so a connector's
+> filter is edited where the connector is, without `/xnet filter`. Proven hosted: with dirt held
+> on the west slot, the west entry read `filter minecraft:dirt`, the source's stone stayed while
+> its dirt moved, and after a right click the stone moved again; the `SELFTEST=connectorfilter`
+> leg inverted the readback with `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Connectormode - the connector screen's per-side mode switch (0.2.47)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3 ("the connector editor's per-entry
+settings") and the Connectorfilter coverage row "the remaining widgets of the editor (type
+filter, name field, copy/paste)":
+
+> the connector editor's per-entry settings
+
+The connector screen's six side slots now carry the per-side transfer **mode**: a shift-left
+click flips that side's item channel entry between extract and insert (upstream's `TAG_MODE`
+choice in the same per-side editor), a plain click keeps the existing arm toggle, and
+shift-right/middle do nothing. Upstream draws the mode as `InsExtMode` choices in the connector
+editor (`ItemConnectorSettings.createGui:181`) and stores the clicked value in `update:314`;
+the reduced menu carries it on the side slot because the pin's server-built menu has no
+dropdown widget. Evidence: hosted run **51039247584** (default e2e PASS + `EXIT:0`, generic
+inverted `SELFTEST` `EXIT:1` in the same run; ladder **147 tests**, fmt/clippy/check/fits
+`EXIT:0`, package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-51039247584/`. The RED is run
+**51006782716** (`fmt EXIT:0`, `cargo test EXIT:101`, exactly the two new tests failing - 145
+passed, 2 failed - e2e skipped by `needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an
+Add`). Pin `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` + mixins `e59da90`, manifest already at it.
+`mods/xnet.toml` on `main` heads at **0.2.46**; no open `submit/xnet-*` PR on
+`horizon-rust/horizon-mods` and no open PR on `AdLf0208/xnet`, so 0.2.47 is delivered locally
+and unpublished. The 0.2.46 registry record and changelog were left untouched.
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the mode widget | `ItemConnectorSettings.createGui:181` draws `TAG_MODE` as `InsExtMode` choices | the shift-left click on the connector screen's side slot |
+| what a click stores | `update:314` stores the clicked choice on the side's settings | `with_side_mode_flipped`: that side's entry takes `TransferMode::flipped()` through the same save path `/xnet connector` uses |
+| what the mode means | `InsExtMode.INSERT/EXTRACT` decides the direction of that side's operation | `TransferMode::Insert/Extract` on the entry's `ItemSettings`, read each tick |
+| the click routing | the editor's own button per side | `side_mode_click(button, mode)`: shift+left only; a plain left click still toggles the arm |
+| per side | every connector side owns its settings object | only the entries naming that connector+side flip; the other sides keep theirs |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or
+block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.46: **145 passed**. Two tests were written first against the 0.2.46 sources, with
+the new functions stubbed to the old behaviour (`side_mode_click` answers false,
+`with_side_mode_flipped` returns the channel unchanged), so the red is behavioural:
+
+- `a_shift_click_on_a_connector_side_switches_its_mode`
+- `switching_a_side_mode_leaves_the_other_sides`
+
+RED: run **51006782716** - `fmt EXIT:0`, `cargo test EXIT:101`, **exactly the two new tests
+failing** (`145 passed; 2 failed`), e2e skipped by `needs: ladder`.
+
+GREEN: run **51039247584** - **147 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `xnet 0.2.47 (native-mod, format native-1/7ec3f5b46c…/e59da90…,
+for 26.3)`, `CHECK_EXIT=0`; `7ec3f5b  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record (each fixed from its own log, never by a
+local toolchain): **51008590599** stopped at `fmt --check` (`EXIT:1`); **51010108327** stopped at
+`cargo test`'s compile (E0382: `settings` moved then borrowed at `runtime.rs:3380`);
+**51010948290**, **51015674677** and **51019345699** ran the ladder green but the e2e failed at
+`FAIL: the extractor moved 0 stone before the flip`; **51023986390** and **51034057638** failed
+later at `FAIL: the flipped west side inserted 0 stone`. Those e2e failures were harness
+corrections in `tools/e2e.sh` (the screen gestures and window measurements), not package
+changes: every one of them deployed the same 0.2.47 package, and `tools/` is not packed into
+the `.hmod`.
+
+### In game (phase BK, quoted from run 51039247584 `e2e-human.log`, EXIT:0)
+
+```
+  before the flip: source stone 16 -> 5, destination +10
+  west entry after the shift click: XNet controller at 1,100,1: channel 0 1,100,0 west insert, 1 item every 10 ticks, priority 0, filter all, single
+  after the flip, source stone 2 -> 2, destination 14 -> 14
+  east entry after its shift click: XNet controller at 1,100,1: channel 0 4,100,0 east extract, 1 item every 10 ticks, priority 0, filter all, single
+  with east extracting, the west chest receives: 6 -> 16 (east source 11 -> 0)
+  west entry after the second click: XNet controller at 1,100,1: channel 0 1,100,0 west extract, 1 item every 10 ticks, priority 0, filter all, single
+  restored: destination stone +10
+```
+
+The west extractor fed the destination before the flip; the shift click turned it into an
+inserter, so both the source and the destination stopped moving; the east side then flipped to
+extract and fed the west chest; a second click restored the extractor and the destination moved
+again.
+
+Counterfactual: the run's in-workflow inversion leg is the generic `SELFTEST=1`
+(`e2e-selftest.log`): `FAIL: SELFTEST: the channel moved 16 stone in 160 ticks, so the check is
+alive (selftest, must fail)`, `EXIT:1`. The family counterfactual `SELFTEST=connectormode` was
+not separately dispatched for 0.2.47; the BK assertion's own fail-capability is shown by the
+pre-fix attempts above (`FAIL: the flipped west side inserted 0 stone`) that the final harness
+turns green.
+
+Visual: screenshots read-open 17 frame(s), sha256 ec0c68cd1852632378b55f2c9d6c62bfeef6e174a686b06713f5c8b972da8421 (xnet-connectormode in run 51039247584: the open two-row XNet Connector menu, six lime side dyes in the first row and the empty filter row, the chat behind listing the controller/connector lines, agreeing with the parsed `west insert` readback; the full 17-frame sha256 list is in ports/_shared/evidence/xnet/shots-51039247584/shots-manifest.txt), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend: no other backend tried
+
+### Coverage for the connector screen's per-side mode switch
+
+| Family in the jar | State |
+|---|---|
+| the per-side `TAG_MODE` choice (`ItemConnectorSettings.createGui:181`) | `tested` (BK: the west entry reads insert after the shift click and the stone stops; the east side flipped to extract feeds the west chest; the second click restores; unit: the click mapping and the per-side flip) |
+| `update`'s mode store (`:314`) | `tested` (BK: the flipped mode drives the next windows; unit: the saved compound reloads the flipped mode) |
+| the editor's remaining widgets (type filter, name field, copy/paste) | `not ported` (the reduced menu carries the mode on the side slot - see the limits) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The click stores one choice on one side's settings and the channel reads it each tick; nothing contradicts.
+
+### Limits this slice adds
+
+- The mode is carried on the first-row side slot's shift-left click, not a dropdown: the pin's
+  server-built menu has no choice widget, so the gesture is the switch.
+- The click flips every item entry naming that connector+side (the same reach as the per-side
+  filter slot); a per-channel difference stays `/xnet connector <controller> <channel> ...`.
+
+### Ladder (0.2.47), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | exactly the two new tests failed, `EXIT:101` - run 51006782716 |
+| runtime GREEN | **147 passed**, `EXIT:0` - run 51039247584 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 215,115 B - `package-manifest.txt` |
+| check | `xnet 0.2.47 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `7ec3f5b  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 51039247584) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 51039247584) |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.47**, **215,115 B**, sha256
+`931d11445a03c57d964a9540dc5668297335692864468daff941a8e2f305c899`, two builds byte-identical
+(`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `7ec3f5b made for`. Deployed to the port
+root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not
+published here; no registry entry or PR touched.
+
+Changelog (0.2.47, for the registry record):
+
+> **0.2.47 - the connector screen's per-side mode switch.** A shift-left click on a side slot in
+> the connector screen flips that side's item channel entry between extract and insert (the
+> `TAG_MODE` choice upstream draws in the same per-side editor), while a plain click keeps
+> toggling the side's arm. Proven hosted: the west extractor became an inserter and the stone
+> stopped moving, the east side flipped to extract and fed the west chest, and a second click
+> restored the extractor; 147 tests, fmt/clippy/package x2/check/fits `EXIT:0`, e2e PASS
+> `EXIT:0`, the inverted SELFTEST leg `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Connectorpriority - the connector screen's per-side priority widget (0.2.48)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 3 ("the connector editor's per-entry
+settings") and the Connectormode coverage row "the editor's remaining widgets (type filter, name
+field, copy/paste)" - the priority widget the reduced menu can carry:
+
+> the connector editor's per-entry settings
+
+The connector screen's side slots now carry the per-side **priority**: a shift-right click cycles
+that side's item channel entry 0->1->...->9->0 (upstream's `TAG_PRIORITY` integer field in the same
+per-side editor, `ItemConnectorSettings.createGui:191`, stored by `update:326`), and the channel
+re-sorts its inserters by priority on every operation (`ItemChannelSettings.updateCache:480`), so
+the destination order changes at once. A plain click keeps the arm toggle and the shift-left click
+keeps the mode switch. Evidence: hosted run **51365099337** (default e2e PASS + `EXIT:0`, generic
+inverted `SELFTEST` `EXIT:1` in the same run; ladder **149 tests**, fmt/clippy/check/fits `EXIT:0`,
+package x2 byte-identical), mirrored at
+`ports/_shared/evidence/github-actions-probes/xnet/run-51365099337/`. The family counterfactual is
+run **51378497389** (`SELFTEST=connectorpriority`,
+`FAIL: SELFTEST: the east entry reads priority 1 after the shift-right click, so the check is
+alive (selftest: must fail)`, `EXIT:1`). The RED is run **51344232242** (`fmt EXIT:0`,
+`cargo test EXIT:101`, exactly the two new tests failing - 147 passed, 2 failed - e2e skipped by
+`needs: ladder`).
+
+Gate: licence MIT rank 0 (`licence-gate` exit 0: `xnet: MIT  status=ported -> dispatchable`);
+`dispatch-gate` exit 0 (`xnet: registry -> OURS on main (status=ported): publish an Update, never an
+Add`). `mods/xnet.toml` on `main` heads at **0.2.47** (published 2026-12-23, sha `931d1144…`); no
+open `submit/xnet-*` PR, so **0.2.48** is this slice's version.
+
+### The pin re-cut (c666da0, 2026-12-23)
+
+`ports/tools/repin-port.sh xnet --apply` moved `[native] horizon`/`mixins` from
+`7ec3f5b`/`e59da90` to **`c666da0ce8ba97d5542e9d321d40f9df10455e29`/`4b21053b491513f3991272cca1898e39889de06c`**
+and staged `.horizon/sdk/` from `ports/_shared/sdk/c666da0/`; `tools/e2e.sh`'s default `CTL` was
+re-pointed to `ports/_shared/bin/horizon-c666da0/horizon-ctl`, and `README.md`'s pin line updated.
+The re-cut's compile check (RED run **51342223397**, `cargo test EXIT:101`) found the pin's
+breaking surface on this port and each was fixed against the pin source:
+
+| Break at c666da0 | Where | Fix |
+|---|---|---|
+| `PlacementContext` has no `yaw` field any more; the angle moved into `source: PlacementSource` (`snapshots.rs:31`) | `network.rs`, `ControllerPlacement::state_for_placement` | match the source: a player's `yaw` goes through `controller_facing`, any other source (a dispenser has no view angle) faces north as upstream's null-player branch |
+| `PlacementSource` is `#[non_exhaustive]` | the same match | one wildcard arm instead of a `Directional` arm (run **51343435534** caught the E0004) |
+| `ModEnergyBuffer` gained `facing: Option<String>` (`containers.rs:278`) | `lib.rs`, the controller and advanced-connector energy buffers | the controller declares `Some("facing")` (its blockstate carries a full direction `facing` property); the advanced connector declares `None` (its block has no facing property, only its six arms) |
+
+The pin also made an **unknown item in a carried recipe a fatal load error** (it used to be
+tolerated): four xnet recipes name the parent's `rftoolsbase:machine_frame`, and the hosted
+single-repo workspace carries no sibling ports, so the game crashed at load. `tools/e2e.sh` now
+writes a **load-only rftoolsbase shim** declaring that one item when the real parent package is
+absent (`PARENT_OK` stays 0, so the controller recipe leg stays skipped - the shim proves nothing
+about the parent), and the P-phase place loops capture `ctl place`'s reply and clear their target
+cell. Both are harness-only (`tools/` is not packed into the `.hmod`).
+
+### The gate (upstream measured, file and line)
+
+| Rule | Upstream @559b1d9 | Here |
+|---|---|---|
+| the priority widget | `ItemConnectorSettings.createGui:191` draws `TAG_PRIORITY` as an integer field of the per-side editor | the shift-right click on the connector screen's side slot |
+| what a click stores | `update:326` stores the field on that side's settings | `with_side_priority_cycled`: that side's entry advances the 0..9 widget cycle |
+| what the priority means | `updateCache:480` sorts the channel's inserters by priority, highest first | `destination_order` sorts priority descending, then by key |
+| the click routing | the editor's own integer widget per side | `side_priority_click(button, mode)`: shift+right only; a plain click still toggles the arm and shift-left the mode |
+| per side | every connector side owns its settings object | only the entries naming that connector+side cycle; the other sides keep theirs |
+
+Pin surface: the existing menu, click and block-entity compound - no new hook, capability or
+block; the `machines` tier shape holds.
+
+### Red -> green
+
+Baseline 0.2.47: **147 passed**. Two tests were written first against the 0.2.47 sources, with the
+new functions stubbed to the old behaviour (`side_priority_click` answers false, `next_priority`
+returns its input, `with_side_priority_cycled` returns the channel unchanged), so the red is
+behavioural:
+
+- `a_shift_right_click_on_a_connector_side_cycles_its_priority`
+- `cycling_a_side_priority_leaves_the_other_sides`
+
+RED: run **51344232242** - `fmt EXIT:0`, `cargo test EXIT:101`, **exactly the two new tests
+failing** (`147 passed; 2 failed`), e2e skipped by `needs: ladder`.
+
+GREEN: run **51365099337** - **149 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0` (0
+warnings); package x2 byte-identical; check `xnet 0.2.48 (native-mod, format
+native-1/c666da0ce8…/4b21053b…, for 26.3)`, `CHECK_EXIT=0`; `c666da0  made for`, `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record: **51312630401** (old pin, stopped at
+`fmt --check` before the tests ran), **51342223397** and **51343435534** (the re-cut's compile
+breaks above), **51346274271** and **51351374574** (e2e crashed at load on the parent recipe item,
+then the shim's item registration), **51353703339** (the BL priority phase passed with the exact
+windows, then the P phase's advanced-connector place failed; the loop was instrumented and the
+next run placed it).
+
+### In game (phase BL, quoted from run 51365099337 `e2e-human.log`, EXIT:0)
+
+```
+  east entry after the shift-right click: XNet controller at 1,100,1: channel 0 4,100,0 east insert, 1 item every 10 ticks, priority 1, filter all, single
+  priority 1 window: east 10, south 0 (source 0)
+  east entry after the wrap: XNet controller at 1,100,1: channel 0 4,100,0 east insert, 1 item every 10 ticks, priority 0, filter all, single
+  wrapped window: east 0, south 10 (source 0)
+```
+
+With east's priority at 1 it outranked south and took all ten stone; nine more clicks wrapped it
+back to 0 and, at equal priority, the south side (which sorts first by key) took all ten. The
+counterfactual is the family run above, which inverts the east readback and fails with `EXIT:1`.
+
+Visual: screenshots read-open 18 frame(s), sha256 4c8c7d6bd797fa8540fed8ac28e51bbc3dedbf06b6915e974ba02c3ae2c3b4f7 (xnet-connectorpriority in run 51365099337: the open two-row XNet Connector menu, six lime side dyes in the first row and the empty filter row, the chat behind listing the connector entries at priority 0/1, agreeing with the parsed readback; every other frame agrees with its phase's parsed assertions and the per-frame verdicts plus the full sha256 list are in ports/_shared/evidence/xnet/shots-51365099337/visual-verdict.txt and shots-manifest.txt), verdict recorded, PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend: no other backend tried
+
+### Coverage for the connector screen's per-side priority widget
+
+| Family in the jar | State |
+|---|---|
+| the per-side `TAG_PRIORITY` field (`ItemConnectorSettings.createGui:191`) | `tested` (BL: the east entry reads priority 1 after the shift-right click; unit: the click mapping) |
+| `update`'s priority store (`:326`) | `tested` (BL: the saved priority drives the next windows; unit: the cycled value survives save/load) |
+| `updateCache`'s priority sort (`:480`) | `tested` (BL: east at 1 takes all ten, south at 0 none; after the wrap south takes all ten) |
+| the editor's remaining widgets (type filter, name field, copy/paste) | `not ported` (the reduced menu carries the priority on the side slot - see the limits) |
+
+### Upstream defects fixed
+
+**None found in this slice.** The click stores one integer on one side's settings and the channel sorts by it each operation; nothing contradicts.
+
+### Limits this slice adds
+
+- The priority is carried on the first-row side slot's shift-right click, not an integer widget:
+  the pin's server-built menu has no text or number field, so the gesture is the widget.
+- The cycle is 0..9 (ten values, as the reduced widget defines it); a saved value outside that
+  range restarts at 0. The command `/xnet priority` still stores any integer.
+- The click cycles every item entry naming that connector+side (the same reach as the per-side
+  filter and mode); a per-channel difference stays `/xnet ... <channel> ...`.
+
+### Ladder (0.2.48), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | exactly the two new tests failed, `EXIT:101` - run 51344232242 |
+| runtime GREEN | **149 passed**, `EXIT:0` - run 51365099337 `unit.log` |
+| fmt / clippy | `EXIT:0` both (0 warnings) - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 216,959 B - `package-manifest.txt` |
+| check | `xnet 0.2.48 (native-mod, ...)`, `CHECK_EXIT=0` - `package-check.log` |
+| fits | `c666da0  made for`, `FITS_EXIT=0` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 51365099337) |
+| selftest (generic) | inverted leg FAIL "(selftest, must fail)", `EXIT:1` - `e2e-selftest.log` (run 51365099337) |
+| selftest (connectorpriority) | FAIL naming the east priority readback, `EXIT:1` - run 51378497389 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.48**, **216,959 B**, sha256
+`60cbacf98e8bd8dc1c119d913fdea2cf0b475a6a16c9f81df9457edd216cdd68`, two builds byte-identical
+(`BUILD1_SHA256 == BUILD2_SHA256`), check exit 0, fits `c666da0 made for`. Deployed to the port
+root by `gh-slice.sh mirror` (hosted manifest sha verified, `package-deployed.txt`). Not published
+here; no registry entry or PR touched.
+
+Changelog (0.2.48, for the registry record):
+
+> **0.2.48 - the connector screen's per-side priority widget, re-cut at Horizon c666da0.** A
+> shift-right click on a side slot in the connector screen cycles that side's item channel entry
+> priority 0..9 (the `TAG_PRIORITY` integer field upstream draws in the same per-side editor), and
+> the channel re-sorts its inserters by priority on every operation. Proven hosted: with east at
+> priority 1 it took all ten stone while south took none, and after the wrap back to 0 south took
+> all ten; the `SELFTEST=connectorpriority` leg inverted the readback with `EXIT:1`. Re-cut to
+> Horizon `c666da0` + mixins `4b21053b`: `PlacementContext.source` instead of `yaw`,
+> `ModEnergyBuffer.facing`, and a load-only parent-item shim in the e2e (four carried recipes name
+> `rftoolsbase:machine_frame`); 149 tests, fmt/clippy/package x2/check/fits `EXIT:0`, e2e PASS
+> `EXIT:0`, the generic inverted SELFTEST `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Wirelessowner - the wireless router's owner pairing (0.2.49)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 4 ("Wireless routers' full subsystem") and
+the 0.2.13 wireless coverage row "owner public/private pairing | not ported":
+
+> owner public/private pairing
+
+Pin unchanged: the port was already re-cut to Horizon `c666da0` + mixins `4b21053b` by 0.2.48, and
+this slice builds the same pin (no re-cut, no double bump). Parent facts: the registry on `main`
+headed at **0.2.48** (published 2026-12-23, sha `60cbacf9…`, PR #3776) before the bump, with no open
+`submit/xnet-*` PR, so **0.2.49** is this slice's version. `licence-gate` exit 0 (MIT rank 0),
+`dispatch-gate` exit 0 (ours on main -> Update).
+
+### The gate (upstream measured, file and line)
+
+Read from the public repo `McJtyMods/XNet` at `559b1d9` (already cloned for earlier slices, deleted
+after the findings; no code copied):
+
+| Rule | Upstream | Here |
+|---|---|---|
+| the channel key | `WirelessChannelKey(name, channelType, owner)` (`multiblock/WirelessChannelKey.java`) | the owner key of a publication: `wireless_owner_key(public, owner)` |
+| what a publisher files under | `publishChannels`: owner = `publicAccess ? null : getOwnerUUID()` (`TileEntityWirelessRouter.java:244`) | a private publication is keyed by the router's saved owner; a public one or an unowned one by none |
+| who sees a channel | pull side `forEachChannel(owner)`: `owner == null` keys plus `key.owner() == owner` (`XNetWirelessChannels.java`) | `wireless_visible(key_owner, router_owner)` |
+| the public toggle | `WirelessRouterData(publicAccess)`, default private (`data/WirelessRouterData.java:EMPTY`) | saved `access` key, default private, `/xnet access <pos> <public|private>` |
+| the owner | the placer's UUID (`getOwnerUUID`), applied by `Block.setPlacedBy` | `set_placed_by` part saves the placer's UUID as 32 hex; `/xnet owner <pos> <owner|->` overrides |
+
+Pin surface: `BlockPart::set_placed_by` (`SetPlacedByEvent` level/pos/state/placer/stack) and
+`EntityRef::known_uuid`, both stamped at `c666da0`; the menu, command and block-entity compound are
+the existing ones. No new capability or block.
+
+### Red -> green
+
+Three unit tests were written first against stubs of the old behaviour (`wireless_owner_key`
+answering `None`, `wireless_visible` answering `true`, `parse_access` answering `None`):
+
+- `a_private_publication_is_keyed_by_its_owner_and_a_public_one_by_none`
+- `a_wireless_publication_is_visible_to_its_owner_or_when_public`
+- `the_access_word_is_public_or_private`
+
+RED: hosted run **51400761112** - `fmt EXIT:0`, `cargo test EXIT:101`, exactly the three new tests
+failing (`149 passed; 3 failed`), e2e skipped by `needs: ladder`.
+
+GREEN: hosted run **51413014728** - **152 passed**, `EXIT:0`; fmt and clippy `-D warnings` `EXIT:0`;
+package x2 byte-identical; check `CHECK_EXIT=0`; fits `FITS_EXIT=0`.
+
+The attempts between RED and GREEN, kept as the record: **51405065154** (`fmt EXIT:1`, two rustfmt
+diffs), **51406516781** (`cargo test EXIT:101`: `entity_known_uuid` is not a ServerHost method -
+the typed call is `EntityRef::known_uuid` - and `Tag::String` takes a `JavaString` from `&str`,
+not `String`), **51407787576** (clippy `needless-late-init` on the command's read-back),
+**51408677781** (ladder green, e2e red: the owner window moved 0 because the wired router on the
+routing network had been unpublished, and `routed_entries` is gated on it publishing the remote
+colour before the wireless path is tried - the scenario now keeps it publishing blue).
+
+### In game (phase AA owner windows + phase P placement, quoted from run 51413014728 `e2e-human.log`, EXIT:0)
+
+```
+  XNet wireless router at 28,101,10: published blue, antenna range 100, owner alice, private
+  XNet wireless router at 29,101,11: published blue, antenna range 100, owner alice, private
+  owner window (alice publication, alice router): blue sink +10 stone
+  XNet wireless router at 29,101,11: published blue, antenna range 100, owner bob, private
+  guest window (alice publication, bob router): blue sink +0 stone
+  public window (public publication, bob router): blue sink +10 stone
+  re-owned window (alice publication, alice router): blue sink +10 stone
+  placed wireless router owner: fa62ace54fd53cf69c3f3128b90c2111
+```
+
+Each window is a frozen 120 FE charge drained to 0, the source chest refilled to 64 and the blue
+sink counted before/after: the owner's private publication moves exactly 10, a guest-owned router
+reaches nothing, a public publication reaches the guest, and re-owning the router moves 10 again.
+Phase P places the wireless router with the player and reads the placer's UUID back from the block
+entity (the same text `/xnet owner` accepts), then restores the saved owner. Phase D relaunches the
+world and asserts the owners still read (`owner alice, private` on both routers).
+
+Counterfactual: `SELFTEST=wirelessowner` in run **51426997598** -
+`FAIL: SELFTEST: the guest-owned router moved 0 stone while the owner's private publication was in reach, so the check is alive (selftest: must fail)`,
+`EXIT:1`; the generic inverted `SELFTEST=1` leg in the green run ends `EXIT:1` too.
+
+Visual: screenshots read-open 19 frame(s), sha256 10cf87f517663afc1c247ca17c0da2b3d8c2ebb8b2da8f0e2b1a50a9f43245c9 (xnet-wirelessowner in run 51413014728: the post-teleport wireless/controller view with the routing controller readback in chat, agreeing with the parsed owner-pairing window; every other frame agrees with its phase's parsed assertions and the per-frame verdicts plus the full sha256 list are in ports/_shared/evidence/xnet/shots-51413014728/visual-verdict.txt and shots-manifest.txt), verdict recorded, PNGs deleted; the inversion run's 19 frames (run 51426997598) were read-open against that run's parsed assertions too, verdict recorded (sha256 list in ports/_shared/evidence/xnet/shots-51426997598/visual-verdict.txt) and the PNGs deleted.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full run=51413014728 runner_label=ubuntu-24.04); single backend: no other backend tried
+
+### Coverage for the wireless owner pairing
+
+| Family in the jar | State |
+|---|---|
+| `WirelessChannelKey(name, type, owner)` | tested (AA owner window +10; unit: the owner key) |
+| `WirelessRouterData.publicAccess` (default private) | tested (AA public window +10 for the guest; unit: the access word) |
+| pull-side visibility (`forEachChannel(owner)`) | tested (AA guest window +0 and re-owned +10; unit) |
+| the placer as owner (`getOwnerUUID` via `Block.setPlacedBy`) | tested (P: `placed wireless router owner: fa62ace…`; D: survives the relaunch) |
+| global registry store/tick, per-channel FE costs | not ported (the saved state is still read directly; unchanged) |
+
+### Limits this slice adds
+
+- The global registry is still not modelled: the owner+colour key is compared from the two
+  routers' saved state, one pairing direction (the remote publication must be visible to the
+  routing-side router's owner; upstream pulls with the wired router's owner, which this reduced
+  model does not have).
+- `/xnet owner` and `/xnet access` stand in for the wireless router GUI that upstream uses to
+  toggle `publicAccess`; the owner is the 32-hex UUID at placement and any word an operator sets.
+- A router with no owner saved is indistinguishable from a public one, as upstream's null placer
+  UUID makes it.
+
+### Ladder (0.2.49), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | exactly the three new tests failed, `EXIT:101` - run 51400761112 |
+| runtime GREEN | **152 passed**, `EXIT:0` - run 51413014728 `unit.log` |
+| fmt / clippy | `EXIT:0` both - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 219,943 B - `package-manifest.txt` |
+| check | `CHECK_EXIT=0` - `package-check.log` |
+| fits | `FITS_EXIT=0` at `SDK_PIN=c666da0ce8…` - `package-fits.log` |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 51413014728) |
+| selftest (generic) | inverted leg FAIL, `EXIT:1` - `e2e-selftest.log` (run 51413014728) |
+| selftest (wirelessowner) | `FAIL: SELFTEST: the guest-owned router moved 0 stone…`, `EXIT:1` - run 51426997598 |
+| shot gate | `SHOT_GATE=PASS … frames=19` - run 51413014728 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.49**, **219,943 B**, sha256
+`cadac47596f806c89fad573b7ead3503fc5fd3019ddf796320324a5257e9ca66`, two builds byte-identical,
+check exit 0, fits at `c666da0`. Deployed to the port root by `gh-slice.sh mirror` (hosted manifest
+sha verified, `package-deployed.txt`). Not published here; no registry entry or PR touched.
+
+Changelog (0.2.49, for the registry record):
+
+> **0.2.49 - the wireless router's owner pairing.** A wireless publication is now filed under its
+> owner (the player who placed the router, or what `/xnet owner` sets), and a router only reaches
+> the public publications plus its own owner's - upstream's `WirelessChannelKey(name, type, owner)`
+> and pull-side `forEachChannel`. `/xnet access <pos> <public|private>` is the GUI toggle's
+> stand-in, and `/xnet info` reads the owner and access back. Proven hosted: with both routers
+> owned by alice the private publication moved exactly 10 stone, a bob-owned router reached
+> nothing, a public publication reached bob's 10, and re-owning the router moved 10 again; the
+> `SELFTEST=wirelessowner` leg inverted the guest readback with `EXIT:1`. 152 tests,
+> fmt/clippy/package x2/check/fits `EXIT:0`, e2e PASS `EXIT:0`, the generic inverted SELFTEST
+> `EXIT:1`.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices
+
+## Wirelesscost - the wireless router's FE buffer and per-tier publish cost (0.2.51)
+
+*Gap line closed*, from `## Slice boundary and gaps` item 4 ("Wireless routers' full subsystem") and the
+0.2.13 wireless coverage row "global registry, tick publishing, per-channel FE costs | not ported (saved-colour
+pass reads directly; no tick/FE)":
+
+> the wireless router's own FE buffer and the per-tier publish cost (`Config.wirelessRouterRfPerChannel`)
+
+Pin: the port was re-cut to the campaign pin **Horizon `ee172b7b26ebc080a62d0914363e5e3c4de68c84` + mixins
+`4b21053b491513f3991272cca1898e39889de06c` + launcher 0.2.123, game 26.4.1** (`ports/tools/repin-port.sh xnet
+--bump patch --apply`, version 0.2.50 -> **0.2.51**; the registry on `main` headed **0.2.49**, PR #3826 merged
+2026-12-23, with no open `submit/xnet-*` PR before the bump). `licence-gate` exit 0 (MIT rank 0), `dispatch-gate`
+exit 0 (ours on main -> Update).
+
+### The upstream rule (file and line)
+
+Read from the public repo `McJtyMods/XNet` at `559b1d9` and the pin's `Config.java` defaults (no code copied):
+
+| Rule | Upstream | Here |
+|---|---|---|
+| buffer | `TileEntityWirelessRouter` holds a 100,000 FE buffer (`Config.wirelessRouterMaxRF`, `:81-84`), inserts at most 5,000 FE a tick (`wirelessRouterRfPerTick`, `:85-87`) | `lib.rs` `registrar.block_energy(&wireless, ModEnergyBuffer{100000, 5000, receive-only})`; `energy_at`/`write_energy` keep the amount in the BE's saved `energy` int (the pin's buffer store) |
+| per-channel publish cost | `publishChannels(TileEntityRouter, NetworkId)`: for each published channel, if `Config.wirelessRouterRfPerChannel[tier] <= energyStored`, consumes it and transmits (`TileEntityWirelessRouter.java:260-292`) | `pay_wireless_publish(host, run, pos, channels)` in `src/network.rs` |
+| the tiers | `Config.java:88-96`: tier 1 **20 FE**, tier 2 **50 FE**, infinite dish **200 FE**; `getAntennaTier`/`getAntennaRange` (`:123-148`) = 100 blocks (one antenna), 500 (two), `Integer.MAX_VALUE` (dish) | `runtime.rs` `WIRELESS_PUBLISH_COST_TIER1_FE/TIER2_FE/INF_FE` = 20/50/200, `wireless_publish_cost(range)` (checks `i32::MAX` before the range matches) |
+| publish cycle | `tickServer` `counter = 10` (`:108-115`), so the router republishes every 10 ticks and pays each published channel once per cycle | `runtime.rs` `publish_cycle(game_time) = game_time / 10`; `Controllers::paid_publish_cycle`/`remember_publish_cycle` records the last paid cycle per (level, router) so a cycle pays once |
+| where the cost bites | the wireless bridge only works while the publishing router can pay | `routed_entries`: `pay_wireless_publish` returns false with an empty buffer, so the wireless bridge adds no remote inserter and the channel moves nothing |
+
+`Config.java:81-96` defaults (read from the jar-derived source): `wirelessRouterMaxRF` 100000,
+`wirelessRouterRfPerTick` 5000, `wireless1RfPerChannel` 20, `wireless2RfPerChannel` 50,
+`wirelessInfRfPerChannel` 200.
+
+### What changed
+
+- **`src/runtime.rs`**: `WIRELESS_PUBLISH_COST_TIER1_FE` (20), `WIRELESS_PUBLISH_COST_TIER2_FE` (50),
+  `WIRELESS_PUBLISH_COST_INF_FE` (200), `wireless_publish_cost(range) -> Option<u32>`,
+  `publish_cycle(game_time) -> u64`; **three** unit tests (`a_wireless_router_pays_its_antenna_tiers_publish_cost`,
+  `the_publish_cycle_is_ten_ticks`, plus the recipe-shape test carried from 0.2.50) -> **154 tests** total.
+- **`src/network.rs`**: `pay_wireless_publish` pays `cost * channels` from the wireless router's own buffer
+  (once per 10-tick cycle); `routed_entries` calls it when the pull resolves and only adds the remote
+  inserters when the publication is funded.
+- **`src/lib.rs`**: the wireless router declares the pin's energy buffer (`ModEnergyBuffer` 100,000 FE,
+  receive 5,000/tick, all faces, no extract); **ee172b7 API migration**: `ModEnergyBuffer` lost its `facing`
+  field and `Registrar::block_energy_facing(&block, property)` took over the facing declaration, so the
+  controller calls `registrar.block_energy_facing(&controller, "facing")` and the connector/advanced/wireless
+  buffers are world-fixed without a field.
+- **`tools/e2e.sh`**: the AA2 phase (wirelesscost): a fresh wireless router reads `energy 0/100000 FE`; a
+  frozen controller window moves **+0**; after `/xnet charge 29 101 11 120` reads `energy 120/100000 FE`,
+  and +500 (620), the same window moves **+10**; `SELFTEST=wirelesscost` inverts the drained readback.
+  Two harness fixes found by the runs: (a) the AA phase leaves the wired router at `28,101,11` publishing
+  `red` for the D relaunch, and `routed_entries` checks the wired router's colour before the wireless
+  path, so AA2 restores it to `blue` and ends back on `red`; (b) the AD-phase controller at `45,101,12`
+  stood where the P phase teleports the player (`45.5,101,12.5`) to place the yellow cable, so the P
+  colour loop clears it first. Defaults re-pointed to the new pin (`CTL` `horizon-ee172b7`, `RES` 26.4.1).
+- **`assets/xnet/models/block/{connector_core,connector_arm,cable_core,cable_arm}.json`**: the face `texture`
+  values used raw resource paths (`xnet:block/connector_side` / `xnet:block/netcable`); the pin's
+  `ResolvedCuboidModel::material` looks a face up in the model's own `textures` slot map (a `#name`
+  reference), so every cable, connector, antenna and wireless-router block rendered the magenta/black
+  missing-texture checker in game. The four models now reference `#texture`.
+- **`horizon-mod.toml`, `Cargo.toml`**: re-pinned to `ee172b7` / `4b21053b` / `26.4.1`, version **0.2.51**
+  (the repin bump from 0.2.50; 0.2.51 is unused on `main`).
+
+### Red -> green
+
+| Run | What | Result |
+|---|---|---|
+| **51439810601** | RED (unit tests at 0.2.50, before the implementation existed) | `fmt EXIT:0`; `cargo test EXIT:101` (16 `E0425` compile errors: `WIRELESS_PUBLISH_COST_TIER1_FE`, `wireless_publish_cost`, `publish_cycle` not found); e2e skipped by `needs: ladder` |
+| 51442816645 | intermediate | ladder red on `fmt --check` (3 rustfmt diffs) |
+| **51654029812** | re-cut to ee172b7, ladder green, e2e red | 154 passed; e2e `FAIL: the charged wireless router moved 0 stone, expected exactly 10` (the wired router published red at AA2) |
+| **51667017824** | ladder green, e2e red | 154 passed; e2e `FAIL: cannot place xnet:netcable_yellow` (AD controller at 45,101,12 occluded the P placement) |
+| **51671206378** | green on 0.2.51 (pre-model-fix) | ladder+e2e success; frames showed the missing-texture checker on the antenna stack -> model fix |
+| **51707056897** | **GREEN** (head `49f5530`) | ladder success, e2e success `EXIT:0`; 154 tests; generic inverted `SELFTEST=1` leg `EXIT:1` (`FAIL: SELFTEST: the channel moved 16 stone in 160 ticks, so the check is alive (selftest: must fail)`); package 222,155 B x2 identical; `SHOT_GATE=PASS frames=19` |
+| **51711829707** | **family counterfactual** `SELFTEST=wirelesscost` (workflow_dispatch, same head `49f5530`) | default leg PASS `EXIT:0`; selftest leg `FAIL: SELFTEST: the wireless router with an empty FE buffer still moved 0 stone, so the check is alive (selftest: must fail)` `EXIT:1`; same package 222,155 B; `SHOT_GATE=PASS frames=19` |
+
+### In game (quoted from run 51707056897 `e2e-human.log`, EXIT:0)
+
+```
+== AA2: the wireless router's own FE buffer funds its publication (wirelesscost) ==
+  XNet wireless router at 29,101,11: published blue, antenna range 100, owner alice, private, energy 0/100000 FE
+  XNet: charged 27,101,11 with 120 FE (120 FE stored)
+  wireless cost window (router buffer empty): blue sink +0 stone
+  XNet wireless router at 29,101,11: published blue, antenna range 100, owner alice, private, energy 120/100000 FE
+  XNet: charged 29,101,11 with 500 FE (620 FE stored)
+  XNet: charged 27,101,11 with 120 FE (120 FE stored)
+  wireless cost window (router charged): blue sink +10 stone
+```
+
+The window is a frozen routing controller (120 FE charge drained to 0 by `drain_frozen` while its channel
+attempts its operations); with the wireless router's buffer at 0 the bridge is not funded and the blue sink
+gains 0; with the router charged the bridge is funded for all cycles and the sink gains exactly 10.
+
+Visual: screenshots read-open 19 frame(s), sha256 2de654c021dab9eef8a9dfa284f2d6a58717c6a89070903b711bc7325ade0954 (xnet-wirelessowner, primary run 51707056897: the textured wireless router/antenna stack and blue cables with the routing controller chat readback; the full 19-frame sha256 list incl. 7de98b9717ea6814d41a8cc0f074c295137395e3289548f40fef53405c221b89 xnet-screens is in ports/_shared/evidence/xnet/shots-51707056897/visual-verdict.txt and shots-manifest.txt; every frame agrees with its phase's parsed assertions), verdict recorded, PNGs deleted; the counterfactual run 51711829707's 19 frames were read-open against that run's parsed assertions too (xnet-wirelessowner sha256 74d556d018128f3b5c1f00090770132a1b7212302c2fab6f126e2c0cf6e7ab8e; verdict + full list in ports/_shared/evidence/xnet/shots-51711829707/visual-verdict.txt), verdict recorded, PNGs deleted.
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full run=51707056897 runner_label=ubuntu-24.04); single backend: no other backend tried
+
+### Coverage for the wireless router's FE buffer and publish cost
+
+| Family in the jar | State |
+|---|---|
+| `Config.wirelessRouterRfPerChannel` 20/50/200 FE by antenna tier | tested (unit: `a_wireless_router_pays_its_antenna_tiers_publish_cost`; in-game AA2: tier-1 router with 2 published routers on the routing network paid 20 x 2 = 40 FE per 10-tick cycle out of its own buffer) |
+| `Config.wirelessRouterMaxRF` 100,000 FE / `wirelessRouterRfPerTick` 5,000 | tested (in-game: `/xnet charge 29 101 11 120` -> `energy 120/100000 FE`, +500 -> 620) |
+| the 10-tick publish cycle (`counter = 10`, pay once per cycle) | tested (unit: `the_publish_cycle_is_ten_ticks`; in-game: the charged window pays on each of its cycles) |
+| antenna tier ranges 100 / 500 / infinite | tested at the unit level (existing `antenna_range` tests); tier 2 and the dish cost are unit-only (50/200) |
+| the global `XNetWirelessChannels` saved-data registry | not ported (saved per-router state read directly; unchanged) |
+
+### Limits this slice adds
+
+- The cost is charged in the reduced bridge model: `channels` counts the published routers on the routing
+  network (upstream pays per published channel of each router the controller network publishes).
+- The publish cost is paid only when the bridge is actually pulled (a routing channel with a matching remote
+  colour); a router publishing without a pull pays nothing here.
+- Only the tier-1 cost (20 FE) is exercised in game; the tier-2/dish costs (50/200) are unit-proven.
+- The model fix corrects the four carried replacement models' face texture references (they had been raw
+  paths); the custom OBJ models of the jar remain replaced by the cube+arm models from earlier slices.
+
+### Ladder (0.2.51), hosted
+
+| Step | Result |
+|---|---|
+| runtime RED | run 51439810601 `cargo test EXIT:101` (16 `E0425`), e2e skipped |
+| runtime GREEN | **154 passed**, `EXIT:0` - run 51707056897 `unit.log` |
+| fmt / clippy | `EXIT:0` both, 0 warnings - `fmt.log`, `clippy.log` |
+| package build x2 | byte-identical (`BUILD_CMP=identical`), 222,155 B - `package-manifest.txt` |
+| check | `CHECK_EXIT=0` (`xnet 0.2.51 (native-mod, format native-1/ee172b7.../4b21053b..., for 26.4.1)`) |
+| fits | `FITS_EXIT=0` (`ee172b7  made for`) |
+| in game (PASS) | **PASS + `EXIT:0`** - `e2e-human.log` (run 51707056897) |
+| selftest (generic) | inverted leg FAIL, `EXIT:1` |
+| selftest (wirelesscost) | `FAIL: SELFTEST: the wireless router with an empty FE buffer still moved 0 stone, so the check is alive (selftest: must fail)`, `EXIT:1` - run 51711829707 |
+| shot gate | `SHOT_GATE=PASS frames=19` - runs 51707056897 and 51711829707 |
+
+**Package.** `ports/xnet/xnet.hmod` **0.2.51**, **222,155 B**, sha256
+`76fb62c73d3dbf469097fe50e8fc0f3eb3e4f59b9fd240f95456523143de93ee`, two builds byte-identical,
+check exit 0, fits at `ee172b7`. Deployed to the port root by `gh-slice.sh mirror`.
+
+Changelog (0.2.51, for the registry record):
+
+> **0.2.51 - the wireless router's FE buffer and per-tier publish cost.** The wireless router now declares
+> its own 100,000 FE buffer (receive 5,000/tick) and pays the jar's per-published-channel cost - 20 FE at
+> tier 1, 50 at tier 2, 200 with the dish - out of that buffer once per 10-tick publish cycle; an unfunded
+> bridge publishes nothing, a charged one funds the window. `SELFTEST=wirelesscost` inverts the drained
+> readback. Also re-cut to the campaign pin ee172b7 (game 26.4.1), with the pin's `block_energy_facing`
+> migration and the four carried replacement models' face texture references fixed (`#texture`) so cables,
+> connectors, antennas and wireless routers render their carried textures instead of the missing-texture
+> checker. 154 tests, package 222,155 B sha256 `76fb62c7...`; hosted ladder/e2e green run 51707056897,
+> `SELFTEST=wirelesscost` counterfactual 51711829707.
+
+Skills: superpowers/using-superpowers,writing-plans,test-driven-development,systematic-debugging,verification-before-completion; BeautifulRust/rust-best-practices

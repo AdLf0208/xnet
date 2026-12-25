@@ -7,5 +7,18 @@
     "requires_tool": true,
     "sounds": "minecraft:stone"
   },
+  "state_properties": {
+    "error": {
+      "type": "boolean"
+    },
+    "facing": {
+      "type": "enum",
+      "values": ["down", "up", "north", "south", "west", "east"]
+    }
+  },
+  "default_state": {
+    "error": "false",
+    "facing": "north"
+  },
   "template": "minecraft:iron_block"
 }
